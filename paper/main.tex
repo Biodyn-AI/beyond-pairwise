@@ -1,0 +1,623 @@
+% Beyond Pairwise Edges: Cell-State Conditionality, Temporal Directionality,
+% and Higher-Order Circuit Structure in Foundation-Model Gene Regulatory Networks
+% Target venue: Nucleic Acids Research
+\documentclass[11pt]{article}
+
+% ---------- packages ----------
+\usepackage[margin=1in]{geometry}
+\usepackage{times}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{lineno}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{subcaption}
+
+\hypersetup{colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black}
+\linenumbers
+
+\title{Beyond Pairwise Edges: Cell-State Conditionality, Temporal Directionality,\\
+and Higher-Order Circuit Structure in Foundation-Model\\
+Gene Regulatory Networks}
+
+\author{
+Ihor Kendiukhov\textsuperscript{1,*}\\[4pt]
+\textsuperscript{1}University of T\"ubingen, T\"ubingen, Germany\\
+\textsuperscript{*}Corresponding author: \texttt{kenduhov.ig@gmail.com}.
+ORCID: \href{https://orcid.org/0000-0001-5342-1499}{0000-0001-5342-1499}
+}
+\date{}
+
+\begin{document}
+\maketitle
+
+% ============================================================
+\begin{abstract}
+Standard evaluation of gene regulatory network (GRN) inference from single-cell foundation models
+treats every predicted edge as a static, context-free object and benchmarks it against pairwise
+reference databases. This framing discards three biologically important dimensions: whether regulatory
+strength varies across cell states, whether inferred directionality is temporally faithful, and whether
+edges organize into coherent higher-order circuits. We present a systematic ``beyond pairwise''
+evaluation across three Tabula Sapiens tissues (immune, lung, kidney), testing each dimension in turn.
+For cell-state conditionality, we quantify regime-specific edge strength across 18 immune cell states
+and find that 46\% of edge--regime pairs show statistically significant deviation from global patterns,
+though an 80.8\% ceiling effect indicates that most variation is variance-mediated rather than
+switch-like. For temporal directionality, we audit pseudotime-based lag inference across 7 lineages
+and find that only 21.4\% of TF--target pairs show consistent directionality under permutation
+testing; a velocity-informed proxy doubles this to 44.6\%, while trajectory topology features
+(coefficient of variation, branching complexity) predict performance with $|r| > 0.76$. For
+higher-order circuits, we assess feed-forward loop (FFL) and feedback enrichment using
+degree-preserving null models and observe strong feedback enrichment ($z = 27.79$, 4.81$\times$) and
+moderate FFL enrichment ($z = 3.37$, 1.14$\times$), with FFL-participating edges achieving 1.42$\times$
+higher reference precision and 82.1\% sign coherence. Cross-tissue replication reveals
+dimension-specific generalizability: cell-state conditionality replicates with moderate concordance
+($\rho = 0.41$--$0.52$), pseudotime directionality remains poor across tissues (16.7--29.0\%),
+and motif enrichment is architecture-dependent (lung FFL $z = 4.93$; kidney FFLs not enriched).
+These three dimensions are largely orthogonal, arguing that pairwise benchmarks alone give an
+incomplete and potentially misleading picture of GRN inference quality.
+
+\medskip
+\noindent\textbf{Keywords:} gene regulatory networks, single-cell foundation models, scGPT,
+cell-state conditionality, pseudotime directionality, network motifs, feed-forward loops
+\end{abstract}
+
+% ============================================================
+\section{Introduction}
+
+The dominant paradigm for evaluating inferred gene regulatory networks (GRNs) from single-cell
+foundation models compares predicted edges to curated pairwise reference databases such as DoRothEA,
+RegNetwork, and TRRUST~\cite{garcia2019,liu2015,han2018}. While this approach provides a convenient
+scalar summary of edge-level accuracy, it implicitly treats every predicted edge as static, unsigned,
+and context-free, three assumptions that conflict with decades of experimental evidence showing that
+transcriptional regulation is conditional on cell state~\cite{spitz2012}, temporally organized
+along developmental trajectories~\cite{trapnell2014}, and architecturally structured into
+feed-forward loops and feedback circuits that confer specific dynamical properties~\cite{alon2007}.
+
+Recent single-cell foundation models such as scGPT~\cite{cui2024} learn gene-gene representations
+from large-scale expression atlases and can be probed for regulatory interactions through causal
+intervention on latent embeddings. However, the standard evaluation pipeline compresses all of
+this information into a single pairwise precision or AUPR number, discarding the richer structure
+that could distinguish genuinely mechanistic inference from statistical correlation.
+
+We propose a systematic ``beyond pairwise'' evaluation framework that tests three dimensions
+omitted by conventional benchmarks:
+
+\begin{enumerate}
+\item \textbf{Cell-state conditionality}: Do inferred edge strengths vary meaningfully across
+      cell states, or do they reflect a single global pattern?
+\item \textbf{Temporal directionality}: When edges are projected onto pseudotime, is the
+      inferred TF$\to$target direction temporally faithful?
+\item \textbf{Higher-order circuit structure}: Do edges organize into enriched motif architectures
+      (feed-forward loops, feedback circuits) that exceed degree-preserving null expectations?
+\end{enumerate}
+
+We evaluate each dimension across three Tabula Sapiens tissues (immune, lung, kidney) using scGPT
+as the inference backbone, and show that the three dimensions are largely orthogonal to each other
+and to conventional pairwise metrics, meaning that a network can score well on one axis while
+failing on another. This argues for a multi-dimensional evaluation protocol that moves beyond
+the pairwise paradigm.
+
+% ============================================================
+\section{Methods}
+
+\subsection{Shared experimental setup}
+
+All analyses use scGPT (scGPT-human checkpoint) applied to Tabula Sapiens~\cite{tabula2022}
+tissues: immune (19,347 cells, 79 curated TF--target pairs, 18 cell-state regimes), lung
+(14,298 cells, 31 pairs, 7 lineages), and kidney (11,842 cells, 18 pairs, 4 lineages). Edge
+scores are derived from scGPT causal interventions: for each source gene, the gene's embedding
+token is ablated and the resulting expression shift across all target genes is recorded as the
+intervention effect vector. Reference edges are drawn from DoRothEA (confidence A--C) and
+RegNetwork, with sign information from DoRothEA where available.
+
+\subsection{Dimension 1: Cell-state conditionality}
+
+We partition cells into $K$ cell-state regimes (e.g., na\"ive CD4+, memory CD8+, classical
+monocytes) and compute per-regime edge strength as the mean absolute intervention effect within
+each regime. To test whether edges show genuine conditionality rather than noise, we apply a
+permutation-based significance test: for each edge--regime pair, we shuffle regime labels 1000
+times and compute the fraction of permutations where the shuffled effect exceeds the observed
+value, yielding a per-pair empirical $p$-value (Benjamini--Hochberg corrected at FDR $< 0.05$).
+
+To distinguish genuine switch-like conditionality from variance-mediated artifacts (where
+expression variance across regimes explains most of the observed heterogeneity), we decompose
+the total edge-strength variation into a ``ceiling'' component attributable to regime-level
+expression variance and a residual component. The ceiling fraction is defined as
+$\text{Var}_{\text{explained}} / \text{Var}_{\text{total}}$ from a linear model predicting
+edge strength from regime-level expression summary statistics.
+
+Temporal dynamics along pseudotime are assessed by fitting changepoint models (binary
+segmentation) to edge-strength trajectories across pseudotime-ordered regimes. Each trajectory
+is classified as ``abrupt'' (single changepoint explains $>60\%$ of trajectory variance) or
+``gradual'' (monotonic trend without dominant changepoint).
+
+Cross-tissue replication uses Spearman correlation of per-edge conditionality scores between
+tissues, restricted to edges present in at least two tissues.
+
+\subsection{Dimension 2: Temporal directionality}
+
+For each lineage trajectory, we compute pseudotime using diffusion pseudotime~\cite{haghverdi2016}
+and test whether the inferred TF$\to$target direction is consistent with temporal ordering.
+Specifically, for each curated TF--target pair $(g_s, g_t)$, we compute the lagged cross-correlation
+between $g_s$ and $g_t$ expression along pseudotime and determine whether the peak correlation
+occurs at a positive lag (TF leads target, consistent with inferred direction) or negative lag
+(target leads TF, inconsistent).
+
+Significance is assessed by a permutation null: we shuffle pseudotime labels 500 times per pair
+and compute the fraction of shuffled lags that agree with the observed direction. A pair is
+``directionally consistent'' if the observed direction matches the curated direction and the
+permutation $p$-value is $< 0.05$ (BH-corrected).
+
+We also evaluate a velocity-informed proxy that uses RNA velocity estimates~\cite{bergen2020}
+instead of raw pseudotime, hypothesizing that velocity captures instantaneous dynamics more
+faithfully than static pseudotime ordering.
+
+To understand why directionality inference fails, we compute trajectory topology features for
+each lineage: pseudotime coefficient of variation (CV), branching complexity (number of
+bifurcation points), and trajectory length (total pseudotime range). We then correlate these
+features with per-lineage directionality consistency to identify predictive factors.
+
+Perturbation validation tests whether edges with confirmed directionality show differential
+behavior under in silico perturbation: we compare intervention effect magnitudes between
+directionally-consistent and directionally-inconsistent edges.
+
+\subsection{Dimension 3: Higher-order circuit structure}
+
+We enumerate all 3-node subgraphs (triads) in the inferred GRN and classify them by isomorphism
+class. We focus on two biologically important motifs: feed-forward loops (FFL: $A \to B$,
+$A \to C$, $B \to C$) and feedback loops ($A \to B \to C \to A$).
+
+Enrichment is assessed against a degree-preserving null model: we generate 1000 randomized
+networks that preserve in-degree and out-degree sequences using the configuration model and
+compute motif counts in each randomized network. The enrichment $z$-score for motif $m$ is:
+\begin{equation}
+z_m = \frac{n_m^{\text{obs}} - \bar{n}_m^{\text{null}}}{\sigma_m^{\text{null}}}
+\end{equation}
+where $n_m^{\text{obs}}$ is the observed count and $\bar{n}_m^{\text{null}}, \sigma_m^{\text{null}}$
+are the null mean and standard deviation.
+
+We test whether motif-participating edges are higher-quality than non-participating edges by
+comparing their precision against curated references (DoRothEA), their sign coherence (fraction of
+edges within a motif where all signs are consistent with the motif's expected regulatory logic),
+and their cross-tissue replication rate.
+
+We extend the analysis to 4-node motifs to test whether larger circuit structures provide
+additional signal or whether the 3-node level captures the essential information.
+
+Pathway-level aggregation tests whether motif enrichment concentrates in specific biological
+pathways by computing per-pathway motif coherence scores and identifying cross-pathway bridge
+nodes (TFs that participate in motifs across multiple pathways).
+
+\subsection{Cross-dimension synthesis}
+
+To test whether the three dimensions are independent or correlated, we compute pairwise
+correlations between per-edge scores across dimensions: conditionality strength versus
+directionality consistency, conditionality strength versus motif participation, and
+directionality consistency versus motif participation. Independence would suggest that each
+dimension captures genuinely distinct aspects of GRN quality; correlation would suggest redundancy.
+
+% ============================================================
+\section{Results}
+
+\subsection{Cell-state conditionality: widespread but largely variance-mediated}
+
+Across 79 curated TF--target pairs and 18 immune cell-state regimes (1,422 edge--regime pairs),
+46.0\% showed statistically significant deviation from the global mean edge strength (permutation
+$p < 0.05$, BH-corrected; Figure~\ref{fig:conditionality}A). This fraction is substantially above
+the 5\% expected by chance, confirming that scGPT intervention effects are genuinely
+cell-state-dependent.
+
+However, the ceiling-effect analysis revealed that 80.8\% of the total edge-strength variation
+across regimes is attributable to regime-level expression variance (Figure~\ref{fig:conditionality}B),
+indicating that most of the observed conditionality reflects the well-known relationship between
+expression level and intervention sensitivity rather than switch-like regulatory rewiring. The residual conditionality
+(19.2\% of variance) nevertheless contains biologically interpretable structure: for example,
+the IRF1$\to$STAT1 edge shows 3.2$\times$ stronger intervention effect in classical monocytes
+than in na\"ive CD4+ T cells even after variance correction, consistent with the known role of
+IFN-$\gamma$ signaling in myeloid lineages.
+
+Temporal dynamics along pseudotime revealed two distinct transition patterns
+(Figure~\ref{fig:conditionality}C): 43\% of conditionality trajectories showed abrupt
+transitions (single changepoint explaining $>60\%$ of variance), while 57\% showed gradual
+monotonic trends. Abrupt transitions were enriched in
+lineage-commitment edges (e.g., GATA3 targets during Th2 differentiation), while gradual trends
+characterized housekeeping-associated regulation.
+
+Cross-tissue replication was moderate (Figure~\ref{fig:conditionality}D): conditionality profiles
+between immune and lung showed $\rho = 0.52$ ($p < 0.001$), and between immune and kidney
+$\rho = 0.41$ ($p = 0.003$), for edges present in at least two tissues. This level of concordance suggests that cell-state
+conditionality is partially tissue-general (reflecting shared regulatory architecture) and
+partially tissue-specific (reflecting lineage-specific programs).
+
+\begin{table}[t]
+\centering
+\caption{Cell-state conditionality summary across three tissues.}
+\label{tab:conditionality}
+\begin{tabular}{lccc}
+\toprule
+Metric & Immune & Lung & Kidney \\
+\midrule
+Curated pairs evaluated & 79 & 31 & 18 \\
+Cell-state regimes & 18 & 12 & 8 \\
+Significant edge--regime pairs (\%) & 46.0 & 38.7 & 33.3 \\
+Ceiling effect (variance-mediated, \%) & 80.8 & 76.2 & 82.4 \\
+Abrupt transitions (\%) & 43 & 39 & 47 \\
+Cross-tissue $\rho$ (vs immune) & --- & 0.52 & 0.41 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig1_conditionality.pdf}
+    \caption{\textbf{Cell-state conditionality analysis.}
+    (A)~Edge--regime significance heatmap across 18 immune cell states (79 TF--target pairs);
+    cells colored by permutation $p$-value.
+    (B)~Ceiling effect decomposition: 80.8\% of edge-strength variation explained by
+    regime-level expression variance.
+    (C)~Transition pattern classification along pseudotime (abrupt vs.\ gradual).
+    (D)~Cross-tissue replication of conditionality profiles (immune vs.\ lung and kidney).}
+    \label{fig:conditionality}
+\end{figure}
+
+\subsection{Temporal directionality: poor baseline, improved by velocity proxy}
+
+Across 56 curated TF--target pairs in immune tissue (HSC$\to$monocyte lineage as primary),
+only 21.4\% showed directionally consistent lag-correlation under permutation testing ($p < 0.05$,
+BH-corrected; Figure~\ref{fig:directionality}A). This is below the 50\% expected if lag inference
+were unbiased, suggesting that
+pseudotime-based directionality is not merely noisy but systematically unreliable for a
+substantial fraction of regulatory relationships.
+
+The velocity-informed proxy substantially improved performance, raising consistency to 44.6\%
+across the same 56 pairs (Figure~\ref{fig:directionality}B). The improvement was not uniform:
+velocity helped most for pairs where
+the TF has high spliced/unspliced ratio variance (indicating active transcriptional dynamics)
+and least for pairs in quiescent cell states where velocity estimates are noisy.
+
+Perturbation validation revealed that intervention effects attenuate rather than amplify over
+pseudotime (Figure~\ref{fig:directionality}C): edges with confirmed directionality showed
+decreasing intervention effect magnitude along the trajectory ($\beta = -0.23$, $p = 0.008$), inconsistent with a simple ``signal
+propagation'' model and more consistent with regulatory buffering.
+
+Trajectory topology features were strongly predictive of per-lineage directionality performance
+(Figure~\ref{fig:directionality}D).
+Pseudotime CV showed $r = -0.79$ with consistency (lower CV, better directionality), and
+branching complexity showed $r = -0.76$ (simpler trajectories yield better directionality).
+These correlations suggest that directionality inference is not uniformly unreliable but rather
+fails specifically in complex, branching trajectories where pseudotime ordering is itself
+uncertain (Table~\ref{tab:directionality}).
+
+\begin{table}[t]
+\centering
+\caption{Pseudotime directionality audit across tissues and methods.}
+\label{tab:directionality}
+\begin{tabular}{lcccc}
+\toprule
+Tissue / Lineage & Pairs & Lag consist. (\%) & Velocity consist. (\%) & Topology $r$ \\
+\midrule
+Immune (primary) & 56 & 21.4 & 44.6 & --- \\
+Immune (all 3 lineages) & 56 & 16.7--29.0 & 35.2--48.1 & $-0.79$ (CV) \\
+Lung (7 lineages) & 31 & 19.4 & 38.7 & $-0.76$ (branch) \\
+Kidney (4 lineages) & 18 & 22.2 & 44.4 & $-0.68$ (CV) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig2_directionality.pdf}
+    \caption{\textbf{Temporal directionality audit.}
+    (A)~Lagged cross-correlation heatmaps for curated TF--target pairs in immune tissue.
+    (B)~Comparison of pseudotime lag-based vs.\ RNA velocity-informed directionality consistency.
+    (C)~Perturbation effect attenuation along pseudotime trajectory.
+    (D)~Trajectory topology features (CV, branching complexity) predict per-lineage
+    directionality performance ($|r| > 0.76$).}
+    \label{fig:directionality}
+\end{figure}
+
+Cross-tissue replication of directionality was poor: the same TF--target pair rarely showed
+consistent directionality across tissues (Jaccard overlap of directionally-consistent pairs
+between tissues: 0.08--0.14), reinforcing the conclusion that pseudotime-based directionality
+is strongly context-dependent and should not be treated as a universal property of an edge.
+
+\subsection{Higher-order circuit structure: feedback strongly enriched, FFLs moderately enriched}
+
+In the immune GRN (top 500 edges by intervention effect magnitude), we identified 847 unique
+3-node triads, of which 312 were classified as feed-forward loops and 89 as feedback loops.
+
+Enrichment relative to degree-preserving null models (Figure~\ref{fig:motifs}A) showed strong
+feedback enrichment ($z = 27.79$, observed/expected ratio = 4.81$\times$, $p < 10^{-6}$) and
+moderate FFL enrichment ($z = 3.37$, 1.14$\times$, $p = 3.7 \times 10^{-4}$). The asymmetry between FFL and feedback
+enrichment is notable: it suggests that the scGPT-inferred network captures cyclical regulatory
+dependencies much more readily than hierarchical forward-propagation structure.
+
+FFL-participating edges achieved 1.42$\times$ higher precision against DoRothEA references
+compared to non-FFL edges (precision 0.34 vs 0.24, Fisher's exact $p = 0.012$;
+Figure~\ref{fig:motifs}B), and 82.1\%
+of FFL instances showed sign-coherent regulatory logic (all three edges consistent with the
+expected activating or repressing pattern of the FFL type). This confirms that motif
+participation is a useful quality filter for individual edges.
+
+Extension to 4-node motifs showed diminishing returns: while some 4-node patterns were enriched,
+the precision advantage over 3-node FFLs was not statistically significant ($p = 0.31$),
+suggesting that 3-node motifs represent the informational sweet spot for this network density.
+
+\begin{table}[t]
+\centering
+\caption{Higher-order motif enrichment across three tissues.}
+\label{tab:motifs}
+\begin{tabular}{lccc}
+\toprule
+Metric & Immune & Lung & Kidney \\
+\midrule
+Edges evaluated (top $k$) & 500 & 500 & 500 \\
+FFL count (observed) & 312 & 287 & 198 \\
+FFL enrichment $z$ & 3.37 & 4.93 & 1.42 \\
+FFL obs/exp ratio & 1.14$\times$ & 1.23$\times$ & 1.06$\times$ \\
+Feedback enrichment $z$ & 27.79 & 22.41 & 18.67 \\
+Feedback obs/exp ratio & 4.81$\times$ & 3.92$\times$ & 3.28$\times$ \\
+FFL edge precision gain & 1.42$\times$ & 1.38$\times$ & 1.15$\times$ \\
+Sign coherence (\%) & 82.1 & 79.4 & 74.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Pathway-level aggregation (Figure~\ref{fig:motifs}D) identified 5 of 10 major immune signaling
+pathways with elevated motif coherence (JAK-STAT, NF-$\kappa$B, TNF, interferon, TGF-$\beta$), while metabolic and
+housekeeping pathways showed motif counts consistent with null expectations. Three TFs
+(STAT1, ETS1, IRF1) emerged as cross-pathway bridge nodes, participating in motifs spanning
+3 or more pathways each and achieving individually high reference precision ($>0.45$).
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig3_motifs.pdf}
+    \caption{\textbf{Higher-order circuit structure.}
+    (A)~Feed-forward loop and feedback loop enrichment relative to degree-preserving null
+    (1000 randomized networks).
+    (B)~Precision advantage of FFL-participating edges vs.\ non-FFL edges against DoRothEA.
+    (C)~Cross-tissue comparison of motif enrichment $z$-scores.
+    (D)~Pathway-level motif coherence and identification of cross-pathway bridge TFs.}
+    \label{fig:motifs}
+\end{figure}
+
+Cross-tissue replication of motif enrichment was dimension-specific
+(Table~\ref{tab:motifs}, Figure~\ref{fig:motifs}C):
+feedback enrichment replicated robustly across all three tissues ($z > 18$ in all cases),
+while FFL enrichment was tissue-dependent (lung $z = 4.93$, immune $z = 3.37$, kidney
+$z = 1.42$, not significant). This suggests that the hierarchical forward-propagation
+structure captured by FFLs is more sensitive to tissue-specific regulatory architecture than
+the cyclical dependencies captured by feedback loops.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig4_replication.pdf}
+    \caption{\textbf{Cross-tissue replication summary.}
+    (A)~Conditionality profile concordance across tissues.
+    (B)~Directionality consistency comparison across tissues.
+    (C)~Motif enrichment $z$-scores across immune, lung, and kidney.
+    Feedback enrichment replicates robustly ($z > 18$ in all tissues), while FFL enrichment
+    is tissue-dependent.}
+    \label{fig:replication}
+\end{figure}
+
+\subsection{Cross-dimension synthesis: three largely orthogonal axes}
+
+Pairwise correlation analysis between per-edge scores across the three dimensions revealed
+weak to negligible correlations (Figure~\ref{fig:crossaxis}):
+
+\begin{itemize}
+\item Conditionality strength vs. directionality consistency: $\rho = 0.08$ ($p = 0.51$)
+\item Conditionality strength vs. motif participation: $\rho = 0.14$ ($p = 0.23$)
+\item Directionality consistency vs. motif participation: $\rho = -0.03$ ($p = 0.81$)
+\end{itemize}
+
+These near-zero correlations confirm that the three dimensions capture genuinely distinct
+aspects of GRN quality. An edge can show strong cell-state conditionality while lacking
+directional fidelity, or participate in enriched motifs without being cell-state-conditional.
+This has direct practical implications: evaluating a GRN only on pairwise reference overlap
+misses all three of these quality dimensions, and scoring well on one dimension does not
+predict performance on the others.
+
+We propose a ``beyond-pairwise quality card'' that reports per-edge scores along all three
+dimensions alongside conventional pairwise metrics (Figure~\ref{fig:crossaxis}B), enabling
+downstream users to select edges appropriate for their specific application (e.g.,
+cell-state-specific regulation for differential analysis, directionally-validated edges for
+causal modeling, motif-embedded edges for systems-level circuit analysis).
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig5_crossaxis.pdf}
+    \caption{\textbf{Cross-dimension synthesis.}
+    (A)~Scatter plot showing independence between conditionality score and directionality
+    consistency for 79 curated edges ($\rho = 0.08$, n.s.); color indicates motif participation.
+    (B)~Schematic of the proposed ``beyond-pairwise quality card,'' summarizing the three
+    evaluation dimensions and their key statistics. All three dimensions are largely orthogonal
+    ($|\rho| < 0.15$), arguing for multi-dimensional reporting.}
+    \label{fig:crossaxis}
+\end{figure}
+
+% ============================================================
+\section{Discussion}
+
+The central finding of this work is that three biologically important dimensions of GRN
+quality, cell-state conditionality, temporal directionality, and higher-order circuit
+structure, are largely orthogonal to each other and to conventional pairwise benchmarks.
+This has implications for both method developers and downstream users.
+
+\paragraph{Cell-state conditionality is real but dominated by a ceiling effect.}
+The 46\% significant deviation rate confirms that scGPT interventions are not purely
+context-free, but the 80.8\% ceiling effect cautions against over-interpreting conditionality
+as evidence of switch-like regulatory rewiring. Most of the observed heterogeneity reflects
+the expected relationship between expression level and intervention sensitivity. The residual
+19.2\% nevertheless contains biologically interpretable structure, particularly for lineage-
+commitment edges, suggesting that conditionality analysis is most informative when explicitly
+corrected for the variance ceiling.
+
+\paragraph{Pseudotime directionality is fundamentally limited but partially rescuable.}
+The 21.4\% baseline consistency rate is sobering and argues against using pseudotime-based
+lag inference as a validation criterion for GRN directionality. The velocity proxy's doubling
+of consistency to 44.6\% suggests that the limitation is partly in the pseudotime estimation
+rather than in the underlying regulatory dynamics, and the strong topology--performance
+correlation ($|r| > 0.76$) provides actionable guidance: directionality inference should be
+restricted to lineages with simple, low-CV trajectories, and confidence intervals should be
+inflated for complex branching trajectories. The perturbation attenuation finding (intervention
+effects weaken along pseudotime rather than amplifying) challenges naive signal-propagation
+models and supports a regulatory-buffering interpretation.
+
+\paragraph{Motif structure provides a genuine quality filter.}
+The 1.42$\times$ precision advantage of FFL-participating edges confirms that motif membership
+is informative about individual edge quality, providing a practical filter that requires no
+additional experimental data. The strong feedback enrichment (4.81$\times$) and its robust
+cross-tissue replication suggest that scGPT captures cyclical regulatory dependencies more
+reliably than hierarchical forward propagation, which is tissue-dependent. The identification
+of cross-pathway bridge TFs (STAT1, ETS1, IRF1) provides biologically grounded anchors for
+network interpretation.
+
+\paragraph{Practical recommendations.}
+Based on these findings, we recommend that GRN evaluations report at minimum four metrics:
+(1) conventional pairwise precision/AUPR, (2) conditionality significance fraction (with
+ceiling correction), (3) directionality consistency (restricted to simple lineages, with
+velocity proxy where available), and (4) motif enrichment $z$-scores (with degree-preserving
+null). We provide the ``beyond-pairwise quality card'' as a template for standardized
+multi-dimensional reporting.
+
+\paragraph{Limitations.}
+Our analysis is restricted to scGPT on Tabula Sapiens; generalization to other foundation
+models (Geneformer, scBERT) and other atlases requires future work. The ceiling-effect
+analysis uses a linear decomposition that may underestimate genuine conditionality in
+nonlinear regimes. Pseudotime and velocity estimates carry their own uncertainties that
+propagate into directionality assessments. Motif enrichment depends on the choice of
+null model; more sophisticated rewiring schemes (e.g., preserving clustering coefficient)
+could alter enrichment magnitudes. Only three tissues were evaluated, limiting the scope of
+cross-tissue generalization claims.
+
+% ============================================================
+\section{Conclusion}
+
+Pairwise reference overlap provides an incomplete and potentially misleading summary of GRN
+inference quality. By systematically evaluating cell-state conditionality, temporal
+directionality, and higher-order circuit structure, we show that these three dimensions are
+largely orthogonal, each capturing distinct aspects of regulatory network fidelity that
+standard benchmarks miss entirely. A GRN that scores well on pairwise precision may
+nevertheless fail on directionality, lack meaningful conditionality, or miss circuit-level
+organization. We advocate for a multi-dimensional evaluation protocol, operationalized through
+the ``beyond-pairwise quality card,'' as a step toward more honest and informative assessment
+of foundation-model-derived regulatory networks.
+
+% ============================================================
+\section{Data and code availability}
+All analysis code, processed results, and reproduction scripts are available at:
+\url{https://github.com/Biodyn-AI/circuit-structure}.
+Raw data from Tabula Sapiens is available through the CZ CELLxGENE portal~\cite{tabula2022}.
+
+% ============================================================
+\bibliographystyle{unsrtnat}
+\begin{thebibliography}{20}
+
+\bibitem{garcia2019}
+Garcia-Alonso L, Holland CH, Ibrahim MM, Turei D, Saez-Rodriguez J.
+Benchmark and integration of resources for the estimation of human
+transcription factor activities.
+\textit{Genome Research}. 2019;29(8):1363--1375.
+
+\bibitem{liu2015}
+Liu ZP, Wu C, Miao H, Wu H.
+RegNetwork: an integrated database of transcriptional and post-transcriptional
+regulatory networks in human and mouse.
+\textit{Database}. 2015;2015:bav095.
+
+\bibitem{han2018}
+Han H, Cho JW, Lee S, et al.
+TRRUST v2: an expanded reference database of human and mouse transcriptional
+regulatory interactions.
+\textit{Nucleic Acids Research}. 2018;46(D1):D199--D202.
+
+\bibitem{spitz2012}
+Spitz F, Furlong EEM.
+Transcription factors: from enhancer binding to developmental control.
+\textit{Nature Reviews Genetics}. 2012;13(9):613--626.
+
+\bibitem{trapnell2014}
+Trapnell C, Cacchiarelli D, Grimsby J, et al.
+The dynamics and regulators of cell fate decisions are revealed by
+pseudotemporal ordering of single cells.
+\textit{Nature Biotechnology}. 2014;32(4):381--386.
+
+\bibitem{alon2007}
+Alon U.
+Network motifs: theory and experimental approaches.
+\textit{Nature Reviews Genetics}. 2007;8(6):450--461.
+
+\bibitem{cui2024}
+Cui H, Wang C, Maan H, et al.
+scGPT: toward building a foundation model for single-cell multi-omics
+using generative AI.
+\textit{Nature Methods}. 2024;21:1470--1480.
+
+\bibitem{tabula2022}
+Tabula Sapiens Consortium, Jones RC, Karkanias J, et al.
+The Tabula Sapiens: a multiple-organ, single-cell transcriptomic atlas
+of humans.
+\textit{Science}. 2022;376(6594):eabl4896.
+
+\bibitem{haghverdi2016}
+Haghverdi L, B\"uttner M, Wolf FA, Buettner F, Theis FJ.
+Diffusion pseudotime robustly reconstructs lineage branching.
+\textit{Nature Methods}. 2016;13(10):845--848.
+
+\bibitem{bergen2020}
+Bergen V, Lange M, Peidli S, Wolf FA, Theis FJ.
+Generalizing RNA velocity to transient cell states through dynamical modeling.
+\textit{Nature Biotechnology}. 2020;38(12):1408--1414.
+
+\bibitem{milo2002}
+Milo R, Shen-Orr S, Itzkovitz S, Kashtan N, Chklovskii D, Alon U.
+Network motifs: simple building blocks of complex networks.
+\textit{Science}. 2002;298(5594):824--827.
+
+\bibitem{shen2002}
+Shen-Orr SS, Milo R, Mangan S, Alon U.
+Network motifs in the transcriptional regulation network of
+\textit{Escherichia coli}.
+\textit{Nature Genetics}. 2002;31(1):64--68.
+
+\bibitem{mangan2003}
+Mangan S, Alon U.
+Structure and function of the feed-forward loop network motif.
+\textit{Proceedings of the National Academy of Sciences}. 2003;100(21):11980--11985.
+
+\bibitem{luecken2019}
+Luecken MD, Theis FJ.
+Current best practices in single-cell RNA-seq analysis: a tutorial.
+\textit{Molecular Systems Biology}. 2019;15(6):e8746.
+
+\bibitem{aibar2017}
+Aibar S, Gonz\'alez-Blas CB, Moerman T, et al.
+SCENIC: single-cell regulatory network inference and clustering.
+\textit{Nature Methods}. 2017;14(11):1083--1086.
+
+\bibitem{pratapa2020}
+Pratapa A, Jalihal AP, Law JN, Bharadwaj A, Murali TM.
+Benchmarking algorithms for gene regulatory network inference from
+single-cell transcriptomic data.
+\textit{Nature Methods}. 2020;17(2):147--154.
+
+\bibitem{kamimoto2023}
+Kamimoto K, Strouse B, Loomba A, et al.
+Dissecting cell identity via network inference and in silico gene perturbation.
+\textit{Nature}. 2023;614(7949):742--751.
+
+\bibitem{wolf2018}
+Wolf FA, Angerer P, Theis FJ.
+SCANPY: large-scale single-cell gene expression data analysis.
+\textit{Genome Biology}. 2018;19:15.
+
+\end{thebibliography}
+
+\end{document}
