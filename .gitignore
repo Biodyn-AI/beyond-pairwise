@@ -5,6 +5,7 @@ __pycache__/
 dist/
 build/
 *.egg
+.pytest_cache/
 
 # Virtual environments
 .venv/
@@ -35,6 +36,14 @@ paper/*.log
 paper/*.out
 paper/*.bbl
 paper/*.blg
+paper/*.spl
 paper/*.synctex.gz
 paper/*.fls
 paper/*.fdb_latexmk
+paper/*.toc
+paper/*.lof
+paper/*.lot
+
+# Elsevier class files (not needed in repo)
+paper/elsarticle.cls
+paper/elsarticle-harv.bst

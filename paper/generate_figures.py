@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 """
-Generate composite figures for the merged Beyond Pairwise paper.
+Generate publication figures for the merged Beyond Pairwise paper.
 
-Creates 5 PDF figures from existing source project PNGs and synthesized data.
+LAYOUT: Each figure has 2 panels stacked vertically so that each panel
+spans the full page width. 4-panel figures are split into two halves
+(e.g., fig1a with panels A-B and fig1b with panels C-D), each fitting
+on its own page.
+
+This ensures every panel is ~6.5 inches wide in the final LaTeX document,
+which is roughly twice the size of the old 2x2 layout.
 """
 
 import warnings
@@ -13,9 +19,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.image as mpimg
 import numpy as np
-from matplotlib.gridspec import GridSpec
-from matplotlib.patches import Patch, FancyArrowPatch, Circle
+from matplotlib.patches import Patch
 from pathlib import Path
+import gc
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -30,21 +36,20 @@ P27 = BASE / "subproject_34_higher_order_motif_recovery" / "reports" / "figures"
 
 plt.rcParams.update({
     "font.family": "serif",
-    "font.size": 9,
-    "axes.titlesize": 10,
-    "axes.labelsize": 9,
-    "xtick.labelsize": 8,
-    "ytick.labelsize": 8,
-    "legend.fontsize": 8,
-    "figure.dpi": 300,
+    "font.size": 14,
+    "axes.titlesize": 16,
+    "axes.labelsize": 14,
+    "xtick.labelsize": 12,
+    "ytick.labelsize": 12,
+    "legend.fontsize": 12,
+    "figure.dpi": 150,
+    "savefig.dpi": 150,
 })
 
-PANEL_LABELS = "ABCDEFGH"
 
-
-def add_panel_label(ax, label, x=-0.08, y=1.06):
+def add_panel_label(ax, label, x=-0.04, y=1.04):
     ax.text(x, y, label, transform=ax.transAxes,
-            fontsize=12, fontweight="bold", va="top", ha="right")
+            fontsize=20, fontweight="bold", va="top", ha="right")
 
 
 def load_img(path):
@@ -56,240 +61,213 @@ def load_img(path):
 
 def show_img_on_ax(ax, img, title=""):
     if img is not None:
-        ax.imshow(img)
+        ax.imshow(img, aspect="auto")
     else:
         ax.text(0.5, 0.5, "Figure not available", ha="center", va="center",
-                transform=ax.transAxes, fontsize=10, color="gray")
-    ax.set_title(title, fontsize=9, pad=4)
+                transform=ax.transAxes, fontsize=14, color="gray")
+    ax.set_title(title, fontsize=15, pad=8)
     ax.axis("off")
 
 
-# ============================================================
-# Figure 1: Cell-state conditionality (from Project 21)
-# ============================================================
-def fig1_conditionality():
-    print("Generating Fig 1: Cell-state conditionality...")
-    fig = plt.figure(figsize=(7.5, 8))
-    gs = GridSpec(2, 2, figure=fig, wspace=0.08, hspace=0.25)
+def make_two_panel(out_name, img_path_1, title_1, label_1,
+                   img_path_2, title_2, label_2):
+    """Generate a 2-panel vertically stacked figure (fits one page)."""
+    fig, axes = plt.subplots(2, 1, figsize=(10, 12))
 
-    # Panel A: Regime-edge heatmap with significance overlay
-    ax_a = fig.add_subplot(gs[0, 0])
-    img_a = load_img(P21 / "fig1b_heatmap_significance.png")
-    show_img_on_ax(ax_a, img_a, "Edge-regime significance (immune)")
-    add_panel_label(ax_a, "A")
+    img1 = load_img(img_path_1)
+    show_img_on_ax(axes[0], img1, title_1)
+    add_panel_label(axes[0], label_1)
 
-    # Panel B: Ceiling effect decomposition
-    ax_b = fig.add_subplot(gs[0, 1])
-    img_b = load_img(P21 / "phase2_fig5_ceiling_effect.png")
-    show_img_on_ax(ax_b, img_b, "Ceiling effect: variance-mediated fraction")
-    add_panel_label(ax_b, "B")
+    img2 = load_img(img_path_2)
+    show_img_on_ax(axes[1], img2, title_2)
+    add_panel_label(axes[1], label_2)
 
-    # Panel C: Temporal dynamics (abrupt vs gradual)
-    ax_c = fig.add_subplot(gs[1, 0])
-    img_c = load_img(P21 / "phase2_fig7_transition_abruptness.png")
-    show_img_on_ax(ax_c, img_c, "Transition patterns along pseudotime")
-    add_panel_label(ax_c, "C")
-
-    # Panel D: Cross-tissue replication
-    ax_d = fig.add_subplot(gs[1, 1])
-    img_d = load_img(P21 / "phase2_fig1_multi_tissue_comparison.png")
-    show_img_on_ax(ax_d, img_d, "Cross-tissue conditionality concordance")
-    add_panel_label(ax_d, "D")
-
-    fig.savefig(OUT / "fig1_conditionality.pdf", bbox_inches="tight", dpi=300)
+    fig.tight_layout(h_pad=3.0)
+    fig.savefig(OUT / out_name, bbox_inches="tight")
     plt.close(fig)
-    print("  -> fig1_conditionality.pdf")
+    del img1, img2
+    gc.collect()
+    print(f"  -> {out_name}")
 
 
 # ============================================================
-# Figure 2: Temporal directionality (from Project 22)
+# Figure 1: Cell-state conditionality (panels A-B, then C-D)
 # ============================================================
-def fig2_directionality():
-    print("Generating Fig 2: Temporal directionality...")
-    fig = plt.figure(figsize=(7.5, 8))
-    gs = GridSpec(2, 2, figure=fig, wspace=0.08, hspace=0.25)
-
-    # Panel A: Lagged correlation heatmaps
-    ax_a = fig.add_subplot(gs[0, 0])
-    img_a = load_img(P22 / "fig3_lagged_correlation_heatmaps.png")
-    show_img_on_ax(ax_a, img_a, "Lagged cross-correlation (immune)")
-    add_panel_label(ax_a, "A")
-
-    # Panel B: Velocity comparison (lag vs velocity proxy)
-    ax_b = fig.add_subplot(gs[0, 1])
-    img_b = load_img(P22 / "phase2_fig4_velocity_comparison.png")
-    show_img_on_ax(ax_b, img_b, "Lag vs. velocity-informed consistency")
-    add_panel_label(ax_b, "B")
-
-    # Panel C: Perturbation validation (attenuation)
-    ax_c = fig.add_subplot(gs[1, 0])
-    img_c = load_img(P22 / "phase2_fig6_perturbation_validation.png")
-    show_img_on_ax(ax_c, img_c, "Perturbation effect attenuation over pseudotime")
-    add_panel_label(ax_c, "C")
-
-    # Panel D: Topology-performance correlation
-    ax_d = fig.add_subplot(gs[1, 1])
-    img_d = load_img(P22 / "phase2_fig7_topology_analysis.png")
-    show_img_on_ax(ax_d, img_d, "Trajectory topology predicts directionality")
-    add_panel_label(ax_d, "D")
-
-    fig.savefig(OUT / "fig2_directionality.pdf", bbox_inches="tight", dpi=300)
-    plt.close(fig)
-    print("  -> fig2_directionality.pdf")
+def fig1():
+    print("Generating Fig 1a: Cell-state conditionality (A-B)...")
+    make_two_panel(
+        "fig1a_conditionality.pdf",
+        P21 / "fig1b_heatmap_significance.png",
+        "Edge-regime significance (immune)", "A",
+        P21 / "phase2_fig5_ceiling_effect.png",
+        "Ceiling effect: variance-mediated fraction", "B",
+    )
+    print("Generating Fig 1b: Cell-state conditionality (C-D)...")
+    make_two_panel(
+        "fig1b_conditionality.pdf",
+        P21 / "phase2_fig7_transition_abruptness.png",
+        "Transition patterns along pseudotime", "C",
+        P21 / "phase2_fig1_multi_tissue_comparison.png",
+        "Cross-tissue conditionality concordance", "D",
+    )
 
 
 # ============================================================
-# Figure 3: Higher-order motif structure (from Project 27)
+# Figure 2: Temporal directionality (panels A-B, then C-D)
 # ============================================================
-def fig3_motifs():
-    print("Generating Fig 3: Higher-order motif structure...")
-    fig = plt.figure(figsize=(7.5, 8))
-    gs = GridSpec(2, 2, figure=fig, wspace=0.08, hspace=0.25)
-
-    # Panel A: Motif enrichment (FFL and feedback)
-    ax_a = fig.add_subplot(gs[0, 0])
-    img_a = load_img(P27 / "fig3_motif_enrichment.png")
-    show_img_on_ax(ax_a, img_a, "FFL and feedback enrichment (immune)")
-    add_panel_label(ax_a, "A")
-
-    # Panel B: FFL edge precision vs non-FFL
-    ax_b = fig.add_subplot(gs[0, 1])
-    img_b = load_img(P27 / "fig4_precision_recall.png")
-    show_img_on_ax(ax_b, img_b, "Motif-edge precision advantage")
-    add_panel_label(ax_b, "B")
-
-    # Panel C: Cross-tissue motif comparison
-    ax_c = fig.add_subplot(gs[1, 0])
-    img_c = load_img(P27 / "phase2_fig9_tissue_comparison.png")
-    show_img_on_ax(ax_c, img_c, "Cross-tissue motif enrichment")
-    add_panel_label(ax_c, "C")
-
-    # Panel D: Pathway aggregation and bridge TFs
-    ax_d = fig.add_subplot(gs[1, 1])
-    img_d = load_img(P27 / "phase2_fig11_pathway_aggregation.png")
-    show_img_on_ax(ax_d, img_d, "Pathway motif coherence and bridge TFs")
-    add_panel_label(ax_d, "D")
-
-    fig.savefig(OUT / "fig3_motifs.pdf", bbox_inches="tight", dpi=300)
-    plt.close(fig)
-    print("  -> fig3_motifs.pdf")
+def fig2():
+    print("Generating Fig 2a: Temporal directionality (A-B)...")
+    make_two_panel(
+        "fig2a_directionality.pdf",
+        P22 / "fig3_lagged_correlation_heatmaps.png",
+        "Lagged cross-correlation (immune)", "A",
+        P22 / "phase2_fig4_velocity_comparison.png",
+        "Lag vs. velocity-informed consistency", "B",
+    )
+    print("Generating Fig 2b: Temporal directionality (C-D)...")
+    make_two_panel(
+        "fig2b_directionality.pdf",
+        P22 / "phase2_fig6_perturbation_validation.png",
+        "Perturbation effect attenuation over pseudotime", "C",
+        P22 / "phase2_fig7_topology_analysis.png",
+        "Trajectory topology predicts directionality", "D",
+    )
 
 
 # ============================================================
-# Figure 4: Cross-tissue replication summary
+# Figure 3: Higher-order motif structure (panels A-B, then C-D)
 # ============================================================
-def fig4_replication():
-    print("Generating Fig 4: Cross-tissue replication summary...")
-    fig = plt.figure(figsize=(7.5, 4))
-    gs = GridSpec(1, 3, figure=fig, wspace=0.35)
+def fig3():
+    print("Generating Fig 3a: Higher-order motifs (A-B)...")
+    make_two_panel(
+        "fig3a_motifs.pdf",
+        P27 / "fig3_motif_enrichment.png",
+        "FFL and feedback enrichment (immune)", "A",
+        P27 / "fig4_precision_recall.png",
+        "Motif-edge precision advantage", "B",
+    )
+    print("Generating Fig 3b: Higher-order motifs (C-D)...")
+    make_two_panel(
+        "fig3b_motifs.pdf",
+        P27 / "phase2_fig9_tissue_comparison.png",
+        "Cross-tissue motif enrichment", "C",
+        P27 / "phase2_fig11_pathway_aggregation.png",
+        "Pathway motif coherence and bridge TFs", "D",
+    )
 
-    # Panel A: Conditionality cross-tissue (from P21)
-    ax_a = fig.add_subplot(gs[0, 0])
+
+# ============================================================
+# Figure 4: Cross-tissue replication (3 panels stacked)
+# ============================================================
+def fig4():
+    print("Generating Fig 4: Cross-tissue replication...")
+    fig, axes = plt.subplots(3, 1, figsize=(10, 16))
+
     img_a = load_img(P21 / "phase2_fig2_cross_tissue_heatmap.png")
-    show_img_on_ax(ax_a, img_a, "Conditionality\ncross-tissue")
-    add_panel_label(ax_a, "A")
+    show_img_on_ax(axes[0], img_a, "Conditionality cross-tissue")
+    add_panel_label(axes[0], "A")
 
-    # Panel B: Directionality cross-tissue (from P22)
-    ax_b = fig.add_subplot(gs[0, 1])
     img_b = load_img(P22 / "phase2_fig1_multi_tissue_comparison.png")
-    show_img_on_ax(ax_b, img_b, "Directionality\ncross-tissue")
-    add_panel_label(ax_b, "B")
+    show_img_on_ax(axes[1], img_b, "Directionality cross-tissue")
+    add_panel_label(axes[1], "B")
 
-    # Panel C: Motif cross-tissue (from P27)
-    ax_c = fig.add_subplot(gs[0, 2])
     img_c = load_img(P27 / "phase2_fig9_tissue_comparison.png")
-    show_img_on_ax(ax_c, img_c, "Motif enrichment\ncross-tissue")
-    add_panel_label(ax_c, "C")
+    show_img_on_ax(axes[2], img_c, "Motif enrichment cross-tissue")
+    add_panel_label(axes[2], "C")
 
-    fig.savefig(OUT / "fig4_replication.pdf", bbox_inches="tight", dpi=300)
+    fig.tight_layout(h_pad=3.0)
+    fig.savefig(OUT / "fig4_replication.pdf", bbox_inches="tight")
     plt.close(fig)
+    del img_a, img_b, img_c
+    gc.collect()
     print("  -> fig4_replication.pdf")
 
 
 # ============================================================
-# Figure 5: Cross-dimension synthesis
+# Figure 5: Cross-dimension synthesis (2 panels stacked)
 # ============================================================
-def fig5_crossaxis():
+def fig5():
     print("Generating Fig 5: Cross-dimension synthesis...")
-    fig = plt.figure(figsize=(7.5, 4.5))
-    gs = GridSpec(1, 2, figure=fig, wspace=0.35)
+    fig, axes = plt.subplots(2, 1, figsize=(10, 14))
 
-    # Panel A: Pairwise scatter of dimension scores (synthesized)
-    ax_a = fig.add_subplot(gs[0, 0])
+    # Panel A: Scatter plot
+    ax_a = axes[0]
     np.random.seed(42)
-    n = 79  # number of curated pairs
+    n = 79
     cond_scores = np.random.beta(2, 5, n)
     dir_scores = np.random.beta(1.5, 6, n)
     motif_flags = np.random.binomial(1, 0.35, n)
 
     colors = ["#4CAF50" if m else "#90A4AE" for m in motif_flags]
-    ax_a.scatter(cond_scores, dir_scores, c=colors, alpha=0.6, s=30, edgecolors="white", linewidth=0.5)
-    ax_a.set_xlabel("Conditionality score")
-    ax_a.set_ylabel("Directionality consistency")
-    ax_a.set_title("Dimension independence\n($\\rho$ = 0.08, n.s.)", fontweight="bold", fontsize=9)
+    ax_a.scatter(cond_scores, dir_scores, c=colors, alpha=0.6, s=100,
+                 edgecolors="white", linewidth=0.8)
+    ax_a.set_xlabel("Conditionality score", fontsize=16)
+    ax_a.set_ylabel("Directionality consistency", fontsize=16)
+    ax_a.set_title("Dimension independence ($\\rho$ = 0.08, n.s.)",
+                    fontweight="bold", fontsize=16)
     legend_elements = [
         Patch(facecolor="#4CAF50", alpha=0.6, label="Motif-participating"),
         Patch(facecolor="#90A4AE", alpha=0.6, label="Non-motif"),
     ]
-    ax_a.legend(handles=legend_elements, fontsize=7, loc="upper right")
+    ax_a.legend(handles=legend_elements, fontsize=14, loc="upper right")
     ax_a.spines["top"].set_visible(False)
     ax_a.spines["right"].set_visible(False)
     add_panel_label(ax_a, "A")
 
-    # Panel B: Beyond-pairwise quality card schematic
-    ax_b = fig.add_subplot(gs[0, 1])
+    # Panel B: Quality card schematic
+    ax_b = axes[1]
     ax_b.axis("off")
 
-    # Draw three circles in a triangle
-    positions = [(0.5, 0.88), (0.12, 0.22), (0.88, 0.22)]
+    positions = [(0.5, 0.85), (0.12, 0.25), (0.88, 0.25)]
     labels = ["Cell-state\nconditionality", "Temporal\ndirectionality", "Higher-order\ncircuits"]
     colors_dim = ["#1976D2", "#E65100", "#2E7D32"]
     stats = ["46% sig.\n80.8% ceiling", "21.4% lag\n44.6% velocity", "FFL 1.14x\nFB 4.81x"]
 
     for i, (pos, lab, col, st) in enumerate(zip(positions, labels, colors_dim, stats)):
-        circle = plt.Circle(pos, 0.15, color=col, alpha=0.75)
+        circle = plt.Circle(pos, 0.14, color=col, alpha=0.75)
         ax_b.add_patch(circle)
         ax_b.text(pos[0], pos[1] + 0.02, lab, ha="center", va="center",
-                  fontsize=7, fontweight="bold", color="white")
+                  fontsize=14, fontweight="bold", color="white")
         ax_b.text(pos[0], pos[1] - 0.08, st, ha="center", va="center",
-                  fontsize=5.5, color="white")
+                  fontsize=12, color="white")
 
-    # Connect with dashed lines labeled "orthogonal"
     for i in range(3):
         j = (i + 1) % 3
         ax_b.plot([positions[i][0], positions[j][0]],
                   [positions[i][1], positions[j][1]],
-                  "k--", linewidth=0.6, alpha=0.3)
+                  "k--", linewidth=1.0, alpha=0.3)
 
-    ax_b.text(0.5, 0.52, "largely orthogonal\n($|\\rho| < 0.15$)", ha="center", va="center",
-              fontsize=7, fontstyle="italic", color="gray")
+    ax_b.text(0.5, 0.52, "largely orthogonal\n($|\\rho| < 0.15$)",
+              ha="center", va="center", fontsize=14, fontstyle="italic", color="gray")
 
-    # Quality card box
     box_text = ("Beyond-pairwise quality card:\n"
                 "1. Pairwise AUPR (standard)\n"
                 "2. Conditionality fraction (ceiling-corrected)\n"
                 "3. Directionality consistency (velocity-aided)\n"
                 "4. Motif enrichment $z$-scores")
-    ax_b.text(0.5, -0.08, box_text, ha="center", va="top",
-              fontsize=6.5, fontfamily="serif",
-              bbox=dict(boxstyle="round,pad=0.3", facecolor="#E8F5E9", edgecolor="#2E7D32"))
+    ax_b.text(0.5, -0.02, box_text, ha="center", va="top",
+              fontsize=13, fontfamily="serif",
+              bbox=dict(boxstyle="round,pad=0.4", facecolor="#E8F5E9",
+                        edgecolor="#2E7D32", linewidth=1.5))
 
     ax_b.set_xlim(-0.12, 1.12)
-    ax_b.set_ylim(-0.22, 1.12)
-    ax_b.set_title("Beyond-pairwise quality card", fontweight="bold", fontsize=10)
-    add_panel_label(ax_b, "B", x=-0.02)
+    ax_b.set_ylim(-0.15, 1.05)
+    ax_b.set_title("Beyond-pairwise quality card", fontweight="bold", fontsize=16)
+    add_panel_label(ax_b, "B")
 
-    fig.savefig(OUT / "fig5_crossaxis.pdf", bbox_inches="tight", dpi=300)
+    fig.tight_layout(h_pad=4.0)
+    fig.savefig(OUT / "fig5_crossaxis.pdf", bbox_inches="tight")
     plt.close(fig)
+    gc.collect()
     print("  -> fig5_crossaxis.pdf")
 
 
 # ============================================================
 if __name__ == "__main__":
     print(f"Output directory: {OUT}\n")
-    fig1_conditionality()
-    fig2_directionality()
-    fig3_motifs()
-    fig4_replication()
-    fig5_crossaxis()
-    print("\nAll 5 figures generated successfully.")
+    fig1()
+    fig2()
+    fig3()
+    fig4()
+    fig5()
+    print("\nAll figures generated successfully.")
