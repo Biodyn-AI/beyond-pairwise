@@ -1,0 +1,3 @@
+check,date,git_head,worktree_dirty,n_files,n_identical,n_timing_only,n_different,n_missing,n_only_in_copy,n_excluded,copy_run_exit,archive_sha256,result
+tables,2026-10-26,8ea5ab1a4685fb5635894fe03bd79ea11c54d4db,True,1,1,0,0,0,0,1,0,,pass
+paper_assets,2026-10-26,8ea5ab1a4685fb5635894fe03bd79ea11c54d4db,True,4,4,0,0,0,0,0,0,,pass

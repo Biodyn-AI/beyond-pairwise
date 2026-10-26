@@ -1,0 +1,28 @@
+\section{Introduction}\label{sec:intro}
+% Planned content (planning/SAGMB_REFRAME_PLAN.md, section on the manuscript outline):
+% - The four beyond-pairwise questions asked of single-cell co-expression networks: does a
+%   transcription factor (TF)--target association differ between cell states; does the TF profile
+%   precede the target profile along pseudotime; does a thresholded network contain more
+%   feed-forward triangles or more TF--TF dyads than a null model predicts; are these per-edge
+%   properties related to each other.
+% - Working definition: a beyond-pairwise property of a TF--target pair is any property that is not
+%   a function of its single pooled association.  The term "higher-order" is avoided because scHOT
+%   uses it with another meaning.
+% - The dependence structure each standard test ignores: cells nested in runs, tissues and donors;
+%   smooth, autocorrelated pseudotime profiles with a pseudotime estimated from the same genes;
+%   symmetric and transitive correlation scores; edges that share nodes.
+% - Prior art, cited without priority claims: differential co-expression (DiffCorr, DGCA, Bhuva et
+%   al.); pseudoreplication (Zimmerman et al., Squair et al., muscat) and donor-aware co-expression
+%   (NEBULA, memento, Dozer, scGSCA); surrogate data (Theiler et al.); motif nulls (Milo et al.,
+%   Artzy-Randrup et al., Fosdick et al.); triangles in correlation networks (Zalesky et al., Masuda
+%   et al.); BEELINE.
+% - The structure of every component: theory (an exact identity or a size-distortion formula in
+%   estimable design quantities), simulation with known truth, and real-data placebos in which the
+%   claimed effect is absent by construction.  Calibration is the primary application quantity;
+%   comparisons of curated and matched control pairs are secondary.
+% - Contributions: the size-distortion results, the calibrated procedures assembled from existing
+%   tools, one procedure new in this setting (the factor-adjusted triangle-closure test), and two
+%   pitfalls new to this literature (states defined from the same expression; compositional
+%   normalisation).
+% - Scope: co-expression networks, not gene regulatory networks; references are benchmarks, not
+%   truth; no claims about direction or mechanism; not the first donor-aware co-expression test.

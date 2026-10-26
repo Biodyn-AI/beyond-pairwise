@@ -12,38 +12,49 @@ build/
 venv/
 env/
 
-# IDE
+# IDE / OS
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
-
-# Jupyter
 .ipynb_checkpoints/
-
-# OS
 .DS_Store
 Thumbs.db
 
-# Data (raw data is large; processed results are committed)
-data/raw/*.h5ad
-data/raw/*.h5
+# Decision-log writer: lock and temporary files
+*.lock
+!requirements-sagmb.lock
+*.tmp
 
-# LaTeX auxiliary files
-paper/*.aux
-paper/*.log
-paper/*.out
-paper/*.bbl
-paper/*.blg
-paper/*.spl
-paper/*.synctex.gz
-paper/*.fls
-paper/*.fdb_latexmk
-paper/*.toc
-paper/*.lof
-paper/*.lot
+# Reference inputs: licensed copies are fetched by `python -m sagmb.data.inputs fetch`;
+# only the manifest (with SHA-256 values) and the README are committed
+data/sagmb/inputs/*
+!data/sagmb/inputs/inputs_manifest.json
+!data/sagmb/inputs/README.md
 
-# Elsevier class files (not needed in repo)
-paper/elsarticle.cls
-paper/elsarticle-harv.bst
+# Pipeline outputs extracted or written inside a clone (release check, supporting archive)
+/outputs/
+/outputs_ext/
+
+# Manuscript build files and upload-only figure formats (PDF figures for LaTeX are committed)
+paper/sagmb/*.pdf
+paper/sagmb/figures/*.tif
+paper/sagmb/figures/*.eps
+paper/sagmb/*.aux
+paper/sagmb/*.log
+paper/sagmb/*.out
+paper/sagmb/*.bbl
+paper/sagmb/*.blg
+paper/sagmb/*.fls
+paper/sagmb/*.fdb_latexmk
+paper/sagmb/*.synctex.gz
+paper/sagmb/*.toc
+paper/sagmb/*.xdv
+
+# Submission correspondence and builds (kept out of the public repository)
+paper/sagmb/cover_letter.*
+paper/sagmb/submission/
+paper/sagmb/declarations/*.docx
+paper/sagmb/declarations/*.txt
+paper/sagmb/declarations/*.pdf

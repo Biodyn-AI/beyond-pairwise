@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sagmb-beyond-pairwise"
+version = "0.1.0.dev0"
+description = "Null models and dependence in beyond-pairwise evaluation of single-cell co-expression networks"
+authors = [{ name = "Ihor Kendiukhov", email = "kenduhov.ig@gmail.com" }]
+license = { text = "MIT" }
+readme = "README.md"
+requires-python = ">=3.10"
+# minimum versions; the exact versions of a run are in requirements-sagmb.lock
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.15",
+    "pandas>=2.3",
+    "pyarrow>=14",
+    "h5py>=3.15",
+    "anndata>=0.11",
+    "scanpy>=1.10",
+    "statsmodels>=0.14",
+    "igraph>=0.11",
+    "networkx>=3.4",
+    "numba>=0.63",
+    "scikit-learn>=1.7",
+    "matplotlib>=3.10",
+    "Pillow>=12",
+    "python-docx>=1.2",
+    "psutil>=7",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=9"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["sagmb*"]

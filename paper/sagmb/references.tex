@@ -1,0 +1,726 @@
+% References for "Null models and dependence in beyond-pairwise evaluation of single-cell
+% co-expression networks" (SAGMB).  Input by main.tex and supplement.tex.
+%
+% Style (SAGMB Instructions for Authors): natbib author-year labels; "Author(s) (Year). Title.
+% Journal volume: pages." with journal names abbreviated by ISO 4 and the LTWA, the scheme of the
+% journal's own abbreviation "Stat. Appl. Genet. Mol. Biol." (e.g. "BMC Bioinform.", "BMC Genom.",
+% "J. R. Stat. Soc. Ser. B", "Proc. Natl. Acad. Sci. U.S.A."); one-word titles are not
+% abbreviated; DOIs kept as links.  More than five authors: the first three and "et al.".
+%
+% Dataset citations follow the De Gruyter Data Sharing Policy and are marked "[data]" (the marker is
+% removed at publication): creator; year; title; repository; version; persistent identifier.  The
+% creator is the team that compiled the data (the repository, e.g. OmniPath, is named separately);
+% the year is that of the version analysed (for a web-service query, the year of access).  Versions,
+% access dates and URLs are those of data/sagmb/inputs/inputs_manifest.json, and
+% tests/sagmb/test_manuscript_skeleton.py checks them against it.  None of the datasets analysed has
+% a DOI; the entries say so, and the paper's own deposit gets its Zenodo DOI at submission.
+%
+% Verification (2026-10-26): every DOI below was resolved with the Crossref REST API
+% (api.crossref.org/works/<doi>); authors, year, title, journal, volume, issue and pages agree with
+% the Crossref record.  Exceptions, checked elsewhere or not machine-checkable, are flagged in a
+% comment above the entry: Ahn and Horenstein 2013 (no authors in Crossref), Bell and McCaffrey
+% 2002 (no DOI), Holm 1979 (no DOI), arXiv 2602.17532 (DataCite / arXiv API), the [data] entries
+% (CZ CELLxGENE curation API, HTTP headers of the upstream files and the inputs manifest), and entries
+% for which Crossref lists only the first page or no page.  Entries not used by this paper are kept in a commented block at the end.
+\providecommand{\doi}[1]{doi:\href{https://doi.org/#1}{\nolinkurl{#1}}}
+
+\begin{thebibliography}{99}
+
+% Crossref record has no author list; authors from the article (Seung C. Ahn, Alex R. Horenstein).
+\bibitem[Ahn and Horenstein(2013)]{ahn2013}
+Ahn, S.~C. and Horenstein, A.~R. (2013).
+\newblock Eigenvalue ratio test for the number of factors.
+\newblock Econometrica 81: 1203--1227, \doi{10.3982/ECTA8968}.
+
+\bibitem[Alon(2007)]{alon2007}
+Alon, U. (2007).
+\newblock Network motifs: theory and experimental approaches.
+\newblock Nat. Rev. Genet. 8: 450--461, \doi{10.1038/nrg2102}.
+
+\bibitem[Artzy-Randrup et~al.(2004)]{artzy2004}
+Artzy-Randrup, Y., Fleishman, S.~J., Ben-Tal, N., and Stone, L. (2004).
+\newblock Comment on ``Network motifs: simple building blocks of complex networks'' and ``Superfamilies of evolved and designed networks''.
+\newblock Science 305: 1107, \doi{10.1126/science.1099334}.
+
+% Published in the "Supplement to the Journal of the Royal Statistical Society" (now listed by
+% Crossref under Series B).
+\bibitem[Bartlett(1946)]{bartlett1946}
+Bartlett, M.~S. (1946).
+\newblock On the theoretical specification and sampling properties of autocorrelated time-series.
+\newblock Suppl. J. R. Stat. Soc. 8: 27--41, \doi{10.2307/2983611}.
+
+% No DOI.  Title, authors and issue (Survey Methodology, catalogue 12-001-X, issue 2002002) checked
+% on the Statistics Canada catalogue page; volume and pages not machine-checked.
+\bibitem[Bell and McCaffrey(2002)]{bell2002}
+Bell, R.~M. and McCaffrey, D.~F. (2002).
+\newblock Bias reduction in standard errors for linear regression with multi-stage samples.
+\newblock Surv. Methodol. 28: 169--181.
+
+\bibitem[Benjamini and Hochberg(1995)]{benjamini1995}
+Benjamini, Y. and Hochberg, Y. (1995).
+\newblock Controlling the false discovery rate: a practical and powerful approach to multiple testing.
+\newblock J. R. Stat. Soc. Ser. B 57: 289--300, \doi{10.1111/j.2517-6161.1995.tb02031.x}.
+
+\bibitem[Berger(1982)]{berger1982}
+Berger, R.~L. (1982).
+\newblock Multiparameter hypothesis testing and acceptance sampling.
+\newblock Technometrics 24: 295--300, \doi{10.1080/00401706.1982.10487790}.
+
+\bibitem[Besag and Clifford(1991)]{besag1991}
+Besag, J. and Clifford, P. (1991).
+\newblock Sequential Monte Carlo $p$-values.
+\newblock Biometrika 78: 301--304, \doi{10.1093/biomet/78.2.301}.
+
+\bibitem[Bhuva et~al.(2019)]{bhuva2019}
+Bhuva, D.~D., Cursons, J., Smyth, G.~K., and Davis, M.~J. (2019).
+\newblock Differential co-expression-based detection of conditional relationships in transcriptional data: comparative analysis and application to breast cancer.
+\newblock Genome Biol. 20: 236, \doi{10.1186/s13059-019-1851-8}.
+
+\bibitem[Bradley(1978)]{bradley1978}
+Bradley, J.~V. (1978).
+\newblock Robustness?
+\newblock Br. J. Math. Stat. Psychol. 31: 144--152, \doi{10.1111/j.2044-8317.1978.tb00581.x}.
+
+\bibitem[Cameron et~al.(2008)]{cameron2008}
+Cameron, A.~C., Gelbach, J.~B., and Miller, D.~L. (2008).
+\newblock Bootstrap-based improvements for inference with clustered errors.
+\newblock Rev. Econ. Stat. 90: 414--427, \doi{10.1162/rest.90.3.414}.
+
+\bibitem[Campbell and Yau(2016)]{campbell2016}
+Campbell, K.~R. and Yau, C. (2016).
+\newblock Order under uncertainty: robust differential expression analysis using probabilistic models for pseudotime inference.
+\newblock PLoS Comput. Biol. 12: e1005212, \doi{10.1371/journal.pcbi.1005212}.
+
+\bibitem[Chen and Mar(2018)]{chen2018}
+Chen, S. and Mar, J.~C. (2018).
+\newblock Evaluating methods of inferring gene regulatory networks highlights their lack of performance for single cell gene expression data.
+\newblock BMC Bioinform. 19: 232, \doi{10.1186/s12859-018-2217-z}.
+
+% ReMap: source of the ChIP-seq evidence of DoRothEA (column dorothea_chipseq of the registered file).
+\bibitem[Ch\`eneby et~al.(2018)]{cheneby2018}
+Ch\`eneby, J., Gheorghe, M., Artufel, M., Mathelier, A., and Ballester, B. (2018).
+\newblock {ReMap} 2018: an updated atlas of regulatory regions from an integrative analysis of {DNA}-binding {ChIP}-seq experiments.
+\newblock Nucleic Acids Res. 46: D267--D275, \doi{10.1093/nar/gkx1092}.
+
+\bibitem[Crowell et~al.(2020)]{crowell2020}
+Crowell, H.~L., Soneson, C., Germain, P.-L., et~al. (2020).
+\newblock muscat detects subpopulation-specific state transitions from multi-sample multi-condition single-cell transcriptomics data.
+\newblock Nat. Commun. 11: 6077, \doi{10.1038/s41467-020-19894-4}.
+
+\bibitem[DerSimonian and Laird(1986)]{dersimonian1986}
+DerSimonian, R. and Laird, N. (1986).
+\newblock Meta-analysis in clinical trials.
+\newblock Control. Clin. Trials 7: 177--188, \doi{10.1016/0197-2456(86)90046-2}.
+
+\bibitem[Deshpande et~al.(2022)]{deshpande2022}
+Deshpande, A., Chu, L.-F., Stewart, R., and Gitter, A. (2022).
+\newblock Network inference with {Granger} causality ensembles on single-cell transcriptomics.
+\newblock Cell Rep. 38: 110333, \doi{10.1016/j.celrep.2022.110333}.
+
+\bibitem[Dibaeinia and Sinha(2020)]{dibaeinia2020}
+Dibaeinia, P. and Sinha, S. (2020).
+\newblock {SERGIO}: a single-cell expression simulator guided by gene regulatory networks.
+\newblock Cell Syst. 11: 252--271.e11, \doi{10.1016/j.cels.2020.08.003}.
+
+\bibitem[Farahbod and Pavlidis(2020)]{farahbod2020}
+Farahbod, M. and Pavlidis, P. (2020).
+\newblock Untangling the effects of cellular composition on coexpression analysis.
+\newblock Genome Res. 30: 849--859, \doi{10.1101/gr.256735.119}.
+
+\bibitem[Fieller et~al.(1957)]{fieller1957}
+Fieller, E.~C., Hartley, H.~O., and Pearson, E.~S. (1957).
+\newblock Tests for rank correlation coefficients. {I}.
+\newblock Biometrika 44: 470--481, \doi{10.1093/biomet/44.3-4.470}.
+
+% Crossref lists the first page only (507).
+\bibitem[Fisher(1915)]{fisher1915}
+Fisher, R.~A. (1915).
+\newblock Frequency distribution of the values of the correlation coefficient in samples from an indefinitely large population.
+\newblock Biometrika 10: 507--521, \doi{10.2307/2331838}.
+
+\bibitem[Forbes and Rigobon(2002)]{forbes2002}
+Forbes, K.~J. and Rigobon, R. (2002).
+\newblock No contagion, only interdependence: measuring stock market comovements.
+\newblock J. Finance 57: 2223--2261, \doi{10.1111/0022-1082.00494}.
+
+\bibitem[Fosdick et~al.(2018)]{fosdick2018}
+Fosdick, B.~K., Larremore, D.~B., Nishimura, J., and Ugander, J. (2018).
+\newblock Configuring random graph models with fixed degree sequences.
+\newblock SIAM Rev. 60: 315--355, \doi{10.1137/16M1087175}.
+
+\bibitem[Fukushima(2013)]{fukushima2013}
+Fukushima, A. (2013).
+\newblock {DiffCorr}: an {R} package to analyze and visualize differential correlations in biological networks.
+\newblock Gene 518: 209--214, \doi{10.1016/j.gene.2012.11.028}.
+
+% Online 2022-10-11; print issue 2024.
+\bibitem[Gao et~al.(2024)]{gao2024}
+Gao, L.~L., Bien, J., and Witten, D. (2024).
+\newblock Selective inference for hierarchical clustering.
+\newblock J. Am. Stat. Assoc. 119: 332--342, \doi{10.1080/01621459.2022.2116331}.
+
+\bibitem[Garcia-Alonso et~al.(2019)]{garcia2019}
+Garcia-Alonso, L., Holland, C.~H., Ibrahim, M.~M., Turei, D., and Saez-Rodriguez, J. (2019).
+\newblock Benchmark and integration of resources for the estimation of human transcription factor activities.
+\newblock Genome Res. 29: 1363--1375, \doi{10.1101/gr.240663.118}.
+
+% Inputs manifest, key dorothea: file dorothea_omnipath_AD_2026-01-08.parquet (zstd parquet of the
+% omnipath client's cached response), query URL (written here with its %2C decoded), access date.
+\bibitem[Garcia-Alonso et~al.(2026)]{data_dorothea}
+[data] Garcia-Alonso, L., Holland, C.~H., Ibrahim, M.~M., Turei, D., and Saez-Rodriguez, J. (2026).
+\newblock DoRothEA human regulons, confidence levels A--D (\citealp{garcia2019}).
+\newblock OmniPath web service \citep{turei2021}, query \url{https://omnipathdb.org/interactions?datasets=dorothea&dorothea_levels=A,B,C,D&fields=curation_effort,dorothea_chipseq,dorothea_coexp,dorothea_curated,dorothea_level,dorothea_tfbs,evidences,references,sources&format=tsv&genesymbols=1&license=academic&organisms=9606}, retrieved with the omnipath Python client 1.0.12; release current on the access date 2026-01-08 (OmniPath serves only its current release); no DOI.
+
+\bibitem[Ghazanfar et~al.(2020)]{ghazanfar2020}
+Ghazanfar, S., Lin, Y., Su, X., et~al. (2020).
+\newblock Investigating higher-order interactions in single-cell data with {scHOT}.
+\newblock Nat. Methods 17: 799--806, \doi{10.1038/s41592-020-0885-x}.
+
+\bibitem[Haghverdi et~al.(2016)]{haghverdi2016}
+Haghverdi, L., B\"uttner, M., Wolf, F.~A., Buettner, F., and Theis, F.~J. (2016).
+\newblock Diffusion pseudotime robustly reconstructs lineage branching.
+\newblock Nat. Methods 13: 845--848, \doi{10.1038/nmeth.3971}.
+
+\bibitem[Han et~al.(2018a)]{han2018}
+Han, H., Cho, J.-W., Lee, S., et~al. (2018a).
+\newblock {TRRUST} v2: an expanded reference database of human and mouse transcriptional regulatory interactions.
+\newblock Nucleic Acids Res. 46: D380--D386, \doi{10.1093/nar/gkx1013}.
+
+% Inputs manifest, key trrust: byte copy of the upstream file; HTTP HEAD on 2026-10-26 again gave
+% Last-Modified 2018-04-16 and the same length as the analysed copy.
+\bibitem[Han et~al.(2018b)]{data_trrust}
+[data] Han, H., Cho, J.-W., Lee, S., et~al. (2018b).
+\newblock TRRUST version 2, human transcriptional regulatory interactions (\texttt{trrust\_rawdata.human.tsv}; \citealp{han2018}).
+\newblock TRRUST database, \url{https://www.grnpedia.org/trrust/data/trrust_rawdata.human.tsv}; file dated 2018-04-16 (HTTP Last-Modified); accessed on or before 2026-01-11, remote file unchanged on 2026-10-07; no DOI.
+
+\bibitem[Haufe et~al.(2013)]{haufe2013}
+Haufe, S., Nikulin, V.~V., M\"uller, K.-R., and Nolte, G. (2013).
+\newblock A critical assessment of connectivity measures for {EEG} data: a simulation study.
+\newblock NeuroImage 64: 120--133, \doi{10.1016/j.neuroimage.2012.09.036}.
+
+\bibitem[He et~al.(2021)]{he2021}
+He, L., Davila-Velderrain, J., Sumida, T.~S., et~al. (2021).
+\newblock {NEBULA} is a fast negative binomial mixed model for differential or co-expression analysis of large-scale multi-subject single-cell data.
+\newblock Commun. Biol. 4: 629, \doi{10.1038/s42003-021-02146-6}.
+
+\bibitem[Heller et~al.(2009)]{heller2009}
+Heller, R., Manduchi, E., Grant, G.~R., and Ewens, W.~J. (2009).
+\newblock A flexible two-stage procedure for identifying gene sets that are differentially expressed.
+\newblock Bioinformatics 25: 1019--1025, \doi{10.1093/bioinformatics/btp076}.
+
+% Inputs manifest, key hgnc: analysed copy hgnc_complete_set_full.tsv of the complete set, downloaded
+% 2026-02-17 (latest date_modified in the file 2026-02-17).  The URL serves the current release (on
+% 2026-10-26: Last-Modified 2026-10-16, a different length), so it no longer gives the analysed copy.
+\bibitem[{HGNC}(2026)]{data_hgnc}
+[data] HUGO Gene Nomenclature Committee (HGNC) (2026).
+\newblock HGNC complete set of approved human gene symbols (\texttt{hgnc\_complete\_set.txt}; analysed copy \texttt{hgnc\_complete\_set\_full.tsv}; \citealp{seal2023}).
+\newblock genenames.org, \url{https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/hgnc_complete_set.txt}; release of 2026-02-17 (download date and latest \texttt{date\_modified} in the file); the URL serves the current release; no DOI.
+
+% No DOI (JSTOR stable 4615733 is not registered with Crossref); details not machine-checked.
+\bibitem[Holm(1979)]{holm1979}
+Holm, S. (1979).
+\newblock A simple sequentially rejective multiple test procedure.
+\newblock Scand. J. Stat. 6: 65--70.
+
+\bibitem[Hurlbert(1984)]{hurlbert1984}
+Hurlbert, S.~H. (1984).
+\newblock Pseudoreplication and the design of ecological field experiments.
+\newblock Ecol. Monogr. 54: 187--211, \doi{10.2307/1942661}.
+
+\bibitem[Jin et~al.(2026)]{jin2026}
+Jin, Z., Irlmeier, R., Ping, J., et~al. (2026).
+\newblock {scGSCA}: gene-set differential co-expression analysis for single-cell {RNA} sequencing data.
+\newblock bioRxiv, \doi{10.64898/2026.10.05.756579}.
+
+% arXiv record (DataCite DOI 10.48550/arXiv.2602.17532), checked with the arXiv and DataCite APIs.
+\bibitem[Kendiukhov(2026a)]{kendiukhov2026arxiv}
+Kendiukhov, I. (2026a).
+\newblock Systematic evaluation of single-cell foundation model interpretability reveals attention captures co-expression rather than unique regulatory signal.
+\newblock arXiv:2602.17532, \doi{10.48550/arXiv.2602.17532}.
+
+\bibitem[Kendiukhov(2026b)]{kendiukhov2026bmc}
+Kendiukhov, I. (2026b).
+\newblock Systematic evaluation of single-cell foundation model interpretability: attention-derived edge scores add no incremental value over gene-level features for perturbation-target prediction.
+\newblock BMC Genom. 27: 634, \doi{10.1186/s12864-026-12965-8}.
+
+% The paper's own deposit (plan section 5): a Zenodo release of the code repository with the analysis
+% tables, and the supporting archive.  DOIs and versions are filled in at submission.
+\bibitem[Kendiukhov(2026c)]{data_release}
+[data] Kendiukhov, I. (2026c).
+\newblock Code, analysis tables, decision log and inputs manifest for ``Null models and dependence in beyond-pairwise evaluation of single-cell co-expression networks''.
+\newblock Zenodo, release of \url{https://github.com/Biodyn-AI/beyond-pairwise}, version \TODO{release tag}, \TODO{DOI}.
+
+\bibitem[Kendiukhov(2026d)]{data_support}
+[data] Kendiukhov, I. (2026d).
+\newblock Supporting archive for ``Null models and dependence in beyond-pairwise evaluation of single-cell co-expression networks'': block statistics, pseudotimes, half-sample pseudotimes and simulation summaries.
+\newblock Zenodo, version \TODO{release tag}, \TODO{DOI}.
+
+\bibitem[Kim et~al.(2024)]{kim2024}
+Kim, M.~C., Gate, R., Lee, D.~S., et~al. (2024).
+\newblock Method of moments framework for differential expression analysis of single-cell {RNA} sequencing data.
+\newblock Cell 187: 6393--6410.e16, \doi{10.1016/j.cell.2024.09.044}.
+
+\bibitem[Lambert et~al.(2018)]{lambert2018}
+Lambert, S.~A., Jolma, A., Campitelli, L.~F., et~al. (2018).
+\newblock The human transcription factors.
+\newblock Cell 172: 650--665, \doi{10.1016/j.cell.2018.01.029}.
+
+% Inputs manifest, key lambert: version 1.01 (versioned download URL); HTTP headers on 2026-10-26:
+% Last-Modified 2019-09-05.  Byte identity of the analysed copy with that file is not checked.
+\bibitem[Lambert et~al.(2019)]{data_humantfs}
+[data] Lambert, S.~A., Jolma, A., Campitelli, L.~F., et~al. (2019).
+\newblock The Human Transcription Factors: database extract, version 1.01 (\texttt{DatabaseExtract\_v\_1.01.csv}; \citealp{lambert2018}).
+\newblock Human TFs database, \url{https://humantfs.ccbr.utoronto.ca/download/v_1.01/DatabaseExtract_v_1.01.csv}; file dated 2019-09-05 (HTTP Last-Modified); accessed on or before 2026-10-07; no DOI.
+
+\bibitem[Langford et~al.(2001)]{langford2001}
+Langford, E., Schwertman, N., and Owens, M. (2001).
+\newblock Is the property of being positively correlated transitive?
+\newblock Am. Stat. 55: 322--325, \doi{10.1198/000313001753272286}.
+
+% Crossref lists no page or article number; article number from the journal (Article 28).
+\bibitem[Leek and Storey(2011)]{leek2011}
+Leek, J.~T. and Storey, J.~D. (2011).
+\newblock The joint null criterion for multiple hypothesis tests.
+\newblock Stat. Appl. Genet. Mol. Biol. 10: 28, \doi{10.2202/1544-6115.1673}.
+
+\bibitem[Lu and Kele\c{s}(2023)]{lu2023}
+Lu, S. and Kele\c{s}, S. (2023).
+\newblock Debiased personalized gene coexpression networks for population-scale {scRNA-seq} data.
+\newblock Genome Res. 33: 932--947, \doi{10.1101/gr.277363.122}.
+
+\bibitem[Mangan and Alon(2003)]{mangan2003}
+Mangan, S. and Alon, U. (2003).
+\newblock Structure and function of the feed-forward loop network motif.
+\newblock Proc. Natl. Acad. Sci. U.S.A. 100: 11980--11985, \doi{10.1073/pnas.2133841100}.
+
+\bibitem[Marbach et~al.(2010)]{marbach2010}
+Marbach, D., Prill, R.~J., Schaffter, T., et~al. (2010).
+\newblock Revealing strengths and weaknesses of methods for gene network inference.
+\newblock Proc. Natl. Acad. Sci. U.S.A. 107: 6286--6291, \doi{10.1073/pnas.0913357107}.
+
+\bibitem[Maslov and Sneppen(2002)]{maslov2002}
+Maslov, S. and Sneppen, K. (2002).
+\newblock Specificity and stability in topology of protein networks.
+\newblock Science 296: 910--913, \doi{10.1126/science.1065103}.
+
+\bibitem[Masuda et~al.(2018)]{masuda2018}
+Masuda, N., Kojaku, S., and Sano, Y. (2018).
+\newblock Configuration model for correlation matrices preserving the node strength.
+\newblock Phys. Rev. E 98: 012312, \doi{10.1103/PhysRevE.98.012312}.
+
+\bibitem[McCarthy and Smyth(2009)]{mccarthy2009}
+McCarthy, D.~J. and Smyth, G.~K. (2009).
+\newblock Testing significance relative to a fold-change threshold is a {TREAT}.
+\newblock Bioinformatics 25: 765--771, \doi{10.1093/bioinformatics/btp053}.
+
+\bibitem[McKenzie et~al.(2016)]{mckenzie2016}
+McKenzie, A.~T., Katsyv, I., Song, W.-M., Wang, M., and Zhang, B. (2016).
+\newblock {DGCA}: a comprehensive {R} package for differential gene correlation analysis.
+\newblock BMC Syst. Biol. 10: 106, \doi{10.1186/s12918-016-0349-1}.
+
+\bibitem[Milo et~al.(2002)]{milo2002}
+Milo, R., Shen-Orr, S., Itzkovitz, S., et~al. (2002).
+\newblock Network motifs: simple building blocks of complex networks.
+\newblock Science 298: 824--827, \doi{10.1126/science.298.5594.824}.
+
+\bibitem[Milo et~al.(2004)]{milo2004}
+Milo, R., Itzkovitz, S., Kashtan, N., Levitt, R., and Alon, U. (2004).
+\newblock Response to comment on ``Network motifs: simple building blocks of complex networks'' and ``Superfamilies of evolved and designed networks''.
+\newblock Science 305: 1107, \doi{10.1126/science.1100519}.
+
+\bibitem[M\"uller-Dott et~al.(2023)]{mullerdott2023}
+M\"uller-Dott, S., Tsirvouli, E., Vazquez, M., et~al. (2023).
+\newblock Expanding the coverage of regulons from high-confidence prior knowledge for accurate estimation of transcription factor activities.
+\newblock Nucleic Acids Res. 51: 10934--10949, \doi{10.1093/nar/gkad841}.
+
+% Inputs manifest, key collectri: file collectri_omnipath_2026-10-07.parquet (zstd parquet of the raw
+% TSV response; server omnipath-server 0.1.5), query URL and access date.
+\bibitem[M\"uller-Dott et~al.(2026)]{data_collectri}
+[data] M\"uller-Dott, S., Tsirvouli, E., Vazquez, M., et~al. (2026).
+\newblock CollecTRI human transcription factor--target interactions (\citealp{mullerdott2023}).
+\newblock OmniPath web service \citep{turei2021}, omnipath-server 0.1.5, query \url{https://omnipathdb.org/interactions?datasets=collectri&genesymbols=1&fields=sources,references,curation_effort,evidences,extra_attrs&license=academic&organisms=9606}; release current on the access date 2026-10-07 (OmniPath serves only its current release); no DOI.
+
+% Online 2022-12-13; Crossref print date 2023-12-15 (volume 25, issue 1 of January 2024).
+\bibitem[Neufeld et~al.(2024)]{neufeld2024}
+Neufeld, A., Gao, L.~L., Popp, J., Battle, A., and Witten, D. (2024).
+\newblock Inference after latent variable estimation for single-cell {RNA} sequencing data.
+\newblock Biostatistics 25: 270--287, \doi{10.1093/biostatistics/kxac047}.
+
+\bibitem[Owen(2007)]{owen2007}
+Owen, A.~B. (2007).
+\newblock The pigeonhole bootstrap.
+\newblock Ann. Appl. Stat. 1: 386--411, \doi{10.1214/07-AOAS122}.
+
+% Crossref lists no page or article number; article number from the journal (Article 39).
+\bibitem[Phipson and Smyth(2010)]{phipson2010}
+Phipson, B. and Smyth, G.~K. (2010).
+\newblock Permutation {P}-values should never be zero: calculating exact {P}-values when permutations are randomly drawn.
+\newblock Stat. Appl. Genet. Mol. Biol. 9: 39, \doi{10.2202/1544-6115.1585}.
+
+\bibitem[Pratapa et~al.(2020)]{pratapa2020}
+Pratapa, A., Jalihal, A.~P., Law, J.~N., Bharadwaj, A., and Murali, T.~M. (2020).
+\newblock Benchmarking algorithms for gene regulatory network inference from single-cell transcriptomic data.
+\newblock Nat. Methods 17: 147--154, \doi{10.1038/s41592-019-0690-6}.
+
+% Online 2017; print issue 2018.
+\bibitem[Pustejovsky and Tipton(2018)]{pustejovsky2018}
+Pustejovsky, J.~E. and Tipton, E. (2018).
+\newblock Small-sample methods for cluster-robust variance estimation and hypothesis testing in fixed effects models.
+\newblock J. Bus. Econ. Stat. 36: 672--683, \doi{10.1080/07350015.2016.1247004}.
+
+\bibitem[Qiu et~al.(2020)]{qiu2020}
+Qiu, X., Rahimzamani, A., Wang, L., et~al. (2020).
+\newblock Inferring causal gene regulatory networks from coupled single-cell expression dynamics using {Scribe}.
+\newblock Cell Syst. 10: 265--274.e11, \doi{10.1016/j.cels.2020.02.003}.
+
+% Crossref lists the first page only (351).
+\bibitem[Robinson(1950)]{robinson1950}
+Robinson, W.~S. (1950).
+\newblock Ecological correlations and the behavior of individuals.
+\newblock Am. Sociol. Rev. 15: 351--357, \doi{10.2307/2087176}.
+
+\bibitem[Sarkar and Stephens(2021)]{sarkar2021}
+Sarkar, A. and Stephens, M. (2021).
+\newblock Separating measurement and expression models clarifies confusion in single-cell {RNA} sequencing analysis.
+\newblock Nat. Genet. 53: 770--777, \doi{10.1038/s41588-021-00873-4}.
+
+% Crossref lists the first page only (110).
+\bibitem[Satterthwaite(1946)]{satterthwaite1946}
+Satterthwaite, F.~E. (1946).
+\newblock An approximate distribution of estimates of variance components.
+\newblock Biom. Bull. 2: 110--114, \doi{10.2307/3002019}.
+
+% IAAFT surrogates (lead-lag component; plan cut order item 2 may drop them, then this entry goes).
+\bibitem[Schreiber and Schmitz(1996)]{schreiber1996}
+Schreiber, T. and Schmitz, A. (1996).
+\newblock Improved surrogate data for nonlinearity tests.
+\newblock Phys. Rev. Lett. 77: 635--638, \doi{10.1103/PhysRevLett.77.635}.
+
+\bibitem[Schuirmann(1987)]{schuirmann1987}
+Schuirmann, D.~J. (1987).
+\newblock A comparison of the two one-sided tests procedure and the power approach for assessing the equivalence of average bioavailability.
+\newblock J. Pharmacokinet. Biopharm. 15: 657--680, \doi{10.1007/BF01068419}.
+
+% Online 2022; print issue 2023.
+\bibitem[Seal et~al.(2023)]{seal2023}
+Seal, R.~L., Braschi, B., Gray, K., et~al. (2023).
+\newblock Genenames.org: the {HGNC} resources in 2023.
+\newblock Nucleic Acids Res. 51: D1003--D1009, \doi{10.1093/nar/gkac888}.
+
+\bibitem[Shen-Orr et~al.(2002)]{shen2002}
+Shen-Orr, S.~S., Milo, R., Mangan, S., and Alon, U. (2002).
+\newblock Network motifs in the transcriptional regulation network of \textit{Escherichia coli}.
+\newblock Nat. Genet. 31: 64--68, \doi{10.1038/ng881}.
+
+\bibitem[Song and Li(2021)]{song2021}
+Song, D. and Li, J.~J. (2021).
+\newblock {PseudotimeDE}: inference of differential gene expression along cell pseudotime with well-calibrated $p$-values from single-cell {RNA} sequencing data.
+\newblock Genome Biol. 22: 124, \doi{10.1186/s13059-021-02341-y}.
+
+% Crossref lists the first page only (72).
+\bibitem[Spearman(1904)]{spearman1904}
+Spearman, C. (1904).
+\newblock The proof and measurement of association between two things.
+\newblock Am. J. Psychol. 15: 72--101, \doi{10.2307/1412159}.
+
+% Online 2016; print issue 2017.
+\bibitem[Specht and Li(2017)]{specht2017}
+Specht, A.~T. and Li, J. (2017).
+\newblock {LEAP}: constructing gene co-expression networks for single-cell {RNA}-sequencing data using pseudotime ordering.
+\newblock Bioinformatics 33: 764--766, \doi{10.1093/bioinformatics/btw729}.
+
+\bibitem[Squair et~al.(2021)]{squair2021}
+Squair, J.~W., Gautier, M., Kathe, C., et~al. (2021).
+\newblock Confronting false discoveries in single-cell differential expression.
+\newblock Nat. Commun. 12: 5692, \doi{10.1038/s41467-021-25960-2}.
+
+\bibitem[Squartini and Garlaschelli(2011)]{squartini2011}
+Squartini, T. and Garlaschelli, D. (2011).
+\newblock Analytical maximum-likelihood method to detect patterns in real networks.
+\newblock New J. Phys. 13: 083001, \doi{10.1088/1367-2630/13/8/083001}.
+
+\bibitem[Su et~al.(2023)]{su2023}
+Su, C., Xu, Z., Shan, X., et~al. (2023).
+\newblock Cell-type-specific co-expression inference from single cell {RNA}-sequencing data.
+\newblock Nat. Commun. 14: 4846, \doi{10.1038/s41467-023-40503-7}.
+
+\bibitem[{Tabula Sapiens Consortium}(2022)]{tabula2022}
+{Tabula Sapiens Consortium}, Jones, R.~C., Karkanias, J., et~al. (2022).
+\newblock The {Tabula Sapiens}: a multiple-organ, single-cell transcriptomic atlas of humans.
+\newblock Science 376: eabl4896, \doi{10.1126/science.abl4896}.
+
+% [data] Tabula Sapiens dataset versions analysed.  Dataset version ids from uns['citation'] of
+% the local h5ad files (common.TS_H5AD, read with h5py on 2026-10-26); publication dates and the
+% collection version from the CZ CELLxGENE curation API (datasets/<dataset_id>/versions,
+% 2026-10-26); the URLs answer HTTP 200 with byte sizes equal to the local files.  These versions
+% were superseded in the collection on 2026-06-11.  The dataset versions have no DOI (the DOI of the
+% collection's publication is that of the consortium paper, tabula2022).
+\bibitem[{Tabula Sapiens Consortium}(2025a)]{data_ts_immune}
+[data] {Tabula Sapiens Consortium} (2025a).
+\newblock Tabula Sapiens -- Immune.
+\newblock CZ CELLxGENE Discover, Tabula Sapiens collection e5f58829-1a66-40b5-a624-9046778e74f5 (collection version 6648d872-8ab3-4b3e-967f-9397f31aa98f); dataset version e62b0182-368f-4875-8ac1-f49e3d5eda60, published 2025-10-24, superseded in the collection on 2026-06-11 and still served at its version URL (checked 2026-10-26), \url{https://datasets.cellxgene.cziscience.com/e62b0182-368f-4875-8ac1-f49e3d5eda60.h5ad}; no DOI.
+
+\bibitem[{Tabula Sapiens Consortium}(2025b)]{data_ts_kidney}
+[data] {Tabula Sapiens Consortium} (2025b).
+\newblock Tabula Sapiens -- Kidney.
+\newblock CZ CELLxGENE Discover, Tabula Sapiens collection e5f58829-1a66-40b5-a624-9046778e74f5 (collection version 6648d872-8ab3-4b3e-967f-9397f31aa98f); dataset version 65ca6e36-73b0-4c88-b0f3-7b23b48844ad, published 2025-10-24, superseded in the collection on 2026-06-11 and still served at its version URL (checked 2026-10-26), \url{https://datasets.cellxgene.cziscience.com/65ca6e36-73b0-4c88-b0f3-7b23b48844ad.h5ad}; no DOI.
+
+\bibitem[{Tabula Sapiens Consortium}(2025c)]{data_ts_lung}
+[data] {Tabula Sapiens Consortium} (2025c).
+\newblock Tabula Sapiens -- Lung.
+\newblock CZ CELLxGENE Discover, Tabula Sapiens collection e5f58829-1a66-40b5-a624-9046778e74f5 (collection version 6648d872-8ab3-4b3e-967f-9397f31aa98f); dataset version 40f8b1a3-9f76-4ac4-8761-32078555ed4e, published 2025-10-24, superseded in the collection on 2026-06-11 and still served at its version URL (checked 2026-10-26), \url{https://datasets.cellxgene.cziscience.com/40f8b1a3-9f76-4ac4-8761-32078555ed4e.h5ad}; no DOI.
+
+% Tabula Sapiens 2.0 description (Crossref: posted content, no published version linked).
+\bibitem[{Tabula Sapiens Consortium} and Quake(2024)]{ts2024}
+{Tabula Sapiens Consortium} and Quake, S.~R. (2024).
+\newblock Tabula Sapiens reveals transcription factor expression, senescence effects, and sex-specific features in cell types from 28 human organs and tissues.
+\newblock bioRxiv, \doi{10.1101/2024.12.03.626516}.
+
+\bibitem[Theiler et~al.(1992)]{theiler1992}
+Theiler, J., Eubank, S., Longtin, A., Galdrikian, B., and Farmer, J.~D. (1992).
+\newblock Testing for nonlinearity in time series: the method of surrogate data.
+\newblock Physica D 58: 77--94, \doi{10.1016/0167-2789(92)90102-S}.
+
+\bibitem[Tipton and Pustejovsky(2015)]{tipton2015}
+Tipton, E. and Pustejovsky, J.~E. (2015).
+\newblock Small-sample adjustments for tests of moderators and model fit using robust variance estimation in meta-regression.
+\newblock J. Educ. Behav. Stat. 40: 604--634, \doi{10.3102/1076998615606099}.
+
+\bibitem[Trapnell et~al.(2014)]{trapnell2014}
+Trapnell, C., Cacchiarelli, D., Grimsby, J., et~al. (2014).
+\newblock The dynamics and regulators of cell fate decisions are revealed by pseudotemporal ordering of single cells.
+\newblock Nat. Biotechnol. 32: 381--386, \doi{10.1038/nbt.2859}.
+
+\bibitem[T\"urei et~al.(2016)]{turei2016}
+T\"urei, D., Korcsm\'aros, T., and Saez-Rodriguez, J. (2016).
+\newblock {OmniPath}: guidelines and gateway for literature-curated signaling pathway resources.
+\newblock Nat. Methods 13: 966--967, \doi{10.1038/nmeth.4077}.
+
+\bibitem[T\"urei et~al.(2021)]{turei2021}
+T\"urei, D., Valdeolivas, A., Gul, L., et~al. (2021).
+\newblock Integrated intra- and intercellular signaling knowledge for multicellular omics analysis.
+\newblock Mol. Syst. Biol. 17: e9923, \doi{10.15252/msb.20209923}.
+
+\bibitem[Webb(2023)]{webb2023}
+Webb, M.~D. (2023).
+\newblock Reworking wild bootstrap-based inference for clustered errors.
+\newblock Can. J. Econ. 56: 839--858, \doi{10.1111/caje.12661}.
+
+% Crossref lists no page range; pages from the article.
+\bibitem[Weinreb et~al.(2018)]{weinreb2018}
+Weinreb, C., Wolock, S., Tusi, B.~K., Socolovsky, M., and Klein, A.~M. (2018).
+\newblock Fundamental limits on dynamic inference from single-cell snapshots.
+\newblock Proc. Natl. Acad. Sci. U.S.A. 115: E2467--E2476, \doi{10.1073/pnas.1714723115}.
+
+\bibitem[Wolf et~al.(2018)]{wolf2018}
+Wolf, F.~A., Angerer, P., and Theis, F.~J. (2018).
+\newblock {SCANPY}: large-scale single-cell gene expression data analysis.
+\newblock Genome Biol. 19: 15, \doi{10.1186/s13059-017-1382-0}.
+
+\bibitem[Wu and Li(2022)]{wu2022}
+Wu, G. and Li, Y. (2022).
+\newblock Distinct characteristics of correlation analysis at the single-cell and the population level.
+\newblock Stat. Appl. Genet. Mol. Biol. 21: 20220015, \doi{10.1515/sagmb-2022-0015}.
+
+\bibitem[Yang et~al.(2020)]{yang2020}
+Yang, S., Corbett, S.~E., Koga, Y., et~al. (2020).
+\newblock Decontamination of ambient {RNA} in single-cell {RNA-seq} with {DecontX}.
+\newblock Genome Biol. 21: 57, \doi{10.1186/s13059-020-1950-6}.
+
+% Crossref lists the first page only (1).
+\bibitem[Yule(1926)]{yule1926}
+Yule, G.~U. (1926).
+\newblock Why do we sometimes get nonsense-correlations between time-series? A study in sampling and the nature of time-series.
+\newblock J. R. Stat. Soc. 89: 1--63, \doi{10.2307/2341482}.
+
+\bibitem[Zalesky et~al.(2012)]{zalesky2012}
+Zalesky, A., Fornito, A., and Bullmore, E. (2012).
+\newblock On the use of correlation as a measure of network connectivity.
+\newblock NeuroImage 60: 2096--2106, \doi{10.1016/j.neuroimage.2012.02.001}.
+
+\bibitem[Zimmerman et~al.(2021)]{zimmerman2021}
+Zimmerman, K.~D., Espeland, M.~A., and Langefeld, C.~D. (2021).
+\newblock A practical solution to pseudoreplication bias in single-cell studies.
+\newblock Nat. Commun. 12: 738, \doi{10.1038/s41467-021-21038-1}.
+
+\end{thebibliography}
+
+% ---------------------------------------------------------------------------------------------
+% Entries of planning/sagmb_audit_20261026/references_sagmb.tex (the earlier manuscript's list)
+% that this paper is not expected to use (not in planning/sagmb_design_20261026/literature.md, or
+% tied to claims that were withdrawn).  Kept here, commented out, in case a section needs one.
+% Journal names are still in the original (unabbreviated) form.
+% ---------------------------------------------------------------------------------------------
+% \bibitem[Aibar et~al.(2017)]{aibar2017}
+% Aibar, S., Gonz\'alez-Blas, C.~B., Moerman, T., et~al. (2017).
+% \newblock {SCENIC}: single-cell regulatory network inference and clustering.
+% \newblock \emph{Nature Methods}, 14(11):1083--1086.
+% \newblock doi:\href{https://doi.org/10.1038/nmeth.4463}{\nolinkurl{10.1038/nmeth.4463}}.
+%
+% \bibitem[Bergen et~al.(2020)]{bergen2020}
+% Bergen, V., Lange, M., Peidli, S., Wolf, F.~A., and Theis, F.~J. (2020).
+% \newblock Generalizing {RNA} velocity to transient cell states through dynamical modeling.
+% \newblock \emph{Nature Biotechnology}, 38(12):1408--1414.
+% \newblock doi:\href{https://doi.org/10.1038/s41587-020-0591-3}{\nolinkurl{10.1038/s41587-020-0591-3}}.
+%
+% \bibitem[Bonneau et~al.(2006)]{bonneau2006}
+% Bonneau, R., Reiss, D.~J., Shannon, P., et~al. (2006).
+% \newblock The {Inferelator}: an algorithm for learning parsimonious regulatory networks from systems-biology data sets de novo.
+% \newblock \emph{Genome Biology}, 7(5):R36.
+% \newblock doi:\href{https://doi.org/10.1186/gb-2006-7-5-r36}{\nolinkurl{10.1186/gb-2006-7-5-r36}}.
+%
+% \bibitem[Bravo~Gonz\'alez-Blas et~al.(2023)]{bravo2023}
+% Bravo~Gonz\'alez-Blas, C., De~Winter, S., Hulselmans, G., et~al. (2023).
+% \newblock {SCENIC+}: single-cell multiomic inference of enhancers and gene regulatory networks.
+% \newblock \emph{Nature Methods}, 20(9):1355--1367.
+% \newblock doi:\href{https://doi.org/10.1038/s41592-023-01938-4}{\nolinkurl{10.1038/s41592-023-01938-4}}.
+%
+% \bibitem[Cannoodt et~al.(2016)]{cannoodt2016}
+% Cannoodt, R., Saelens, W., and Saeys, Y. (2016).
+% \newblock Computational methods for trajectory inference from single-cell transcriptomics.
+% \newblock \emph{European Journal of Immunology}, 46(11):2496--2506.
+% \newblock doi:\href{https://doi.org/10.1002/eji.201646347}{\nolinkurl{10.1002/eji.201646347}}.
+%
+% \bibitem[Cui et~al.(2024)]{cui2024}
+% Cui, H., Wang, C., Maan, H., et~al. (2024).
+% \newblock {scGPT}: toward building a foundation model for single-cell multi-omics using generative {AI}.
+% \newblock \emph{Nature Methods}, 21(8):1470--1480.
+% \newblock doi:\href{https://doi.org/10.1038/s41592-024-02201-0}{\nolinkurl{10.1038/s41592-024-02201-0}}.
+%
+% \bibitem[Feng et~al.(2021)]{feng2021}
+% Feng, H., Zhang, Y.-B., Gui, J.-F., Lemon, S.~M., and Yamane, D. (2021).
+% \newblock Interferon regulatory factor 1 ({IRF1}) and anti-pathogen innate immune responses.
+% \newblock \emph{PLoS Pathogens}, 17(1):e1009220.
+% \newblock doi:\href{https://doi.org/10.1371/journal.ppat.1009220}{\nolinkurl{10.1371/journal.ppat.1009220}}.
+%
+% \bibitem[Gr\"un et~al.(2014)]{grun2014}
+% Gr\"un, D., Kester, L., and van Oudenaarden, A. (2014).
+% \newblock Validation of noise models for single-cell transcriptomics.
+% \newblock \emph{Nature Methods}, 11(6):637--640.
+% \newblock doi:\href{https://doi.org/10.1038/nmeth.2930}{\nolinkurl{10.1038/nmeth.2930}}.
+%
+% \bibitem[Ho et~al.(2009)]{ho2009}
+% Ho, I.-C., Tai, T.-S., and Pai, S.-Y. (2009).
+% \newblock {GATA3} and the {T}-cell lineage: essential functions before and after {T}-helper-2-cell differentiation.
+% \newblock \emph{Nature Reviews Immunology}, 9(2):125--135.
+% \newblock doi:\href{https://doi.org/10.1038/nri2476}{\nolinkurl{10.1038/nri2476}}.
+%
+% \bibitem[Huynh-Thu et~al.(2010)]{huynhthu2010}
+% Huynh-Thu, V.~A., Irrthum, A., Wehenkel, L., and Geurts, P. (2010).
+% \newblock Inferring regulatory networks from expression data using tree-based methods.
+% \newblock \emph{PLoS ONE}, 5(9):e12776.
+% \newblock doi:\href{https://doi.org/10.1371/journal.pone.0012776}{\nolinkurl{10.1371/journal.pone.0012776}}.
+%
+% \bibitem[Izzo et~al.(2024)]{izzo2024}
+% Izzo, F., Myers, R.~M., Ganesan, S., et~al. (2024).
+% \newblock Mapping genotypes to chromatin accessibility profiles in single cells.
+% \newblock \emph{Nature}, 629(8014):1149--1157.
+% \newblock doi:\href{https://doi.org/10.1038/s41586-024-07388-y}{\nolinkurl{10.1038/s41586-024-07388-y}}.
+%
+% \bibitem[Kamimoto et~al.(2023)]{kamimoto2023}
+% Kamimoto, K., Stringa, B., Hoffmann, C.~M., et~al. (2023).
+% \newblock Dissecting cell identity via network inference and in silico gene perturbation.
+% \newblock \emph{Nature}, 614(7949):742--751.
+% \newblock doi:\href{https://doi.org/10.1038/s41586-022-05688-9}{\nolinkurl{10.1038/s41586-022-05688-9}}.
+%
+% \bibitem[Kartha et~al.(2022)]{kartha2022}
+% Kartha, V.~K., Duarte, F.~M., Hu, Y., et~al. (2022).
+% \newblock Functional inference of gene regulation using single-cell multi-omics.
+% \newblock \emph{Cell Genomics}, 2(9):100166.
+% \newblock doi:\href{https://doi.org/10.1016/j.xgen.2022.100166}{\nolinkurl{10.1016/j.xgen.2022.100166}}.
+%
+% \bibitem[La~Manno et~al.(2018)]{lamanno2018}
+% La~Manno, G., Soldatov, R., Zeisel, A., et~al. (2018).
+% \newblock {RNA} velocity of single cells.
+% \newblock \emph{Nature}, 560(7719):494--498.
+% \newblock doi:\href{https://doi.org/10.1038/s41586-018-0414-6}{\nolinkurl{10.1038/s41586-018-0414-6}}.
+%
+% \bibitem[Lee et~al.(2002)]{lee2002}
+% Lee, T.~I., Rinaldi, N.~J., Robert, F., et~al. (2002).
+% \newblock Transcriptional regulatory networks in \textit{{S}accharomyces cerevisiae}.
+% \newblock \emph{Science}, 298(5594):799--804.
+% \newblock doi:\href{https://doi.org/10.1126/science.1075090}{\nolinkurl{10.1126/science.1075090}}.
+%
+% \bibitem[Liu et~al.(2015)]{liu2015}
+% Liu, Z.~P., Wu, C., Miao, H., and Wu, H. (2015).
+% \newblock {RegNetwork}: an integrated database of transcriptional and post-transcriptional regulatory networks in human and mouse.
+% \newblock \emph{Database}, 2015:bav095.
+% \newblock doi:\href{https://doi.org/10.1093/database/bav095}{\nolinkurl{10.1093/database/bav095}}.
+%
+% \bibitem[Luecken and Theis(2019)]{luecken2019}
+% Luecken, M.~D. and Theis, F.~J. (2019).
+% \newblock Current best practices in single-cell {RNA}-seq analysis: a tutorial.
+% \newblock \emph{Molecular Systems Biology}, 15(6):e8746.
+% \newblock doi:\href{https://doi.org/10.15252/msb.20188746}{\nolinkurl{10.15252/msb.20188746}}.
+%
+% \bibitem[Mangan et~al.(2006)]{mangan2006}
+% Mangan, S., Itzkovitz, S., Zaslaver, A., and Alon, U. (2006).
+% \newblock The incoherent feed-forward loop accelerates the response-time of the gal system of \textit{Escherichia coli}.
+% \newblock \emph{Journal of Molecular Biology}, 356(5):1073--1081.
+% \newblock doi:\href{https://doi.org/10.1016/j.jmb.2005.12.003}{\nolinkurl{10.1016/j.jmb.2005.12.003}}.
+%
+% \bibitem[Margolin et~al.(2006)]{margolin2006}
+% Margolin, A.~A., Nemenman, I., Basso, K., et~al. (2006).
+% \newblock {ARACNE}: an algorithm for the reconstruction of gene regulatory networks in a mammalian cellular context.
+% \newblock \emph{BMC Bioinformatics}, 7(Suppl 1):S7.
+% \newblock doi:\href{https://doi.org/10.1186/1471-2105-7-s1-s7}{\nolinkurl{10.1186/1471-2105-7-s1-s7}}.
+%
+% \bibitem[Moerman et~al.(2019)]{moerman2019}
+% Moerman, T., Aibar Santos, S., Bravo Gonz\'alez-Blas, C., et~al. (2019).
+% \newblock {GRNBoost2} and {Arboreto}: efficient and scalable inference of gene regulatory networks.
+% \newblock \emph{Bioinformatics}, 35(12):2159--2161.
+% \newblock doi:\href{https://doi.org/10.1093/bioinformatics/bty916}{\nolinkurl{10.1093/bioinformatics/bty916}}.
+%
+% \bibitem[Pijuan-Sala et~al.(2019)]{pijuansala2019}
+% Pijuan-Sala, B., Griffiths, J.~A., Guibentif, C., et~al. (2019).
+% \newblock A single-cell molecular map of mouse gastrulation and early organogenesis.
+% \newblock \emph{Nature}, 566(7745):490--495.
+% \newblock doi:\href{https://doi.org/10.1038/s41586-019-0933-9}{\nolinkurl{10.1038/s41586-019-0933-9}}.
+%
+% \bibitem[Saelens et~al.(2019)]{saelens2019}
+% Saelens, W., Cannoodt, R., Todorov, H., and Saeys, Y. (2019).
+% \newblock A comparison of single-cell trajectory inference methods.
+% \newblock \emph{Nature Biotechnology}, 37(5):547--554.
+% \newblock doi:\href{https://doi.org/10.1038/s41587-019-0071-9}{\nolinkurl{10.1038/s41587-019-0071-9}}.
+%
+% \bibitem[Shu et~al.(2021)]{shu2021}
+% Shu, H., Zhou, J., Lian, Q., et~al. (2021).
+% \newblock Modeling gene regulatory networks using neural network architectures.
+% \newblock \emph{Nature Computational Science}, 1(7):491--501.
+% \newblock doi:\href{https://doi.org/10.1038/s43588-021-00099-8}{\nolinkurl{10.1038/s43588-021-00099-8}}.
+%
+% \bibitem[Spitz and Furlong(2012)]{spitz2012}
+% Spitz, F. and Furlong, E.~E.~M. (2012).
+% \newblock Transcription factors: from enhancer binding to developmental control.
+% \newblock \emph{Nature Reviews Genetics}, 13(9):613--626.
+% \newblock doi:\href{https://doi.org/10.1038/nrg3207}{\nolinkurl{10.1038/nrg3207}}.
+%
+% \bibitem[Stuart et~al.(2019)]{stuart2019}
+% Stuart, T., Butler, A., Hoffman, P., et~al. (2019).
+% \newblock Comprehensive integration of single-cell data.
+% \newblock \emph{Cell}, 177(7):1888--1902.e21.
+% \newblock doi:\href{https://doi.org/10.1016/j.cell.2019.05.031}{\nolinkurl{10.1016/j.cell.2019.05.031}}.
+%
+% \bibitem[Sun(2017)]{sun2017}
+% Sun, S.-C. (2017).
+% \newblock The non-canonical {NF}-$\kappa${B} pathway in immunity and inflammation.
+% \newblock \emph{Nature Reviews Immunology}, 17(9):545--558.
+% \newblock doi:\href{https://doi.org/10.1038/nri.2017.52}{\nolinkurl{10.1038/nri.2017.52}}.
+%
+% \bibitem[Taniguchi et~al.(2001)]{taniguchi2001}
+% Taniguchi, T., Ogasawara, K., Takaoka, A., and Tanaka, N. (2001).
+% \newblock {IRF} family of transcription factors as regulators of host defense.
+% \newblock \emph{Annual Review of Immunology}, 19:623--655.
+% \newblock doi:\href{https://doi.org/10.1146/annurev.immunol.19.1.623}{\nolinkurl{10.1146/annurev.immunol.19.1.623}}.
+%
+% \bibitem[Theodoris et~al.(2023)]{theodoris2023}
+% Theodoris, C.~V., Xiao, L., Chopra, A., et~al. (2023).
+% \newblock Transfer learning enables predictions in network biology.
+% \newblock \emph{Nature}, 618(7965):616--624.
+% \newblock doi:\href{https://doi.org/10.1038/s41586-023-06139-9}{\nolinkurl{10.1038/s41586-023-06139-9}}.
+%
+% \bibitem[Xin et~al.(2020)]{xin2020}
+% Xin, P., Xu, X., Deng, C., et~al. (2020).
+% \newblock The role of {JAK}/{STAT} signaling pathway and its inhibitors in diseases.
+% \newblock \emph{International Immunopharmacology}, 80:106210.
+% \newblock doi:\href{https://doi.org/10.1016/j.intimp.2020.106210}{\nolinkurl{10.1016/j.intimp.2020.106210}}.

@@ -1,0 +1,28 @@
+\section{Data, notation and dependence structure}\label{sec:data}
+% Planned content:
+% - Datasets and roles: the Tabula Sapiens immune file is primary for all components (cells of the
+%   primary droplet chemistry; the second droplet chemistry is a separate sensitivity stratum and
+%   is never pooled); the non-immune compartments of the lung file are descriptive only and
+%   illustrate the few-donor bound; the single-donor kidney file enters only as a run-split placebo
+%   in the supplement.  Cite the CELLxGENE dataset versions actually analysed ([data] entries) and
+%   the consortium papers; the earlier figshare release is not the data analysed.
+% - Deduplication: each cell (observation join id) belongs to at most one analysis dataset; the lung
+%   and kidney immune cells are already in the immune file.
+% - Counts and scales: ambient-corrected counts for the log scale, raw counts for the
+%   measurement-corrected scale; size factors from a frozen list of non-dominant genes
+%   (immunoglobulin, haemoglobin, mitochondrial and ribosomal genes excluded); anucleate states
+%   excluded.
+% - States and blocks: leaf cell-type labels at one ontology level; a block is a donor, tissue and
+%   cell type with a minimum number of cells and a seeded cap; tissues equally weighted within a
+%   donor; nested levels cell, run, tissue, donor; the donor is the resampling unit.
+% - Genes and pair sets: protein-coding genes; TFs from the Human TFs list (Lambert et al.);
+%   CollecTRI as the primary pair population, DoRothEA, TRRUST and ChIP-derived sets as
+%   sensitivities; every pair oriented by its own sign of association; matched controls with the TF
+%   fixed, permuted at the gene level so that the matched test is exact.
+% - ChIP-derived sets (PRESPECIFIED shared reference sensitivities: ReMap, ENCODE): the ReMap set
+%   can be taken from the ChIP-seq evidence flag of the registered DoRothEA file (cite Cheneby et
+%   al., key cheneby2018); an ENCODE set needs its own row in the inputs registry and a [data]
+%   entry.  Whichever set is not registered by the data freeze is dropped with a decision-log row,
+%   and this paragraph names only the sets actually used.
+% - Notation table, and a units-of-inference table per component (unit of observation, unit of
+%   replication, resampling unit).

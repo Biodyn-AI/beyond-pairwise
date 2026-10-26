@@ -1,0 +1,29 @@
+\section{Simulation studies with known truth}\label{sec:simulation}
+% Planned content: one design per component; size, power and coverage with Monte Carlo standard
+% errors; adjectives ("calibrated", "anti-conservative", "conservative", "unclear") assigned by the
+% Bradley rule on Monte Carlo intervals; switching rules written on Monte Carlo confidence limits.
+
+\subsection{Cell-state contrasts}\label{sec:sim-cond}
+% Poisson-lognormal counts with donor and run effects: strict null over the number of donors
+% (including few-donor designs), cells per unit, heterogeneity and correlation; latent null with
+% marginal differences; mixture null; sub-state mixtures with donor-varying proportions; power;
+% multi-edge FDR at application multiplicity with CollecTRI-like TF and target sharing; plasmode on
+% the real design; cluster-then-test (states found by clustering the simulated data, with pair
+% genes among the markers); a compositional arm.  memento as comparator.
+
+\subsection{Lead-lag along pseudotime}\label{sec:sim-leadlag}
+% Delayed Hill, sigmoid and pulse kinetics; a shared upstream input; non-uniform and gapped cell
+% density, including donor-confounded density; negative binomial counts with dropout; pseudotime
+% re-estimated (oracle, gene split, in sample); unequal donor sizes matched to the real lineages;
+% pseudotime correlated with depth; a compositional trend arm.
+
+\subsection{Motifs}\label{sec:sim-motifs}
+% Known-truth linear-Gaussian structural model with planted feed-forward excess, mutual pairs,
+% latent programs, donors and negative binomial counts: size against "no TF--target structure" and
+% against "TF--target structure without feed-forward loops", power for the planted excess, the
+% provenance of each triangle, and the operating characteristics of the label rule at
+% application-like gene counts, cell counts and numbers of programs.
+
+\subsection{Association among edge properties}\label{sec:sim-assoc}
+% False-"unrelated" rate of the naive rule across latent associations and reliabilities; bias and
+% coverage of the cross-fitted, disattenuated estimator; zero-inflated and shared-error arms.

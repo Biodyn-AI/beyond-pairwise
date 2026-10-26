@@ -1,0 +1,211 @@
+"""Declarative stage registry of the SAGMB pipeline, in dependency order.
+
+``sagmb.reproduce_all`` runs these stages; this module only describes them (adapted from the ``STAGES``
+registry of subproject 24 ``src/r2/reproduce_all.py``, flattened to one record per stage).  A stage is
+
+* ``commands``: argument tuples run one after another as ``python -m <args>`` (``args[0]`` is a
+  ``sagmb.*`` module), each in a fresh subprocess with the thread caps of ``common.thread_env``;
+* ``tables_commands``: the commands of the tables-only run when they differ (e.g. ``tables`` only
+  re-summarises stored replicates); empty means the full commands;
+* ``group``, ``heavy`` (waits for the machine-load guard; tables commands are never heavy),
+  ``freeze`` (``None``, ``"F1"`` or ``"F2"``: ``common.freeze_guard`` must pass before the stage runs),
+  ``tables_only`` (on the path that rebuilds every table from stored outputs, without the 19.8 GB file);
+* ``outputs``: paths or globs hashed by ``--repeat-check``; relative to the repository root, or with the
+  placeholders ``{TABLES}``, ``{CONFIGS}``, ``{PAPER}``, ``{INPUTS}``, ``{OUT}``, ``{OUT_EXT}``, ``{REPORTS}``,
+  ``{REPO}`` (resolved from ``sagmb.common`` when used);
+* ``two_gene``: the stage computes a statistic of two genes (pairwise association, motif count).  The
+  outcome-blindness rule of the plan (section 4) is that such stages need F2: before F2 only marginal
+  and design quantities are computed.  ``problems`` enforces it.
+* ``status``: ``implemented`` or ``planned``.  Planned stages carry the provisional commands of the plan's
+  layout (``planning/SAGMB_REFRAME_PLAN.md`` sections 4, 5 and 7; design annex section 6) and refuse to run.
+
+The freeze stages are gates: the pipeline never writes a freeze.  The author writes F1 at gate G1
+(``python -m sagmb.decisions freeze F1 --note ...``) and F2 at gate G2, after the switching rules were
+applied to the simulation output; in a run the gate passes only when its freeze exists and PRESPECIFIED
+still matches it.
+
+``RUN_SPECIFIC_TABLES`` names the tables of ``data/sagmb/tables`` that record a run rather than an analysis
+result.  It is the one list that ``sagmb.reproduce_all`` (table manifest, repeat check) and
+``sagmb.release_check`` (table comparison) leave out.
+
+    PYTHONPATH=src python -m sagmb.reproduce_all --list
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .decisions import ROW_MODULES
+
+# Table stem (file name without .csv / .json) -> what it records.  Every run, or every release check, appends to
+# or rewrites these, so a rerun that reproduces every analysis table still changes them.
+RUN_SPECIFIC_TABLES: dict[str, str] = {
+    "pipeline_stage_timings": "wall time, peak memory and machine load of each step of a run",
+    "pipeline_environment": "machine, software versions and date of a run",
+    "pipeline_release_check": "the summary rows of each sagmb.release_check run",
+}
+
+IMPLEMENTED = "implemented"
+PLANNED = "planned"
+STATUSES = (IMPLEMENTED, PLANNED)
+FREEZE_LEVELS = (None, "F1", "F2")
+GROUPS = ("setup", "data", "freeze", "simulation", "pairwise", "application", "legacy", "sensitivity", "assets",
+          "release")
+
+Command = tuple[str, ...]          # the arguments after ``python -m``
+
+
+@dataclass(frozen=True)
+class Stage:
+    name: str
+    commands: tuple[Command, ...]
+    group: str
+    heavy: bool = False
+    freeze: str | None = None
+    tables_only: bool = False
+    outputs: tuple[str, ...] = ()
+    status: str = PLANNED
+    tables_commands: tuple[Command, ...] = ()
+    two_gene: bool = False
+    note: str = ""
+
+    def commands_for(self, tables_only: bool) -> tuple[Command, ...]:
+        return self.tables_commands if (tables_only and self.tables_commands) else self.commands
+
+    def heavy_for(self, tables_only: bool) -> bool:
+        return self.heavy and not (tables_only and self.tables_commands)
+
+    def modules(self, tables_only: bool = False) -> list[str]:
+        return list(dict.fromkeys(c[0] for c in self.commands_for(tables_only)))
+
+
+def _tables(module: str) -> tuple[Command, ...]:
+    return ((module, "tables"),)
+
+
+STAGES: tuple[Stage, ...] = (
+    # ------------------------------------------------------------------ S0: set-up
+    Stage("decisions", tuple(("sagmb.decisions", "write", m) for m in ROW_MODULES) + (("sagmb.decisions", "validate"),),
+          "setup", tables_only=True, outputs=("{TABLES}/analysis_decisions.csv",), status=IMPLEMENTED,
+          note="rewrites the decision-log rows of every module in decisions.ROW_MODULES (idempotent), then validates"),
+    Stage("inputs", (("sagmb.data.inputs", "verify"),), "setup", tables_only=True, status=IMPLEMENTED,
+          note="SHA-256 of every reference input against data/sagmb/inputs/inputs_manifest.json; licensed copies "
+               "are fetched first with python -m sagmb.data.inputs fetch"),
+    # ------------------------------------------------------------------ S1: data layer (outcome-blind, before F1)
+    Stage("extract", (("sagmb.data.extract", "all"),), "data", heavy=True,
+          outputs=("{OUT_EXT}/extract/*_cells.h5",),
+          note="streams the Tabula Sapiens h5ad files (decontX and raw counts, deduplicated by observation_joinid) "
+               "into capped CSR extracts on the external drive; checkpointed, free-space guard"),
+    Stage("marginals", (("sagmb.data.marginals", "all"),), "data", heavy=True, tables_only=True,
+          tables_commands=_tables("sagmb.data.marginals"),
+          outputs=("{TABLES}/marginals_*.csv", "{TABLES}/design_*.csv"),
+          note="per-gene detection, mean, variance, reliability; libraries; blocks; donor coverage (marginal and "
+               "design quantities only)"),
+    Stage("pseudotime", (("sagmb.leadlag.pseudotime", "all"),), "data", heavy=True, tables_only=True,
+          tables_commands=_tables("sagmb.leadlag.pseudotime"),
+          outputs=("{OUT}/pseudotime", "{TABLES}/pseudotime_*.csv"),
+          note="gene split, DPT and half-sample DPTs from the ordering genes"),
+    Stage("freeze_F1", (("sagmb.decisions", "validate"),), "freeze", freeze="F1", tables_only=True,
+          note="gate G1: passes only when F1 (data layer, simulation designs, switching rules) is written and "
+               "PRESPECIFIED still matches it"),
+    # ------------------------------------------------------------------ S2: simulations and plasmodes (under F1)
+    Stage("sim_cond", (("sagmb.sim.cond", "run"),), "simulation", heavy=True, freeze="F1", tables_only=True,
+          tables_commands=_tables("sagmb.sim.cond"), outputs=("{TABLES}/sim_cond_*.csv",),
+          note="C1 simulations and the S5 plasmode on the real design"),
+    Stage("sim_leadlag", (("sagmb.sim.leadlag", "run"),), "simulation", heavy=True, freeze="F1", tables_only=True,
+          tables_commands=_tables("sagmb.sim.leadlag"), outputs=("{TABLES}/sim_leadlag_*.csv",),
+          note="C2 counterexamples, simulations and the spike-in plasmode (independent ordering)"),
+    Stage("sim_motifs", (("sagmb.sim.motifs", "run"),), "simulation", heavy=True, freeze="F1", tables_only=True,
+          tables_commands=_tables("sagmb.sim.motifs"), outputs=("{TABLES}/sim_motifs_*.csv",),
+          note="C3 Tier 1 simulations of the motif nulls"),
+    Stage("sim_assoc", (("sagmb.sim.assoc", "run"),), "simulation", heavy=True, freeze="F1", tables_only=True,
+          tables_commands=_tables("sagmb.sim.assoc"), outputs=("{TABLES}/sim_assoc_*.csv",),
+          note="C4 simulation"),
+    Stage("freeze_F2", (("sagmb.decisions", "switches", "--check"), ("sagmb.decisions", "validate")), "freeze",
+          freeze="F2", tables_only=True,
+          note="gate G2: the F1 switching rules applied to the simulation output by script (their outcomes are "
+               "decision-log rows); the stage re-derives them and passes only when F2 is written and matches"),
+    # ------------------------------------------------------------------ S3: two-gene statistics (after F2)
+    Stage("unitstats", (("sagmb.data.unitstats", "all"),), "pairwise", heavy=True, freeze="F2", two_gene=True,
+          outputs=("{OUT_EXT}/unitstats",),
+          note="per-block statistics of the pair-set edges and their matched controls"),
+    Stage("blockstats", (("sagmb.data.blockstats", "all"),), "pairwise", heavy=True, freeze="F2", two_gene=True,
+          outputs=("{OUT_EXT}/blocks",),
+          note="per-donor sums of the within-block z-matrices (motif score S2)"),
+    Stage("cond_app", (("sagmb.cond.app", "all"),), "application", heavy=True, freeze="F2", two_gene=True,
+          tables_only=True, tables_commands=_tables("sagmb.cond.app"), outputs=("{TABLES}/cond_*.csv",),
+          note="C1 application: analytic CR2, interval-null screen, placebos, variance components"),
+    Stage("leadlag_app", (("sagmb.leadlag.app", "all"),), "application", heavy=True, freeze="F2", two_gene=True,
+          tables_only=True, tables_commands=_tables("sagmb.leadlag.app"), outputs=("{TABLES}/leadlag_*.csv",),
+          note="C2 application: lead-lag statistics, placebo orderings, decoy-TF contrast"),
+    Stage("motifs_app", (("sagmb.motifs.app", "all"),), "application", heavy=True, freeze="F2", two_gene=True,
+          tables_only=True, tables_commands=_tables("sagmb.motifs.app"), outputs=("{TABLES}/motifs_*.csv",),
+          note="C3 application across k: nulls N1-N4, CRN jackknife, closure test"),
+    Stage("assoc_gate", (("sagmb.assoc.gate", "all"),), "application", freeze="F2", two_gene=True,
+          tables_only=True, outputs=("{TABLES}/assoc_gate*.csv",),
+          note="outcome-blind gate of the C4 application (reliabilities of the per-edge scores)"),
+    Stage("assoc_app", (("sagmb.assoc.app", "all"),), "application", heavy=True, freeze="F2", two_gene=True,
+          tables_only=True, tables_commands=_tables("sagmb.assoc.app"), outputs=("{TABLES}/assoc_*.csv",),
+          note="C4 application (supplement), run only when the gate opens"),
+    Stage("legacy", (("sagmb.cond.legacy", "all"), ("sagmb.leadlag.legacy", "all"), ("sagmb.motifs.legacy", "all")),
+          "legacy", heavy=True, freeze="F2", two_gene=True, tables_only=True,
+          tables_commands=(("sagmb.cond.legacy", "tables"), ("sagmb.leadlag.legacy", "tables"),
+                           ("sagmb.motifs.legacy", "tables")),
+          outputs=("{TABLES}/legacy_*.csv",),
+          note="reproductions of the legacy sp28 / sp29 / sp34 numbers (supplement); never reused as results"),
+    Stage("sensitivity", (("sagmb.sensitivity", "all"),), "sensitivity", heavy=True, freeze="F2", two_gene=True,
+          tables_only=True, tables_commands=_tables("sagmb.sensitivity"), outputs=("{TABLES}/sens_*.csv",),
+          note="the robustness core sets of plan section 4 and the other reported sensitivities"),
+    # ------------------------------------------------------------------ S4/S5: paper assets and release check
+    Stage("paper_assets", (("sagmb.make_paper_assets", "all"),), "assets", tables_only=True,
+          outputs=("{PAPER}/numbers.tex", "{PAPER}/tables/*.tex", "{PAPER}/figures/*", "{PAPER}/references_*.tex",
+                   "{REPORTS}/binding_number_audit.csv"),
+          status=IMPLEMENTED, note="manuscript tables, figures and prose-number macros from data/sagmb/tables"),
+    Stage("release", (("sagmb.release_check", "--dest", "<empty directory outside the repository>"),), "release",
+          heavy=True,
+          note="run separately (never by reproduce_all, which it calls itself): fresh copy of the tracked files "
+               "plus the supporting archive, tables-only run and hash comparison"),
+)
+
+
+def by_name(registry: tuple[Stage, ...] | list[Stage] = STAGES) -> dict[str, Stage]:
+    return {s.name: s for s in registry}
+
+
+def problems(registry: tuple[Stage, ...] | list[Stage] = STAGES) -> list[str]:
+    """Inconsistencies of a registry (empty list if none).
+
+    Besides the field values, a stage that needs freeze ``L`` must come after the gate ``freeze_L`` when
+    that gate is in the registry, every two-gene stage needs F2, and no stage declares a run-specific table
+    as an output.
+    """
+    errs = []
+    names = [s.name for s in registry]
+    for n in sorted({n for n in names if names.count(n) > 1}):
+        errs.append(f"stage name {n!r} used more than once")
+    idx = {s.name: i for i, s in enumerate(registry)}
+    for i, s in enumerate(registry):
+        if not s.name or not s.name.replace("_", "").isalnum():
+            errs.append(f"stage name {s.name!r} is not an identifier")
+        if s.status not in STATUSES:
+            errs.append(f"{s.name}: status {s.status!r} not in {STATUSES}")
+        if s.group not in GROUPS:
+            errs.append(f"{s.name}: group {s.group!r} not in {GROUPS}")
+        if s.freeze not in FREEZE_LEVELS:
+            errs.append(f"{s.name}: freeze {s.freeze!r} not in {FREEZE_LEVELS}")
+        for c in s.commands + s.tables_commands:
+            if not c or not all(isinstance(x, str) and x for x in c):
+                errs.append(f"{s.name}: malformed command {c!r}")
+        if not s.commands:
+            errs.append(f"{s.name}: no command")
+        if s.tables_commands and not s.tables_only:
+            errs.append(f"{s.name}: tables_commands given but the stage is not on the tables-only path")
+        if s.two_gene and s.freeze != "F2":
+            errs.append(f"{s.name}: computes two-gene statistics, so it needs F2 (has {s.freeze})")
+        run_specific = [t for t in RUN_SPECIFIC_TABLES for pat in s.outputs if f"{{TABLES}}/{t}." in pat]
+        if run_specific:
+            errs.append(f"{s.name}: declares the run-specific table(s) {', '.join(run_specific)} as output "
+                        "(the repeat check leaves them out)")
+        gate = f"freeze_{s.freeze}" if s.freeze else None
+        if gate and gate != s.name and gate in idx and idx[gate] > i:
+            errs.append(f"{s.name}: needs {s.freeze} but comes before the gate {gate}")
+    return errs
