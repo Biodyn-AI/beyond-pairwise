@@ -2085,15 +2085,15 @@ def _broad_class_lines(dataset: str, bc: dict) -> list[str]:
                     f"are absent from the coarser sensitivity because they belong to source-label blocks with fewer "
                     f"than {n_min} cells. ")
         if q:
-            txt += (f"The coarser blocks pool the per-label capped subsamples, so they are neither capped at {cap} "
-                    f"nor proportional to the broad class's label mix: of the {q['n_broad_blocks']:,} pooled blocks "
-                    f"(in_cap cells of every extracted label block, lineage blocks below {n_min} cells included; "
-                    f"pooled blocks whose label blocks hold >= {n_min} QC cells), {q['n_over_block_cap']:,} hold "
-                    f"more than {cap} in_cap cells (max {q['max_in_cap']:,})")
+            txt += (f"The coarser blocks pool the per-label capped subsamples, so they are not capped at {cap} "
+                    f"and their label mix can depart from the broad class's: of the {q['n_broad_blocks']:,} pooled "
+                    f"blocks (in_cap cells of every extracted label block, lineage blocks below {n_min} cells "
+                    f"included; pooled blocks whose label blocks hold >= {n_min} QC cells), "
+                    f"{q['n_over_block_cap']:,} hold more than {cap} in_cap cells (max {q['max_in_cap']:,})")
             if q.get("n_multi_label"):
-                txt += (f", and the {q['n_multi_label']:,} with >= 2 labels differ from the QC-proportional label "
-                        f"mix by a total-variation distance of median {q['tv_median']:.2f} (90th percentile "
-                        f"{q['tv_q90']:.2f}, max {q['tv_max']:.2f})")
+                txt += (f", and the {q['n_multi_label']:,} with >= 2 labels differ from the QC-proportional mix of "
+                        f"their extracted labels by a total-variation distance of median {q['tv_median']:.3f} (90th "
+                        f"percentile {q['tv_q90']:.3f}, max {q['tv_max']:.3f})")
             txt += "."
         out.append(txt.rstrip() + "\n")
     return out

@@ -15,7 +15,8 @@ per-cell, ordering-gene and one-gene quantities only (``look_s1_full_run`` and t
 s1); no statistic of two genes existed.  A row whose choice was made on those quantities says so in its note
 (``AFTER``, rule 5.3 of the memo).  The sections sim, cond, leadlag, motifs and assoc stay in
 ``PRESPECIFIED['pending_f1']``: their rows here record the G1 decisions only, and the rest of those sections is
-written at F1.  Numbers that a methods text takes from the S1 rerun are marked as S1 values.
+written at F1.  Numbers that a methods text takes from the S1 rerun are those of run
+20261027_120053_112085 (code a03b3bc), filled after its re-validation (look_g1_rerun_validation).
 """
 from __future__ import annotations
 
@@ -122,7 +123,8 @@ AUTHOR = [
      "sensitivities; the evaluated genes keep lib_<layer>_nondom (leadlag.ordering_library)",
      f"author {DATE}, {MEMO} D7; the only option under which u never sees the noise of an evaluated gene "
      "(design-leadlag section 4) and the plasmode ordering is independent of the analysis ordering (plan v1 C2, "
-     "critique M-18); at S1 the E genes held 65-75% of the shared ordering library; replaces the caveat of the "
+     "critique M-18); at S1 the E genes held 65-75% of the shared ordering library (74-79% of the D1 library in the S1 "
+     "rerun); replaces the caveat of the "
      "module row pt_library_caveat; " + AFTER),
     ("g1_d8_confirmatory", "D8: mono_macro and the confirmatory family: the lineage tissue rule is kept, and a "
      "lineage that fails the donor rule gets M7c (no per-pair calls); the donor rule is applied to the u of the S1 "
@@ -132,7 +134,9 @@ AUTHOR = [
      f"author {DATE}, {MEMO} D8; the family follows plan v1 sections 2 and C2 (two inferential lineages, lung "
      "descriptive) instead of design-leadlag Tier B (Holm over 4 lineages); no alternative tissue rule could be "
      "shown to pass without a rerun; decided after the donor rule failed for mono_macro (7 of 12 donors) and "
-     "AT2_AT1 (2 of 4) in the S1 run; " + AFTER),
+     "AT2_AT1 (2 of 4) in the S1 run; outcome on the u of the S1 rerun (run 20261027_120053_112085): B_plasma passes "
+     "(11 "
+     "of 16 donors meet the rule), mono_macro (6 of 12) and AT2_AT1 (2 of 4) fail and get M7c; " + AFTER),
     ("g1_d9_real_data_null", "D9: C2 real-data null, option (c): the two-group placebo (root-state cells first, "
      "the other lineage cells after, each group in seeded random order; 20 draws per lineage, redrawn in every "
      "half) gives the real-data size of the shuffle-null pipeline, M7 and M10; the random-projection and "
@@ -165,22 +169,31 @@ AUTHOR = [
      "explicit author decision (cond.j_min_rule)",
      f"author {DATE}, {MEMO} D12; extends the rule of the synthesis draft (section 4.1) and states it on Monte "
      "Carlo limits as plan v1 section 4 requires; at J = 16 only CD8-positive alpha-beta T cell and macrophage "
-     "remain, at J = 12 at most 9 states (S1 donor counts); the marginals report E1 at J = 12 in the rerun's G1 "
-     "summary; J = 12 added after the per-state donor counts were seen; " + AFTER),
+     "remain, at J = 12 9 of the 10 immune regimes (all but mast cell; E1 at J = 12: 11,290 pairs, 354 TFs, "
+     "2,591 targets; S1 rerun 20261027_120053_112085); J = 12 added after the per-state donor counts were seen; "
+     "" + AFTER),
     ("g1_d13_broad_class", "D13: wording of the broad-class sensitivity (methods, and the module row "
-     "extract_broad_class_sensitivity): 'In the immune 3' stratum, {4,727} of the {490,814} QC cells ({0.96}%) of "
-     "eligible broad-class blocks (donor x tissue x broad_cell_class with >= 50 QC cells; {373} blocks) are absent "
-     "from the coarser sensitivity because they belong to source-label blocks with fewer than 50 cells (5': {897} "
-     "of {60,254}, {1.5}%; lung {0.9}%). The coarser blocks pool the per-label capped subsamples, so they are "
-     "neither capped at 500 nor proportional to the broad class's label mix (median total-variation distance "
-     "{0.06} over the {302} multi-label blocks).'",
-     f"author {DATE}, {MEMO} D13; the values in braces are S1 values (run 20261027_003715_739039), replaced by "
-     "those of the rerun's G1 summary; no rule change"),
+     "extract_broad_class_sensitivity): 'In the immune 3' stratum, 4,727 of the 490,814 QC cells (0.96%) of "
+     "eligible broad-class blocks (donor x tissue x broad_cell_class with >= 50 QC cells; 373 blocks) are absent "
+     "from the coarser sensitivity because they belong to source-label blocks with fewer than 50 cells (5': 897 "
+     "of 60,254, 1.5%; lung 0.9%). The coarser blocks pool the per-label capped subsamples, so they are not "
+     "capped at 500 (136 of the 363 pooled 3' blocks hold more than 500 in-cap cells, at most 2,413), and "
+     "their label mix departs from the QC-proportional mix of the extracted labels mostly in a tail "
+     "(total-variation distance over the 224 pooled blocks with two or more labels: median 0.002, 90th "
+     "percentile 0.30, maximum 0.56).'",
+     f"author {DATE}, {MEMO} D13; values of the S1 rerun 20261027_120053_112085 (G1 summary section 3, marginals "
+     "broad_class); the mix clause is measured as marg_broad_class_pooling defines it (in-cap cells of every "
+     "extracted label block against the QC-proportional mix of the extracted labels; 363 pooled blocks); the "
+     "memo's median 0.06 over 302 blocks used the QC mix of all labels over the 373 blocks, with 8 blocks "
+     "without in-cap cells at 0.5, and so counted the label loss of the first sentence a second time; no rule "
+     "change"),
     ("g1_d14_five_prime", "D14: the 5' stratum: 10x 5' v2 stays a separate stratum, descriptive only and "
      "restricted to the 3'-regime-eligible states; shared.assay_sensitivity is unchanged; the donors with both "
      "chemistries support a descriptive within-donor comparison",
      "5' v2: descriptive only, restricted to 3'-regime-eligible states; no regime is eligible in 5' alone (5 "
-     f"donors at S1); author {DATE}, {MEMO} D14; the donor count is replaced by the rerun's"),
+     "donors have 5' QC cells, TSP11, TSP14, TSP2, TSP21 and TSP25, and at most 5 have an eligible 5' block of "
+     "one 3'-regime-eligible state, CD4-positive alpha-beta T cell and plasma cell; S1 rerun 20261027_120053_112085); "
+     f"author {DATE}, {MEMO} D14"),
     ("g1_d15_confirmations", "D15: confirmed without a rule change: the excluded anucleate states (erythrocyte, "
      "platelet); the 10 immune regimes (B cell, CD4-positive and CD8-positive alpha-beta T cell, classical "
      "monocyte, macrophage, mast cell, mature NK T cell, NK cell, neutrophil, plasma cell); neutrophil, the "
@@ -188,27 +201,33 @@ AUTHOR = [
      "under the sensitivity 'manually_annotated == True only' is reported, not dropped "
      "(cond.annotation_subset_reporting); the 8 lung regimes; the B_plasma tissues (17 kept) and the AT2_AT1 "
      "tissue (lung)",
-     f"author {DATE}, {MEMO} D15; counts of the S1 run, reported again from the rerun; plan v1 section 2 planned "
+     f"author {DATE}, {MEMO} D15; counts of the S1 run, unchanged in the S1 rerun 20261027_120053_112085 (neutrophil "
+     "manual-annotation share 0.485); plan v1 section 2 planned "
      "with 11 immune states"),
     ("g1_d15_c2_reporting", "D15: C2 reporting sentences, corrected: the B_plasma gap statistic is the widest DPT "
-     "window holding fewer than 0.5% of the lineage cells ({0.298} of the DPT range; the window holds {158} cells, "
-     "{69} B and {89} plasma), so transitional cells are sparse, not absent, and the annex's expectation that the "
+     "window holding fewer than 0.5% of the lineage cells (0.215 of the DPT range; the window holds 158 cells, "
+     "71 B and 87 plasma), so transitional cells are sparse, not absent, and the annex's expectation that the "
      "IRF4 -> PRDM1 -> XBP1 cascade is undetermined (design-leadlag section 6, positive control 3) is stated as a "
      "hypothesis about low cell density in the window, which the DPT-scale ESS-mask sensitivity masks; the "
-     "mono_macro gap statistic ({0.105}) is the widest window holding fewer than 0.5% of the cells ({93} "
-     "macrophages in DPT {0.895}-1.0), and no single cell sets the DPT scale; AT2_AT1 stays descriptive and its "
-     "donor axis is stated (within AT2, u sorts the donors, and its direction flips in {4} of {6} donor halves)",
-     f"author {DATE}, {MEMO} D15; the values in braces are S1 values, replaced by the rerun's; the gap sentences "
+     "mono_macro gap statistic (0.172) is the widest window holding fewer than 0.5% of the cells (93 "
+     "macrophages in DPT 0.828-1.0), and no single cell sets the DPT scale; AT2_AT1 stays descriptive and its "
+     "donor axis is stated: within AT2, u sorts the donors (donor medians of u: TSP1 0.089, TSP25 0.310, TSP2 "
+     "0.394, TSP14 0.629), the A5 root falls in TSP1 (the 200 lowest-u AT2 cells are all TSP1 cells), the "
+     "within-AT2 order reverses in 2 of the 6 donor halves (within-AT2 Spearman with the full-data u -0.853 and "
+     "-0.786) and in the plasmode ordering (within-AT2 Spearman -0.820, overall 0.247), and no A5 flag catches "
+     "this (DC1 AUC >= 0.926 in every half)",
+     f"author {DATE}, {MEMO} D15; values of the S1 rerun 20261027_120053_112085; the AT2 donor-root clause is a "
+     "finding of the rerun's re-validation (look_g1_rerun_validation), reporting only; the gap sentences "
      "correct two earlier validation notes (transitional cells 'not sampled'; the mono_macro DPT maximum set by "
      "one cell), which the cell counts contradict"),
-    ("g1_d15_methods", "D15: methods sentences to be written: (1) most ordering genes O ({92-94}%) are genes that "
+    ("g1_d15_methods", "D15: methods sentences to be written: (1) most ordering genes O (92-94%) are genes that "
      "DoRothEA names only at confidence C/D, putative low-confidence targets of the TFs under evaluation (none of "
-     "those records has its TF in O); (2) cell_qc never binds (the minimum candidate decontX total is {2,485} / "
-     "{2,499} / {2,562} over the three datasets, against 500); (3) the mono_macro gap sentence of "
+     "those records has its TF in O); (2) cell_qc never binds (the minimum candidate decontX total is 2,485 / "
+     "2,499 / 2,562 over the three datasets, against 500); (3) the mono_macro gap sentence of "
      "g1_d15_c2_reporting; (4) HOMEZ is a TF by its Lambert alias id; (5) the protocol asymmetry: the plasmode "
      "ordering uses all O2 genes (fewer than 2,000, so its HVG step is vacuous) and the primary ordering 2,000 "
      "HVGs of O, and the PC sign fix leaves DPT unchanged but fixes the projection placebos",
-     f"author {DATE}, {MEMO} D15; the values in braces are S1 values, replaced by the rerun's"),
+     f"author {DATE}, {MEMO} D15; values of the S1 rerun 20261027_120053_112085"),
     ("g1_d15_annex", "D15: design-annex corrections: B -> plasma has 16 primary donors, not 23; 63% of the AT1 "
      "cells (500 of 794) come from donor TSP14, not 90%; Holm runs over the 2 primary lineages, not 4 (D8); lung "
      "has 11 states with all 4 donors at >= 30 QC cells and 8 at >= 50, against the expected 20 or more (likely "
@@ -349,11 +368,13 @@ NOTES = {
     "leadlag.ordering_library": f"{MEMO} D7 (option iii): each ordering is normalised by the counts of its own "
     "genes, so u never sees the noise of an evaluated gene (design-leadlag section 4) and the plasmode ordering "
     "is independent of the analysis ordering (plan v1 C2, critique M-18); the S1 shared library (65-75% E-gene "
-    "counts) and lib_nonE are reported sensitivities; replaces the caveat of the module row pt_library_caveat; "
-    "O and O2 genes of the dominant class ig stay ordering features but are outside lib_O and lib_O2, as D1 keeps "
-    "the dominant classes out of every library (the memo's premise that O and O2 hold only non-dominant genes was "
-    "false for ig: gene_split excludes only shared.universe_excluded_classes; found in the G1 implementation "
-    "review, before the rerun); read by the pseudotime stage; " + AFTER,
+    "counts at S1, 74-79% of the D1 library in the S1 rerun) and lib_nonE are reported sensitivities; replaces the "
+    "caveat of the module row pt_library_caveat; "
+    "O and O2 genes of the dominant class ig would stay ordering features but are outside lib_O and lib_O2, as D1 "
+    "keeps the dominant classes out of every library (the memo's premise that O and O2 hold only non-dominant "
+    "genes is not guaranteed by the rule, since gene_split excludes only shared.universe_excluded_classes; found "
+    "in the G1 implementation review, before the rerun; on the data no ig gene is in O or O2: the 3 ig-class "
+    "genes of the extracts, IGLL1, JCHAIN and IGLL5, are reference-forced); read by the pseudotime stage; " + AFTER,
     "leadlag.root_segment_sensitivity": f"{MEMO} D5 (option m1): the 95th percentile of the root-state cells' u "
     "was 0.567-0.685 at S1 (A1 root), so a named sensitivity masks the within-root-state part of the grid; "
     "outside the C2 robustness core set of plan v1 section 4; " + NO_S1 + "; " + AFTER + "; " + F1,

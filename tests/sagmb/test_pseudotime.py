@@ -1757,8 +1757,9 @@ def test_decision_rows_validate_and_do_not_clash(tmp_log):
     # the implementation review of G1: ig genes outside the ordering libraries, the keys read, the code state
     ol = by["pt_ordering_library"]
     assert "genes of shared.library_genes" in ol["item"] and "outside lib_O and lib_O2" in ol["item"]
-    assert ("the memo premise ('O and O2 hold only protein-coding non-dominant genes') was false for ig" in ol["note"]
-            and f"corrected in the implementation review before the rerun, {post_look}" in ol["note"])
+    assert ("the memo premise ('O and O2 hold only protein-coding non-dominant genes') is not guaranteed by the "
+            "rule for ig" in ol["note"] and "in the implementation review before the rerun" in ol["note"]
+            and "on the data none occurs" in ol["note"] and post_look in ol["note"])
     assert "state_definition, state_map" not in by["pt_prespecified_keys"]["item"]
     assert "not the descriptive state_definition" in by["pt_prespecified_keys"]["item"]
     assert "common.stage_code_state()" in by["pt_run_info"]["item"]

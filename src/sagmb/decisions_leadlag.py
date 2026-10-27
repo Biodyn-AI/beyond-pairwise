@@ -38,7 +38,10 @@ DESIGN = [
      "pooled over donors; the all-tissues sensitivity reuses the gene split of the primary cells and runs the "
      "full-data DPT only (no plasmode, placebo or half-samples)", f"{SRC} tissue_rule, run_lineage"),
     ("pt_split_marginals", "Detection (count > 0) and mean log1p_cp10k expression of each gene are computed over the "
-     "primary (tissue-restricted) lineage cells; they are per-gene marginals", f"{SRC} run_lineage"),
+     "primary (tissue-restricted) lineage cells; they are per-gene marginals; the mean uses lib_decontx_nondom "
+     "(shared.library_genes), so the D1 library moved 38 / 30 / 50 genes across a decile boundary and the "
+     "seeded split of the S1 rerun relabels 2,170 / 2,216 / 2,417 split genes of B_plasma / mono_macro / "
+     "AT2_AT1 (set sizes and forced status unchanged)", f"{SRC} run_lineage"),
     ("pt_forced_mapping", "Reference symbols (CollecTRI with complexes split into member genes, DoRothEA A/B, "
      "TRRUST and the literature subset; TFs and targets) map to the extract gene of the HGNC-approved symbol and to every extract gene whose "
      "symbol or feature_name equals the symbol; a symbol matched by neither maps to every extract gene that has it "
@@ -225,8 +228,8 @@ G1_ROWS = [
      "log1p(1e4 Y_O2 / lib_O2) for the plasmode, lib_O / lib_O2 = per-cell sums of the decontX counts of the "
      "lineage's O / O2 genes of shared.library_genes (gene_class empty in gene_split.csv; cells.parquet lib_O, "
      "plasmode.parquet lib_O2, the lib_O of cells_all_tissues.parquet); O and O2 genes of a class of "
-     "shared.dominant_gene_regex (ig: expressed, non-forced genes such as IGKC, JCHAIN, IGHA1, which gene_split "
-     "does not exclude, since only shared.universe_excluded_classes mt, rp and hb are excluded) stay ordering "
+     "shared.dominant_gene_regex (ig: expressed, non-forced genes, which gene_split does not exclude, since only "
+     "shared.universe_excluded_classes mt, rp and hb are excluded; on the data none occurs) stay ordering "
      "features (columns of x_O and x_O2, HVG candidates) but are outside lib_O and lib_O2, so both are partial sums "
      "of lib_decontx_nondom (the run stops otherwise); their numbers are reported (n_O_outside_library, "
      "n_O2_outside_library); every half takes the full-data x_O rows and lib_O > 0 flags of its cells (lib_O is a "
@@ -239,8 +242,10 @@ G1_ROWS = [
      "quantiles of lib_O and lib_O2 and their exclusions, and the Spearman of each sensitivity ordering with the "
      "primary (lib_nonE_spearman, shared_lib_spearman)",
      f"G1 decision D7 (iii), {POST_LOOK}; supersedes pt_library_caveat; the memo premise ('O and O2 hold only "
-     "protein-coding non-dominant genes') was false for ig (expressed ig genes entered O, O2 and E_extra, and "
-     "their counts entered lib_O and lib_O2) and was corrected in the implementation review before the rerun, "
+     "protein-coding non-dominant genes') is not guaranteed by the rule for ig (expressed, non-forced ig genes "
+     "would enter O, O2 or E_extra) and the libraries were made to exclude them in the implementation review "
+     "before the rerun; on the data none occurs (the 3 ig-class genes of the extracts, IGLL1, JCHAIN and IGLL5, "
+     "are reference-forced; n_O_outside_library = n_O2_outside_library = 0 in the S1 rerun), "
      f"{POST_LOOK} (PRESPECIFIED leadlag.ordering_library reworded on 2026-10-27); {SRC} library_columns, "
      "ordering_library, ordering_expression, run_ordering, run_lineage"),
     ("pt_placebo_halves", "B4 placebos in every half (PRESPECIFIED leadlag.placebo_orderings.half_samples): "

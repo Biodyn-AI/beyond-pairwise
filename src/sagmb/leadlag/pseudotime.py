@@ -16,7 +16,8 @@ root rule, the ordering libraries and the placebo halves decided at gate G1.  Fo
    (``genes.is_tf``) is forced into the evaluation set E; the other expressed genes are split at random within
    deciles of mean log-expression into O (1/2), O2 (1/4) and E_extra (1/4).  O and O2 hold no TF, so no edge of
    C2 or C3 enters any computation of this stage.  Only the classes of shared.universe_excluded_classes (mt, rp,
-   hb) are kept out of the split, so O and O2 can hold expressed genes of the ig class (IGKC, JCHAIN, IGHA1, ...);
+   hb) are kept out of the split, so O and O2 could hold expressed non-forced genes of the ig class (on the data
+   none: the 3 ig-class genes of the extracts are reference-forced);
 4. **DPT** on O (PRESPECIFIED leadlag.ordering_library): x_O = log1p(1e4 Y_O / lib_O) with lib_O the per-cell sum
    of the counts of the O genes of shared.library_genes (gene_class empty, ``ordering_library``): an O gene of a
    class of shared.dominant_gene_regex (ig) stays a column of x_O but adds nothing to lib_O, which is therefore a

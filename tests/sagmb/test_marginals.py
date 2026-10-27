@@ -1506,7 +1506,8 @@ def test_g1_summary_texts(tmp_path, monkeypatch):
             "(donor x tissue x broad_cell_class with >= 50 QC cells; 12 blocks) are absent") in rep
     assert (f"of the {pool['n_broad_blocks']} pooled blocks (in_cap cells of every extracted label block, lineage "
             "blocks below 50 cells included; pooled blocks whose label blocks hold >= 50 QC cells)") in rep
-    assert f"by a total-variation distance of median {pool['tv_median']:.2f}" in rep
+    assert f"by a total-variation distance of median {pool['tv_median']:.3f}" in rep
+    assert "not capped at" in rep and "neither capped" not in rep
     # section 11: the state map of default (a), the generic labels by definition, the 5' stratum
     sec11 = rep[rep.index("## 11. Decisions at G1"):]
     assert "Merges made: only naive thymus-derived CD4-positive" in sec11

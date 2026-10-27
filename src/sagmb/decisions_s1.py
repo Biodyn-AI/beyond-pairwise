@@ -192,6 +192,26 @@ LOOKS_G1 = [
      "files) and test_reference_symbols_real_inputs (reference tables); since then data tests are deselected by "
      "default (pytest.ini, -m data to run them)", "pass/fail only, nothing printed or stored; per-cell and "
      "one-gene quantities; no two-gene statistic"),
+    ("look_g1_rerun_validation", "Re-validation of the S1 rerun after gate G1 (run 20261027_120053_112085, code "
+     "a03b3bc; the extract libraries and the kidney re-extract come from run 20261027_115532_609901, code ab80801, "
+     "which stopped in marginals) and its skeptic checks, against the pre-rerun copies and the committed S1 design "
+     "tables: the three extract metas, cells.parquet (every column) and genes.parquet; the six count files in full "
+     "(per-cell sums over the library genes and the four dominant classes; content hashes) and 2,000 seeded cells "
+     "per dataset read directly; the kidney source file (obs, var feature_type, both count layers on the kept "
+     "genes compared entry by entry with the extract; the stored X of all 9,227 cells against log1p(CP10k), and "
+     "500 seeded 100-cell resamples of that check); source obs observation_joinid and compartment for the dedup; "
+     "the design tables, marginals metas, immune dataset_genes detection (N2 pool size) and the G1 summary against "
+     "its pre-rerun copy; the kidney run ladder and the broad-class label mixes recomputed from the immune obs "
+     "labels and in_cap flags; the lineage cells, plasmode, half, placebo and sensitivity orderings and the "
+     "diagnostics, design and run records (Spearman between orderings overall and within state, u by donor and "
+     "state, donor tertile tables, gap windows, root and medoid donors, Cramer's V, AUC of u by state, root-state "
+     "u percentiles); gene_split.csv before and after (detection, mean_log, deciles, set labels; the split replayed "
+     "on both mean_log; AT2_AT1 mean_log recomputed from the lung counts); N2 pair counts by O, O2 and HVG "
+     "membership and the DoRothEA C/D share of O (set membership); the data-marked tests (pass/fail)",
+     "per-cell, one-gene, ordering, label and design quantities and set-membership pair counts only; no statistic "
+     "of two genes; the rerun orderings, its donor-rule outcome (B_plasma 11 of 16 donors, mono_macro 6 of 12, "
+     "AT2_AT1 2 of 4) and the AT2_AT1 donor axis were seen after the G1 decisions, while sim, cond, the C2 "
+     "analysis keys of leadlag, motifs and assoc were pending F1; a choice made on them says so in its row"),
 ]
 
 NOTES = {
