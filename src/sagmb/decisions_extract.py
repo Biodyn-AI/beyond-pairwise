@@ -242,7 +242,8 @@ DESIGN_G1 = [
      "distance over the 224 pooled blocks with two or more labels: median 0.002, 90th percentile 0.30, maximum "
      "0.56)", f"{SRC} broad_class_coverage; PRESPECIFIED "
      "shared.state_sensitivities; author's choice at G1 (D13 wording; no rule change); values of the S1 rerun "
-     "20261027_120053_112085 (design_for_g1.broad_class_coverage and the marginals broad_class pooling); "
+     "20261027_120053_112085 (design_for_g1.broad_class_coverage and the marginals broad_class pooling; the "
+     "reworded mix clause confirmed by the author on 2026-10-27, g1_d13_broad_class); "
      f"{POST_LOOK}"),
 ]
 # S1 rows replaced by a DESIGN_G1 row of the same id (kept as <id>~s1, superseded)

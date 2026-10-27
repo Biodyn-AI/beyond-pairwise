@@ -185,8 +185,9 @@ AUTHOR = [
      "broad_class); the mix clause is measured as marg_broad_class_pooling defines it (in-cap cells of every "
      "extracted label block against the QC-proportional mix of the extracted labels; 363 pooled blocks); the "
      "memo's median 0.06 over 302 blocks used the QC mix of all labels over the 373 blocks, with 8 blocks "
-     "without in-cap cells at 0.5, and so counted the label loss of the first sentence a second time; no rule "
-     "change"),
+     "without in-cap cells at 0.5, and so counted the label loss of the first sentence a second time; the "
+     "reworded mix clause ('not capped at 500 ... departs ... mostly in a tail') was confirmed by the author on "
+     "2026-10-27, after the rerun; no rule change"),
     ("g1_d14_five_prime", "D14: the 5' stratum: 10x 5' v2 stays a separate stratum, descriptive only and "
      "restricted to the 3'-regime-eligible states; shared.assay_sensitivity is unchanged; the donors with both "
      "chemistries support a descriptive within-donor comparison",
