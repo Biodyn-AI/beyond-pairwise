@@ -176,5 +176,20 @@ def test_lexical_parents():
     for lab in ("macrophage", "B cell", CD4, "CD8-positive, alpha-beta T cell", "plasma cell",
                 "pulmonary alveolar type 1 cell", "pulmonary alveolar type 2 cell"):
         assert lab not in p, lab
-    assert "regulatory T cell" not in p                                      # the proxy's documented blind spot
+    assert "regulatory T cell" not in p                                      # names only: no CD4 word in it
     assert st.lexical_parents(["B cell", "B cell"]) == {}
+
+
+def test_g1_state_map_default():
+    """Gate G1, default (a): only the naive/activated CD4 and CD8 alpha-beta T merges; the nested macrophage labels
+    stay their own states and the populous generic labels are dropped by definition."""
+    sm = common.PRESPECIFIED["shared"]["state_map"]
+    assert set(sm["merge"].values()) == {CD4, "CD8-positive, alpha-beta T cell"}
+    assert all(k.startswith(("naive thymus-derived ", "activated ")) for k in sm["merge"])
+    for lab in ("tissue-resident macrophage", "colon macrophage", "microglial cell", "regulatory T cell"):
+        assert st.map_label(lab).mapping == "kept" and st.state_of(lab) == lab
+        if lab != "regulatory T cell":
+            assert lab in common.PRESPECIFIED["shared"]["state_definition"]
+    for lab in ("monocyte", "mononuclear phagocyte"):
+        assert st.map_label(lab).mapping == "dropped_generic"
+    assert "dropped even when populous" in common.PRESPECIFIED["shared"]["state_definition"]

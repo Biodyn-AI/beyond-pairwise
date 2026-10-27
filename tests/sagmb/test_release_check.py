@@ -9,6 +9,7 @@ copy (``python -c 'import sagmb.common'``) runs for real, in two tests.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import shutil
@@ -414,6 +415,7 @@ def _repo_snapshot(repo: Path) -> dict[str, str]:
 
 def test_table_check_detects_differences(fake_repo, tmp_path, monkeypatch):
     before = _repo_snapshot(fake_repo)
+    git_before = common.git_state()                    # the check writes its summary table into the working tree
     fake = FakeRun(tables={"t_same.csv": "a,b\n1,2\n", "t_diff.csv": "a,b\n1,3\n",
                            "pipeline_stage_timings.csv": "stage,wall_time_s\np,7\n"})
     monkeypatch.setattr(RC, "_python", fake)
@@ -428,6 +430,8 @@ def test_table_check_detects_differences(fake_repo, tmp_path, monkeypatch):
     assert sorted(p.name for p in (dest / RC.REFERENCE).iterdir()) == sorted(Path(k).name for k in TABLES)
     marker = RC.read_marker(dest)
     assert marker["copy_run_exit"] == 0 and marker["archive"] is None and marker["git_head"]
+    assert marker["worktree_dirty"] is True and marker["dirty_sha256"] == git_before["dirty_sha256"]
+    assert len(marker["dirty_sha256"]) == 64 and marker["git_head"] == git_before["git_head"]
     # the import probe ran for real in the copy
     ic = marker["import_check"]
     assert ic["REPO"] == str(dest) and ic["OUT"] == str(dest / "outputs" / "sagmb")
@@ -440,6 +444,7 @@ def test_table_check_detects_differences(fake_repo, tmp_path, monkeypatch):
     row, = _csv(common.TABLES / "pipeline_release_check.csv")
     assert (row["check"], row["n_files"], row["n_identical"], row["n_different"], row["n_missing"],
             row["n_excluded"], row["copy_run_exit"], row["result"]) == ("tables", "4", "2", "1", "1", "1", "0", "fail")
+    assert row["worktree_dirty"] == "True" and row["dirty_sha256"] == marker["dirty_sha256"]
     summary = json.loads((RC.result_dir() / "summary.json").read_text())
     assert summary["failing"] == ["t_diff", "t_gone"] and summary["changed_in_working_tree_since_copy"] == []
     # the working tree is unchanged apart from the check's own summary table
@@ -521,6 +526,64 @@ def test_failed_run_and_outside_reads_fail_the_check(fake_repo, tmp_path, monkey
     summary = json.loads((RC.result_dir() / "summary.json").read_text())
     assert summary["reads_outside_copy"]["data"] == [str(outside)]
     assert summary["copy"]["copy_run_args"] == ["--trace-inputs"]
+
+
+APPLEDOUBLE = b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        "     # header of a macOS '._*' file
+
+
+def test_junk_files_never_reach_the_copy_or_the_archive(fake_repo, tmp_path, monkeypatch):
+    """C7: the extract drive is exFAT, so AppleDouble '._*' files sit next to every file there."""
+    _no_import_check(monkeypatch)
+    for rel in ("src/sagmb/._common.py", ".DS_Store", "data/sagmb/tables/._t_same.csv",
+                "paper/sagmb/tables/._tab_a.tex", "data/sagmb/inputs/._ref.tsv"):
+        (fake_repo / rel).write_bytes(APPLEDOUBLE)                    # untracked, not ignored by the repository
+    files = RC.release_files()
+    assert "src/sagmb/common.py" in files and not [f for f in files if f.rsplit("/", 1)[-1].startswith("._")]
+    assert ".DS_Store" not in files
+    # stored outputs with debris: neither listed nor archived
+    run = _stored_outputs(fake_repo, tmp_path)
+    for rel in ("blockstats/._a.csv", "sim/rep1/._b.json", "sim/rep1/.DS_Store"):
+        (common.OUT / rel).write_bytes(APPLEDOUBLE)
+    (common.OUT_EXT / "extract" / "._c.txt").write_bytes(APPLEDOUBLE)
+    with open(run / "inputs.txt", "a") as fh:
+        fh.write(f"{common.OUT_EXT / 'extract' / '._c.txt'}\n")
+    info = RC.build_release_archive(run)
+    with tarfile.open(RC.release_dir() / RC.ARCHIVE_NAME, "r:gz") as tf:
+        assert tf.getnames() == ["outputs/sagmb/blockstats/a.csv", "outputs/sagmb/sim/rep1/b.json",
+                                 "outputs_ext/sagmb/extract/c.txt", RC.ARC_LIST]
+    assert info["n_files"] == 3
+    assert not [p for v in info["not_archived"].values() for p in v if Path(p).name.startswith("._")]
+    # the copy: no debris copied, snapshotted, compared or read as an input list
+    regenerated = {Path(k).name: v for k, v in TABLES.items() if "analysis_decisions" not in k}
+    monkeypatch.setattr(RC, "_python", FakeRun(tables=regenerated))
+    dest = tmp_path / "copy"
+    assert RC.main(["--dest", str(dest), "--with-inputs", "--archive", str(RC.release_dir() / RC.ARCHIVE_NAME)]) == 0
+    copied = [p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()]
+    assert copied and not [p for p in copied if p.rsplit("/", 1)[-1].startswith("._") or p.endswith(".DS_Store")]
+    assert "t_same.csv" in {p.name for p in (dest / RC.REFERENCE).iterdir()}
+    (dest / RC.REFERENCE / "._t_same.csv").write_bytes(APPLEDOUBLE)  # debris added by the volume of the copy
+    (dest / "data" / "sagmb" / "tables" / "._t_diff.csv").write_bytes(APPLEDOUBLE)
+    logs = dest / "outputs" / "sagmb" / "pipeline" / "logs" / "r1" / "trace"
+    logs.mkdir(parents=True)
+    (logs / "._01_toy.txt").write_bytes(APPLEDOUBLE)
+    assert RC.reads_outside(dest) == {"traced": False, "data": [], "environment": 0}
+    assert not [r for r in RC.compare_tables(dest, dest / RC.REFERENCE) if r["table"].startswith("._")]
+    assert RC.main(["--dest", str(dest), "--compare-only"]) == 0
+
+
+def test_archive_debris_members_are_not_extracted(tmp_path):
+    """A supporting archive repacked with macOS tar holds a '._<name>' member for every file."""
+    data = b"1\n"
+    sha = hashlib.sha256(data).hexdigest()
+    arch = _tar(tmp_path / "mac.tar.gz", {"outputs/sagmb/a.csv": data, "outputs/sagmb/._a.csv": APPLEDOUBLE,
+                                          RC.ARC_LIST: f"{sha}  outputs/sagmb/a.csv\n".encode()})
+    assert RC.verify_archive(arch)["n_members"] == 2
+    d = tmp_path / "d"
+    assert RC.extract_archive(arch, d) == 1
+    out = d / "outputs" / "sagmb"
+    assert (out / "a.csv").read_bytes() == data and not (out / "._a.csv").exists()
+    (out / "._a.csv").write_bytes(APPLEDOUBLE)                      # written by an exFAT volume after extraction
+    assert RC.verify_member_list(d) == 1
 
 
 def test_refusals(fake_repo, tmp_path, monkeypatch):

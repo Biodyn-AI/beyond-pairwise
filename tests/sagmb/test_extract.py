@@ -78,6 +78,11 @@ def dominant_mask(fx: hf.Fixture) -> np.ndarray:
     return np.array([ex.gene_class(n) != "" for n in fx.var["feature_name"]])
 
 
+def library_mask(fx: hf.Fixture) -> np.ndarray:
+    """PRESPECIFIED shared.library_genes over the source genes: protein-coding and outside the dominant classes."""
+    return (fx.var["feature_type"] == "protein_coding").to_numpy() & ~dominant_mask(fx)
+
+
 # ----------------------------------------------------------------------------
 # Fixture and readers
 # ----------------------------------------------------------------------------
@@ -240,7 +245,8 @@ def test_counts_and_libraries_equal_the_source(env, dataset):
     cells = ex.read_cells(dataset, base(env, dataset))
     genes = ex.read_genes(dataset, base(env, dataset))
     rows, cols = cells["source_row"].to_numpy(), genes["source_col"].to_numpy()
-    dom = dominant_mask(fx)
+    lib_genes = library_mask(fx)
+    assert lib_genes.sum() == (genes["gene_class"] == "").sum() == meta["library"]["n_library_genes"]
     for layer, M in (("decontx", fx.decontx), ("raw", fx.raw)):
         X = ex.read_counts(dataset, layer, base=base(env, dataset))
         assert X.dtype == np.int32 and X.shape == (len(cells), len(genes))
@@ -248,7 +254,11 @@ def test_counts_and_libraries_equal_the_source(env, dataset):
         A = M[rows].toarray().astype(np.int64)
         c_all, c_nd, c_ng = E.LIB_COLUMNS[layer]
         np.testing.assert_array_equal(cells[c_all], A.sum(1))
-        np.testing.assert_array_equal(cells[c_nd], A[:, ~dom].sum(1))
+        np.testing.assert_array_equal(cells[c_nd], A[:, lib_genes].sum(1))
+        np.testing.assert_array_equal(cells[c_nd], X.toarray()[:, (genes["gene_class"] == "").to_numpy()].sum(1))
+        np.testing.assert_array_equal(cells[c_nd], ex.library_from_counts(dataset, layer, base=base(env, dataset),
+                                                                           chunk=997))
+        assert (cells[c_nd] < A[:, ~dominant_mask(fx)].sum(1)).any()     # non-coding genes leave the library
         np.testing.assert_array_equal(cells[c_ng], (A > 0).sum(1))
         with h5py.File(ex.paths(dataset, base(env, dataset))[layer], "r") as h:
             assert h.attrs["complete"] and h.attrs["source_sha256"] == meta["source"]["sha256"]
@@ -679,6 +689,483 @@ def test_content_hash_is_independent_of_the_block_size_and_detects_changes(env, 
 
 
 # ----------------------------------------------------------------------------
+# Library rule (PRESPECIFIED library_genes) and reruns (fix C1)
+# ----------------------------------------------------------------------------
+
+
+def lib_expected(fx: hf.Fixture, cells: pd.DataFrame, layer: str) -> np.ndarray:
+    M = fx.decontx if layer == "decontx" else fx.raw
+    return M[cells["source_row"].to_numpy()].toarray().astype(np.int64)[:, library_mask(fx)].sum(1)
+
+
+def test_shared_keys_cover_every_key_the_stage_reads():
+    src = inspect.getsource(E)
+    read = set(re.findall(r'PRESPECIFIED\["shared"\](?:\.get\(|\[)"(\w+)"', src))
+    read |= set(re.findall(r'\bsh(?:\.get\(|\[)"(\w+)"', src))
+    assert read and read <= set(E.SHARED_KEYS), read - set(E.SHARED_KEYS)
+    assert set(E.LIBRARY_KEYS) <= set(E.SHARED_KEYS)
+    assert {"log_transform", "size_factor_excluded_genes", "library_genes", "extract_cells_by_dataset"} <= set(E.SHARED_KEYS)
+    assert set(E.SHARED_KEYS) <= set(common.PRESPECIFIED["shared"])
+    r = E.library_rule()
+    assert r["keys"] == sorted(f"shared.{k}" for k in E.LIBRARY_KEYS) and len(r["sha256"]) == 64
+
+
+def test_changed_library_rule_recomputes_lib_nondom_without_streaming(env, monkeypatch, capsys):
+    m1 = run("kidney")
+    c1 = ex.read_cells("kidney", base(env, "kidney"))
+    fx = env.fx["kidney"]
+    regex = {k: v for k, v in common.PRESPECIFIED["shared"]["dominant_gene_regex"].items() if k != "rp"}
+    capsys.readouterr()
+    try:
+        monkeypatch.setitem(common.PRESPECIFIED["shared"], "dominant_gene_regex", regex)   # RP genes join the library
+        ex._dominant_patterns.cache_clear()
+        m2 = run("kidney")
+        out = capsys.readouterr().out
+        c2 = ex.read_cells("kidney", base(env, "kidney"))
+        assert "kidney decontx: complete, skipped" in out and "kidney raw: complete, skipped" in out
+        assert out.count("lib_") == 2 and "recomputed from the count file" in out and "streaming" not in out
+        for layer in ex.LAYERS:
+            c_all, c_nd, c_ng = E.LIB_COLUMNS[layer]
+            np.testing.assert_array_equal(c2[c_nd], lib_expected(fx, c2, layer))
+            assert (c2[c_nd] > c1[c_nd]).all()                         # every fixture cell has RP counts
+            assert c2[c_all].tolist() == c1[c_all].tolist() and c2[c_ng].tolist() == c1[c_ng].tolist()
+            rec = m2["layers"][layer]
+            assert rec["content_sha256"] == m1["layers"][layer]["content_sha256"]
+            assert rec["finished"] == m1["layers"][layer]["finished"]          # not streamed again
+            assert rec["library_rule_sha256"] == E.library_rule()["sha256"] != m1["library"]["sha256"]
+            assert rec["library_recomputed"]["previous_library_rule_sha256"] == m1["library"]["sha256"]
+            assert m2["outputs"][f"counts_{layer}.h5"] == m1["outputs"][f"counts_{layer}.h5"]
+        assert set(ex.read_genes("kidney", base(env, "kidney")).set_index("feature_name").loc[
+            ["RPL13A", "RPS4X"], "gene_class"]) == {""}
+        assert m2["verify"]["ok"] and m2["status"] == "complete"
+        i1, i2 = m1["identity"], m2["identity"]
+        assert i1["counts_content_sha256"] == i2["counts_content_sha256"] and i1["selection_sha256"] == i2["selection_sha256"]
+        assert i1["cells_content_sha256"] != i2["cells_content_sha256"] and i1["sha256"] != i2["sha256"]
+        # a third run under the same rule recomputes nothing
+        m3 = run("kidney")
+        assert "recomputed" not in capsys.readouterr().out
+        assert m3["identity"] == m2["identity"]
+        # the library text alone (same gene classes) also marks the stored libraries stale; values are unchanged
+        monkeypatch.setitem(common.PRESPECIFIED["shared"], "library_genes", "reworded")
+        m4 = run("kidney")
+        assert "recomputed from the count file" in capsys.readouterr().out
+        pd.testing.assert_frame_equal(ex.read_cells("kidney", base(env, "kidney")), c2)
+        assert m4["identity"]["cells_content_sha256"] == m2["identity"]["cells_content_sha256"]
+    finally:
+        monkeypatch.undo()
+        ex._dominant_patterns.cache_clear()
+
+
+def test_extract_of_an_older_library_rule_is_corrected_from_the_counts(env, capsys):
+    """The G1 rerun: count files of an extract that recorded no library rule (written under the all-source-gene
+    library) keep their content; only the lib_*_nondom columns change, and no layer is streamed."""
+    m1 = run("lung")
+    fx = env.fx["lung"]
+    P = ex.paths("lung", base(env, "lung"))
+    cells = ex.read_cells("lung", base(env, "lung"))
+    for layer in ex.LAYERS:                                   # the old rule: all source genes outside the classes
+        M = fx.decontx if layer == "decontx" else fx.raw
+        cells[E.LIB_COLUMNS[layer][1]] = M[cells["source_row"].to_numpy()].toarray().astype(np.int64)[
+            :, ~dominant_mask(fx)].sum(1)
+    cells.to_parquet(P["cells"], index=False)
+    meta = json.loads(P["meta"].read_text())
+    for layer in ex.LAYERS:
+        del meta["layers"][layer]["library_rule_sha256"]
+    P["meta"].write_text(json.dumps(meta))
+    assert not E.verify_sample("lung", 30)["ok"]              # the verification sample sees the old library
+    capsys.readouterr()
+    m2 = run("lung")
+    out = capsys.readouterr().out
+    assert "streaming" not in out and out.count("recomputed from the count file") == 2
+    c2 = ex.read_cells("lung", base(env, "lung"))
+    for layer in ex.LAYERS:
+        np.testing.assert_array_equal(c2[E.LIB_COLUMNS[layer][1]], lib_expected(fx, c2, layer))
+        assert m2["layers"][layer]["library_recomputed"]["previous_library_rule_sha256"] is None
+        assert m2["outputs"][f"counts_{layer}.h5"] == m1["outputs"][f"counts_{layer}.h5"]
+    assert m2["identity"] == m1["identity"] and m2["verify"]["ok"]
+
+
+def test_unrelated_keys_trigger_no_recomputation(env, monkeypatch, capsys):
+    m1 = run("kidney")
+    monkeypatch.setitem(common.PRESPECIFIED["cond"], "unit_statistic", "changed")
+    monkeypatch.setitem(common.PRESPECIFIED["leadlag"], "root_segment_sensitivity", "changed")
+    monkeypatch.setitem(common.PRESPECIFIED["shared"], "tissue_weights", "changed")      # not read by extract
+    capsys.readouterr()
+    m2 = run("kidney")
+    out = capsys.readouterr().out
+    assert out.count("complete, skipped") == 2 and "recomputed" not in out and "streaming" not in out
+    assert m2["layers"] == m1["layers"] and not any("library_recomputed" in v for v in m2["layers"].values())
+    assert m2["outputs"] == m1["outputs"] and m2["identity"] == m1["identity"]
+    assert m2["prespecified"]["hash"] == m1["prespecified"]["hash"]
+
+
+def no_rp_regex():
+    return {k: v for k, v in common.PRESPECIFIED["shared"]["dominant_gene_regex"].items() if k != "rp"}
+
+
+def test_resume_refuses_a_checkpoint_of_another_library_rule(env, monkeypatch):
+    """A layer interrupted under one library rule is not resumed under another (no mix of two rules)."""
+    monkeypatch.setattr(E, "_hook", crash_at("raw", "appended", 4))
+    with pytest.raises(Boom):
+        run("immune")
+    ck = base(env, "immune") / "_work" / "checkpoint_raw.json"
+    c = json.loads(ck.read_text())
+    assert c["library_rule_sha256"] == E.library_rule()["sha256"] and len(c["genes_sha256"]) == 64
+    monkeypatch.setattr(E, "_hook", lambda *a: None)
+    try:
+        monkeypatch.setitem(common.PRESPECIFIED["shared"], "dominant_gene_regex", no_rp_regex())
+        ex._dominant_patterns.cache_clear()
+        with pytest.raises(E.IntegrityError, match="library rule"):
+            run("immune", resume=True)
+        m = run("immune")                                 # without --resume the layer starts over
+        cells = ex.read_cells("immune", base(env, "immune"))
+        for layer in ex.LAYERS:
+            np.testing.assert_array_equal(cells[E.LIB_COLUMNS[layer][1]], lib_expected(env.fx["immune"], cells, layer))
+            np.testing.assert_array_equal(cells[E.LIB_COLUMNS[layer][1]],
+                                          ex.library_from_counts("immune", layer, base(env, "immune")))
+            assert m["layers"][layer]["library_rule_sha256"] == E.library_rule()["sha256"]
+        assert m["verify"]["ok"] and m["status"] == "complete"
+    finally:
+        monkeypatch.undo()
+        ex._dominant_patterns.cache_clear()
+
+
+def test_resume_refuses_a_checkpoint_without_the_gene_and_rule_hashes(env, monkeypatch):
+    """A checkpoint left by code that did not record the kept genes and the library rule is not resumed."""
+    monkeypatch.setattr(E, "_hook", crash_at("decontx", "checkpoint", 3))
+    with pytest.raises(Boom):
+        run("lung")
+    ck = base(env, "lung") / "_work" / "checkpoint_decontx.json"
+    c = json.loads(ck.read_text())
+    del c["genes_sha256"], c["library_rule_sha256"]
+    ck.write_text(json.dumps(c))
+    monkeypatch.setattr(E, "_hook", lambda *a: None)
+    with pytest.raises(E.IntegrityError, match="checkpoint"):
+        run("lung", resume=True)
+
+
+def swap_one_kept_gene(monkeypatch):
+    """gene_table with one protein-coding and one other source gene exchanging biotypes: another kept-gene set
+    of the same size."""
+    orig = E.gene_table
+
+    def swapped(var):
+        v = var.copy()
+        ft = v["feature_type"].astype(str).to_numpy().copy()
+        pc, npc = np.flatnonzero(ft == "protein_coding"), np.flatnonzero(ft != "protein_coding")
+        ft[pc[0]], ft[npc[0]] = "lncRNA", "protein_coding"
+        v["feature_type"] = ft
+        return orig(v)
+    monkeypatch.setattr(E, "gene_table", swapped)
+    monkeypatch.setitem(common.PRESPECIFIED["shared"], "gene_set", "another gene set of the same size")
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_another_kept_gene_set_of_the_same_size_is_streamed_again(env, monkeypatch, capsys, legacy):
+    """The kept genes, not only their number, decide whether a count file is reused; a count file written
+    before genes_sha256 was recorded is compared with the genes.parquet written with it."""
+    m1 = run("kidney")
+    P = ex.paths("kidney", base(env, "kidney"))
+    g1 = ex.read_genes("kidney", base(env, "kidney"))
+    for layer in ex.LAYERS:
+        with h5py.File(P[layer], "r") as h:
+            assert h.attrs["genes_sha256"] == ex.genes_sha256(g1) == m1["layers"][layer]["genes_sha256"]
+    if legacy:                                            # as the extracts written before the attribute
+        for layer in ex.LAYERS:
+            with h5py.File(P[layer], "r+") as h:
+                del h.attrs["genes_sha256"]
+        meta = json.loads(P["meta"].read_text())
+        for layer in ex.LAYERS:
+            del meta["layers"][layer]["genes_sha256"]
+        P["meta"].write_text(json.dumps(meta))
+        capsys.readouterr()
+        m = run("kidney")                                 # same genes: reused, and the identity is recorded
+        assert capsys.readouterr().out.count("complete, skipped") == 2
+        assert all(m["layers"][l]["genes_sha256"] == ex.genes_sha256(g1) for l in ex.LAYERS)
+        assert m["identity"] == m1["identity"]
+    swap_one_kept_gene(monkeypatch)
+    capsys.readouterr()
+    m2 = run("kidney", verify_n=30)
+    out = capsys.readouterr().out
+    g2 = ex.read_genes("kidney", base(env, "kidney"))
+    assert len(g2) == len(g1) and not g2["source_col"].equals(g1["source_col"])
+    assert out.count("another kept-gene set") == 2 and out.count("streaming") == 2 and "skipped" not in out
+    assert m2["verify"]["ok"] and m2["status"] == "complete"
+    cells = ex.read_cells("kidney", base(env, "kidney"))
+    D = env.fx["kidney"].decontx[cells["source_row"].to_numpy()].toarray()
+    X = ex.read_counts("kidney", "decontx", base=base(env, "kidney")).toarray()
+    np.testing.assert_array_equal(X, D[:, g2["source_col"].to_numpy()])
+    for layer in ex.LAYERS:
+        assert m2["layers"][layer]["genes_sha256"] == ex.genes_sha256(g2)
+    assert m2["identity"]["counts_content_sha256"] != m1["identity"]["counts_content_sha256"]
+
+
+def test_lib_nondom_check_records_cells_without_a_library_count(env, monkeypatch, capsys):
+    m = run("lung")
+    for layer in ex.LAYERS:
+        chk = m["layers"][layer]["lib_nondom_check"]
+        lib = ex.read_cells("lung", base(env, "lung"))[E.LIB_COLUMNS[layer][1]].to_numpy()
+        assert chk == {"n_cells": lib.size, "n_zero": 0, "min": int(lib.min()), "p01": float(np.quantile(lib, 0.01))}
+    assert "WARNING" not in capsys.readouterr().out
+    assert E.lib_nondom_check(np.array([0, 3, 0, 9])) == {"n_cells": 4, "n_zero": 2, "min": 0, "p01": 0.0}
+    try:                                                  # every gene dominant: no cell has a library count
+        monkeypatch.setitem(common.PRESPECIFIED["shared"], "dominant_gene_regex",
+                            {**common.PRESPECIFIED["shared"]["dominant_gene_regex"], "rp": r"^."})
+        ex._dominant_patterns.cache_clear()
+        m = run("lung")
+        out = capsys.readouterr().out
+        n = len(ex.read_cells("lung", base(env, "lung")))
+        assert out.count("WARNING") == 2 and f"{n} extracted cells have lib_raw_nondom == 0" in out
+        assert all(m["layers"][l]["lib_nondom_check"]["n_zero"] == n for l in ex.LAYERS)
+        assert m["status"] == "complete"                  # recorded and printed, not raised
+    finally:
+        monkeypatch.undo()
+        ex._dominant_patterns.cache_clear()
+
+
+def test_identity_ignores_block_size_resume_and_run_date(env, monkeypatch):
+    m1 = run("immune")
+    m2 = run("immune", root=env.tmp / "small", target_nnz=3_000)
+    i1, i2 = m1["identity"], m2["identity"]
+    assert i1 == i2 and i1 == ex.read_identity("immune", base(env, "immune"))
+    assert common.sha256_file(ex.paths("immune", base(env, "immune"))["meta"]) != \
+        common.sha256_file(ex.paths("immune", env.tmp / "small" / "immune")["meta"])
+    assert set(i1) == {"selection_sha256", "source_sha256", "counts_content_sha256", "cells_content_sha256",
+                       "genes_content_sha256", "library_rule_sha256", "sha256"}
+    assert i1["selection_sha256"] == m1["selection"]["selection_sha256"]
+    for layer in ex.LAYERS:
+        assert i1["counts_content_sha256"][layer] == m1["layers"][layer]["content_sha256"] == \
+            E.content_sha256(ex.paths("immune", base(env, "immune"))[layer])
+    monkeypatch.setattr(E, "_hook", crash_at("raw", "appended", 3))
+    with pytest.raises(Boom):
+        run("immune", root=env.tmp / "resumed")
+    monkeypatch.setattr(E, "_hook", lambda *a: None)
+    assert run("immune", root=env.tmp / "resumed", resume=True)["identity"] == i1
+    p = run("lung", root=env.tmp / "part", layers=("raw",))["identity"]
+    assert p["counts_content_sha256"]["decontx"] is None and p["counts_content_sha256"]["raw"]
+
+
+def test_meta_records_the_git_state(env, monkeypatch):
+    state = {"git_head": "abc123", "dirty": True, "dirty_sha256": "f" * 64}
+    code = {"git_head": "abc123", "dirty_code": False, "code_sha256": "", "run_id": "r1"}
+    monkeypatch.setattr(common, "git_state", lambda: dict(state))
+    monkeypatch.setattr(common, "stage_code_state", lambda: dict(code))
+    m = run("kidney")
+    assert m["git"] == state and ex.read_meta("kidney", base(env, "kidney"))["git"] == state
+    assert m["code_state"] == code and ex.read_meta("kidney", base(env, "kidney"))["code_state"] == code
+    assert m["library"]["definition"] == common.PRESPECIFIED["shared"]["library_genes"]
+
+
+def code_state(tag: str, **kw) -> dict:
+    return {"git_head": tag * 40, "dirty_code": False, "code_sha256": "", "run_id": f"run_{tag}", **kw}
+
+
+def use_code(monkeypatch, tag: str) -> dict:
+    """common.stage_code_state returns code_state(tag) from now on; returns it."""
+    monkeypatch.setattr(common, "stage_code_state", lambda: code_state(tag))
+    return code_state(tag)
+
+
+def test_code_state_enters_no_identity_selection_or_reuse_check(env, monkeypatch, capsys):
+    """Other code (code_state) and another whole-tree state (git) rewrite the records only: the identity, the
+    selection and the reuse of the complete layers are unchanged, and a reused layer keeps the code that wrote
+    it while the top-level records name the latest run."""
+    a = use_code(monkeypatch, "a")
+    m1 = run("kidney")
+    capsys.readouterr()
+    code = {"git_head": "b" * 40, "dirty_code": True, "code_sha256": "c" * 64, "run_id": "r2"}
+    monkeypatch.setattr(common, "stage_code_state", lambda: dict(code))
+    monkeypatch.setattr(common, "git_state", lambda: {"git_head": "b" * 40, "dirty": True, "dirty_sha256": "d" * 64})
+    m2 = run("kidney")
+    out = capsys.readouterr().out
+    assert m2["code_state"] == code != m1["code_state"] and m2["git"] != m1["git"] and m2["git_head"] == "b" * 40
+    assert m2["identity"] == m1["identity"] == ex.read_identity("kidney", base(env, "kidney"))
+    assert m2["selection"] == m1["selection"] and m2["outputs"] == m1["outputs"]
+    assert "kidney decontx: complete, skipped" in out and "kidney raw: complete, skipped" in out
+    assert "recomputed" not in out and "removing" not in out
+    for layer in ex.LAYERS:
+        assert m2["layers"][layer]["finished"] == m1["layers"][layer]["finished"]          # not streamed again
+        assert m2["layers"][layer]["code_state"] == m1["layers"][layer]["code_state"] == a   # ... by code a
+        assert "resumed_code_states" not in m2["layers"][layer]
+    assert m2["qc_pass"]["code_state"] == m1["qc_pass"]["code_state"] == a                   # the cached QC pass
+    assert not {"code_state", "git", "previous_run"} & set(m2["identity"])
+
+
+def test_rerun_records_the_code_of_each_layer_and_library_column(env, monkeypatch, capsys):
+    """A library column recomputed by a rerun records the rerun's code next to the layer's own; a layer streamed
+    again (--force) records the code that streamed it, the other layer keeps its writer."""
+    a = use_code(monkeypatch, "a")
+    run("kidney")
+    b = use_code(monkeypatch, "b")
+    try:
+        monkeypatch.setitem(common.PRESPECIFIED["shared"], "dominant_gene_regex", no_rp_regex())
+        ex._dominant_patterns.cache_clear()
+        capsys.readouterr()
+        m2 = run("kidney")
+        assert capsys.readouterr().out.count("recomputed from the count file") == 2
+        for layer in ex.LAYERS:
+            assert m2["layers"][layer]["code_state"] == a and m2["layers"][layer]["library_recomputed"]["code_state"] == b
+        c = use_code(monkeypatch, "c")
+        m3 = run("kidney", layers=("raw",), force=True)
+        assert m3["layers"]["raw"]["code_state"] == c and "library_recomputed" not in m3["layers"]["raw"]
+        assert m3["layers"]["decontx"]["code_state"] == a and m3["layers"]["decontx"]["library_recomputed"]["code_state"] == b
+        assert m3["qc_pass"]["code_state"] == c and m3["code_state"] == c                     # --force redoes QC
+        assert m3["identity"] == m2["identity"]
+    finally:
+        monkeypatch.undo()
+        ex._dominant_patterns.cache_clear()
+
+
+def test_items_written_before_the_code_records_keep_the_previous_run(env, monkeypatch):
+    """The S1 extracts: count files, meta layers and the QC cache without a code state, a meta with git_head only.
+    The first rerun attributes the reused items to the run that left the meta (previous_run), later reruns keep it."""
+    use_code(monkeypatch, "a")
+    m1 = run("kidney")
+    P = ex.paths("kidney", base(env, "kidney"))
+    meta = json.loads(P["meta"].read_text())
+    for k in ("git", "code_state"):
+        del meta[k]
+    meta["git_head"] = "5" * 40
+    for layer in ex.LAYERS:
+        del meta["layers"][layer]["code_state"]
+    del meta["qc_pass"]["code_state"]
+    P["meta"].write_text(json.dumps(meta))
+    qc = base(env, "kidney") / "_work" / "qc_decontx.h5"
+    with h5py.File(qc, "r+") as h:
+        info = json.loads(h.attrs["info"])
+        del info["code_state"]
+        h.attrs["info"] = json.dumps(info)
+    s1 = {"git_head": "5" * 40, "git": None, "code_state": None}
+    for tag in ("b", "c"):
+        t = use_code(monkeypatch, tag)
+        m = run("kidney")
+        assert m["code_state"] == t and m["identity"] == m1["identity"]
+        for rec in [m["layers"][l] for l in ex.LAYERS] + [m["qc_pass"]]:
+            assert rec["code_state"] is None and rec["previous_run"] == s1, tag
+    P["meta"].unlink()                                    # no meta: the reused QC cache has no previous run
+    d = use_code(monkeypatch, "d")
+    m = run("kidney")
+    assert m["qc_pass"]["code_state"] is None and m["qc_pass"]["previous_run"] is None
+    assert all(m["layers"][l]["code_state"] == d and "previous_run" not in m["layers"][l] for l in ex.LAYERS)
+    assert m["identity"] == m1["identity"]
+
+
+def test_resumed_passes_record_the_code_of_every_run_that_wrote_them(env, monkeypatch):
+    """The checkpoints list the code of the interrupted runs (outside the ident they are checked on), and the
+    completed pass records them: QC interrupted under a and resumed under b; raw interrupted under b and c."""
+    use_code(monkeypatch, "a")
+    monkeypatch.setattr(E, "_hook", crash_at("qc", "checkpoint", 4))
+    with pytest.raises(Boom):
+        run("immune")
+    b = use_code(monkeypatch, "b")
+    monkeypatch.setattr(E, "_hook", crash_at("raw", "checkpoint", 3))
+    with pytest.raises(Boom):
+        run("immune", resume=True)
+    ck = json.loads((base(env, "immune") / "_work" / "checkpoint_raw.json").read_text())
+    assert ck["code_states"] == [b]
+    c = use_code(monkeypatch, "c")
+    with pytest.raises(Boom):
+        run("immune", resume=True)
+    d = use_code(monkeypatch, "d")
+    monkeypatch.setattr(E, "_hook", lambda *a: None)
+    m = run("immune", resume=True)
+    assert m["qc_pass"]["code_state"] == b and m["qc_pass"]["resumed_code_states"] == [code_state("a")]
+    assert m["layers"]["decontx"]["code_state"] == b and "resumed_code_states" not in m["layers"]["decontx"]
+    assert m["layers"]["raw"]["code_state"] == d and m["layers"]["raw"]["resumed_code_states"] == [b, c]
+    assert m["code_state"] == d and m["status"] == "complete"
+
+
+def test_git_records_are_taken_once_before_any_source_pass(env, monkeypatch):
+    calls = []
+
+    def code():
+        calls.append("code")
+        return code_state("f", run_id=f"call{len(calls)}")
+    monkeypatch.setattr(common, "stage_code_state", code)
+    monkeypatch.setattr(common, "git_state", lambda: calls.append("git") or {"git_head": "f" * 40, "dirty": False,
+                                                                             "dirty_sha256": ""})
+    orig = E.source_check
+    seen = []
+    monkeypatch.setattr(E, "source_check", lambda *a, **k: (seen.append(list(calls)), orig(*a, **k))[1])
+    m = run("kidney")
+    assert seen == [["git", "code"]] and calls == ["git", "code"]
+    assert m["code_state"]["run_id"] == "call2" and m["git_head"] == "f" * 40
+    assert all(m["layers"][l]["code_state"]["run_id"] == "call2" for l in ex.LAYERS)
+
+
+def test_cross_extract_dedup_records_every_pair_and_raises_on_overlap(tmp_path, monkeypatch):
+    code = {"git_head": "abc123", "dirty_code": True, "code_sha256": "c" * 64, "run_id": ""}
+    monkeypatch.setattr(common, "stage_code_state", lambda: dict(code))
+    root = tmp_path / "x"
+    for d, ids in (("immune", ["a", "b", "c"]), ("lung", ["d"]), ("kidney", ["e", "f"])):
+        (root / d).mkdir(parents=True)
+        pd.DataFrame({"observation_joinid": ids}).to_parquet(root / d / "cells.parquet", index=False)
+    r = E.cross_extract_dedup(root)
+    assert r["ok"] and r["n_cells"] == {"immune": 3, "lung": 1, "kidney": 2} and not any(r["intersections"].values())
+    assert r["code_state"] == code and set(r["git"]) == {"git_head", "dirty", "dirty_sha256"}
+    pd.DataFrame({"observation_joinid": ["e", "z"]}).to_parquet(root / "lung" / "cells.parquet", index=False)
+    with pytest.raises(E.DedupError, match="share"):
+        E.cross_extract_dedup(root)
+    rec = json.loads((root / E.CROSS_DEDUP_FILE).read_text())
+    assert not rec["ok"] and rec["intersections"]["lung|kidney"] == 1 and rec["code_state"] == code
+
+
+# ----------------------------------------------------------------------------
+# Per-dataset extraction rule (PRESPECIFIED extract_cells_by_dataset: kidney uncapped)
+# ----------------------------------------------------------------------------
+
+
+def test_extraction_rule_by_dataset(monkeypatch):
+    assert E.extraction_uncapped("kidney") and E.params("kidney")["extract_uncapped"]
+    for d in ("immune", "lung", "immune_subset_20000"):
+        assert not E.extraction_uncapped(d) and not E.params(d)["extract_uncapped"]
+    monkeypatch.setitem(common.PRESPECIFIED["shared"], "extract_cells_by_dataset", {"kidney": "a cap of 2000"})
+    with pytest.raises(ValueError, match="extract_cells_by_dataset"):
+        E.params("kidney")
+    monkeypatch.setitem(common.PRESPECIFIED["shared"], "extract_cells_by_dataset", {})
+    assert not E.extraction_uncapped("kidney")
+
+
+def test_per_dataset_rule_changes_only_kidney(env, monkeypatch):
+    small = {"block_cap": 30, "block_cap_sensitivity": 60}               # caps that bind on the kidney fixture
+    with_key = {d: E.dry_run(d, prm={**E.params(d), **(small if d == "kidney" else {})}) for d in E.ALL}
+    monkeypatch.delitem(common.PRESPECIFIED["shared"], "extract_cells_by_dataset")
+    without = {d: E.dry_run(d, prm={**E.params(d), **(small if d == "kidney" else {})}) for d in E.ALL}
+    for d in ("immune", "lung"):
+        assert with_key[d]["selection"] == without[d]["selection"], d
+        assert with_key[d]["selection"]["extraction_cap"] == 1000
+    k1, k0 = with_key["kidney"]["selection"], without["kidney"]["selection"]
+    assert k1["selection_sha256"] != k0["selection_sha256"] and k1["n_cells"] > k0["n_cells"]
+    assert k1["extraction_cap"] is None and k0["extraction_cap"] == 60 and k1["n_in_cap"] == k0["n_in_cap"]
+
+
+def test_uncapped_kidney_extracts_every_qc_cell_with_nested_caps(env):
+    prm = {**E.params("kidney"), "block_cap": 30, "block_cap_sensitivity": 60}
+    meta = run("kidney", prm=prm)
+    cells = ex.read_cells("kidney", base(env, "kidney"))
+    exp = expected(env.fx["kidney"], "kidney")
+    assert cells["source_row"].tolist() == np.flatnonzero(exp["in_set"]).tolist()   # every QC cell, eligible blocks
+    assert not exp["lineage"].any() and (exp["in_set"] == exp["qc"] & exp["eligible"]).all()
+    for b, g in cells.groupby("block_id"):
+        n = g["block_n_qc"].iloc[0]
+        assert sorted(g["cap_rank"]) == list(range(n)) and g["block_eligible"].all(), b
+        assert (g["in_cap"] == (g["cap_rank"] < 30)).all()
+    assert (cells["cap_rank"] >= 60).any() and meta["selection"]["extraction_cap"] is None
+    blocks = pd.read_parquet(base(env, "kidney") / "blocks.parquet")
+    el = blocks[blocks["eligible"]]
+    assert (el["n_extracted"] == el["n_qc"]).all() and (el["n_in_cap"] == el["n_qc"].clip(upper=30)).all()
+    assert all(v["capped_at_sensitivity"] == 0 for v in meta["selection"]["blocks"].values())
+    # the same cap ranks as under the shared cap: the shared-cap extraction is the subset cap_rank < 60
+    capped = run("kidney", root=env.tmp / "capped", prm={**prm, "extract_uncapped": False})
+    c0 = ex.read_cells("kidney", env.tmp / "capped" / "kidney")
+    sub = cells[cells["cap_rank"] < 60].reset_index(drop=True)
+    assert sub["source_row"].tolist() == c0["source_row"].tolist() and sub["cap_rank"].tolist() == c0["cap_rank"].tolist()
+    assert sub["in_cap"].tolist() == c0["in_cap"].tolist() and capped["selection"]["extraction_cap"] == 60
+    X = ex.read_counts("kidney", "decontx", base=base(env, "kidney"))
+    assert X.shape[0] == len(cells) and meta["verify"]["ok"]
+
+
+# ----------------------------------------------------------------------------
 # Dry run and CLI
 # ----------------------------------------------------------------------------
 
@@ -709,8 +1196,24 @@ def test_cli_all_runs_the_three_analysis_datasets(env, monkeypatch, capsys):
     assert E.main(["kidney", "--min-free-gb", "0"]) == E.BUSY_EXIT
     assert not env.root.exists()
     monkeypatch.setenv("SAGMB_RUN_ID", "test")             # reproduce_all has applied its own guard
+    # ... and passes the code state at the start of the stage run (reproduce_all.git_env)
+    for k, v in (("SAGMB_GIT_HEAD", "e" * 40), ("SAGMB_GIT_DIRTY_CODE", "0"), ("SAGMB_GIT_CODE_SHA256", "")):
+        monkeypatch.setenv(k, v)
+    code = {"git_head": "e" * 40, "dirty_code": False, "code_sha256": "", "run_id": "test"}
+    calls, cs0, gs0 = [], common.stage_code_state, common.git_state      # taken once for the whole stage
+    monkeypatch.setattr(common, "stage_code_state", lambda: calls.append("code") or cs0())
+    monkeypatch.setattr(common, "git_state", lambda: calls.append("git") or gs0())
     assert E.main(["all", "--min-free-gb", "0", "--target-nnz", str(NNZ)]) == 0
-    assert sorted(p.name for p in env.root.iterdir()) == ["immune", "kidney", "lung"]
+    assert calls == ["git", "code"]
+    assert sorted(p.name for p in env.root.iterdir()) == [E.CROSS_DEDUP_FILE, "immune", "kidney", "lung"]
+    cx = json.loads((env.root / E.CROSS_DEDUP_FILE).read_text())
+    assert cx["ok"] and cx["intersections"] == {"immune|lung": 0, "immune|kidney": 0, "lung|kidney": 0}
+    assert cx["not_present"] == [] and set(cx["git"]) == {"git_head", "dirty", "dirty_sha256"}
+    assert cx["code_state"] == code
+    metas = [ex.read_meta(d, base(env, d)) for d in E.ALL]
+    assert all(m["code_state"] == code and m["git"] == cx["git"] for m in metas)
+    assert all(m["layers"][l]["code_state"] == code for m in metas for l in ex.LAYERS)
+    assert ex.read_meta("immune", base(env, "immune"))["dedup"]["checked_against"] == {}   # extracted first
     assert E.main(["kidney", "--verify-only", "--verify", "20"]) == 0
     assert "kidney: complete" in capsys.readouterr().out
 
@@ -797,4 +1300,17 @@ def test_decision_rows_of_the_module_are_valid():
     rows = decisions_extract.rows()
     df = pd.DataFrame([dict(module="extract", **r) for r in rows])[decisions.COLUMNS]
     assert decisions.validate(df) == []
-    assert all(r["id"].startswith("extract_") and r["status"] == "module_design" for r in rows)
+    assert all(r["id"].startswith("extract_") for r in rows)
+    sup = {r["id"] for r in rows if r["status"] == "superseded"}
+    assert sup == {f"{i}~s1" for i in decisions_extract.SUPERSEDED}
+    assert all(r["status"] == "module_design" for r in rows if r["id"] not in sup)
+    cur = {r["id"]: r for r in rows if r["status"] == "module_design"}
+    assert set(decisions_extract.SUPERSEDED) <= set(cur)            # each superseded row has its replacement
+    for i in ("extract_dominant_classes", "extract_kidney_uncapped", "extract_block_key", "extract_cap_rank",
+              "extract_broad_class_sensitivity"):
+        assert cur[i]["date"] == "2026-10-27" and decisions_extract.POST_LOOK in cur[i]["note"]
+    assert "cond.unit_statistic at F1" in cur["extract_block_key"]["note"]
+    assert {"extract_library_rerun", "extract_identity", "extract_git_state", "extract_cross_dedup"} <= set(cur)
+    assert {"extract_lib_nondom_check", "extract_checkpoints"} <= set(cur)
+    assert not any("pending" in r["note"] for r in cur.values())     # every G1 choice is recorded as made
+    assert "library-rule hash" in cur["extract_checkpoints"]["item"]

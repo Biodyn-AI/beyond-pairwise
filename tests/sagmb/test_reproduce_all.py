@@ -2,7 +2,9 @@
 
 Adapted from subproject 24 ``src/r2/tests/test_reproduce_all.py``.  No analysis stage is run: the stage
 subprocesses are mocked, except for tiny stdlib commands (``python -c``, ``python -m json.tool``) that check
-the real measurement and the repeat check.
+the real measurement and the repeat check.  The git state is mocked in the sandbox (the working tree of the
+repository is whatever it is while the tests run); one test models a checkout in which the driver's records are
+tracked files, and one reads a real temporary git repository.  HDF5 files are tiny h5py files in tmp_path.
 """
 from __future__ import annotations
 
@@ -27,6 +29,8 @@ REAL_RUN_COMMAND = RA.run_command
 PY = sys.executable
 OK = dict(load1=1.0, free_gb=64.0, max_load=8.0, min_free_gb=8.0, ok=True)
 BUSY = dict(load1=440.0, free_gb=2.0, max_load=8.0, min_free_gb=8.0, ok=False)
+HEAD_A, HEAD_B = "a" * 40, "b" * 40
+CLEAN = dict(git_head=HEAD_A, dirty=False, dirty_sha256="")
 
 EXPECTED_ORDER = ["decisions", "inputs", "extract", "marginals", "pseudotime", "g1_summary", "freeze_F1", "sim_cond", "sim_leadlag",
                   "sim_motifs", "sim_assoc", "freeze_F2", "unitstats", "blockstats", "cond_app", "leadlag_app",
@@ -44,18 +48,30 @@ def _stage(name, *, group="setup", module="sagmb.decisions", **kw):
 
 @pytest.fixture
 def sandbox(tmp_path, monkeypatch, tmp_log):
-    """Tables, outputs and configs in tmp_path; no freeze; machine idle; every module found; subprocess mocked."""
+    """Tables, outputs and configs in tmp_path; no freeze; machine idle; every module found; subprocess mocked;
+    a clean git tree at HEAD_A (``git.seq``: states returned by the next calls of ``common.git_state``, each
+    a (state, changed paths) pair), whatever the real working tree holds."""
     tables = tmp_path / "tables"
     tables.mkdir()
     monkeypatch.setattr(common, "TABLES", tables)
     monkeypatch.setattr(common, "OUT", tmp_path / "out")
     monkeypatch.setattr(common, "CONFIGS", tmp_path / "configs")
+    monkeypatch.delenv("SAGMB_ALLOW_DIRTY", raising=False)
     status = SimpleNamespace(seq=[], calls=0)
 
     def fake_status(*a, **k):
         status.calls += 1
         return dict(status.seq.pop(0) if status.seq else OK)
     monkeypatch.setattr(common, "machine_status", fake_status)
+    git = SimpleNamespace(seq=[], now=(CLEAN, []), calls=0)
+
+    def fake_git_state():
+        git.calls += 1
+        if git.seq:
+            git.now = git.seq.pop(0)
+        return dict(git.now[0])
+    monkeypatch.setattr(common, "git_state", fake_git_state)
+    monkeypatch.setattr(RA, "worktree_changes", lambda root=None: list(git.now[1]))
     monkeypatch.setattr(RA, "module_missing", lambda m: False)
     calls, exit_codes = [], {}
 
@@ -68,7 +84,12 @@ def sandbox(tmp_path, monkeypatch, tmp_log):
     sleeps = []
     monkeypatch.setattr(RA.time, "sleep", lambda s: sleeps.append(s))
     return SimpleNamespace(path=tmp_path, tables=tables, calls=calls, exit_codes=exit_codes, status=status,
-                           sleeps=sleeps)
+                           sleeps=sleeps, git=git)
+
+
+def _dirty(head=HEAD_A, paths=("src/sagmb/common.py",)):
+    """A (git state, changed paths) pair of the sandbox's git: a tree with uncommitted ``paths``."""
+    return dict(git_head=head, dirty=True, dirty_sha256="d" * 64), list(paths)
 
 
 def _modules_run(sb):
@@ -143,6 +164,35 @@ def test_problems_flags_inconsistent_registries():
         errs = ST.problems(reg)
         assert any(word in e for e in errs), (word, errs)
     assert ST.problems([gate, _stage("a", group="pairwise", freeze="F2", two_gene=True)]) == []
+
+
+def test_s1_stage_records_declare_their_outputs():
+    """C6: block_sums.h5 is declared; HDF5 outputs are compared by content; run records are never hashed."""
+    by = ST.by_name()
+    m, g1 = by["marginals"].outputs, by["g1_summary"].outputs
+    assert "{OUT}/marginals/*/block_sums.h5" in m and "{OUT}/marginals/*/design/*.csv" in m
+    for t in ST.MARGINALS_DESIGN_TABLES:
+        assert f"{{TABLES}}/design_{t}.csv" in m and f"{{TABLES}}/design_{t}.csv" in g1, t
+    pt = by["pseudotime"].outputs
+    assert "{REPORTS}/g1_design_summary.md" in g1 and "{TABLES}/design_lineages.csv" in pt
+    assert "{OUT}/pseudotime/*/halves/*.parquet" in pt and "{OUT}/pseudotime/*/*.parquet" in pt  # half placebos too
+    assert "{OUT_EXT}/extract/*/counts_*.h5" in by["extract"].outputs
+    assert not [o for n in ("extract", "marginals", "pseudotime", "g1_summary") for o in by[n].outputs
+                if "meta.json" in o or "run_info" in o or o.endswith(("/*.json", "halves/*"))]   # timings
+    assert RA.output_identity("x/counts_raw.h5") == RA.output_identity("b.HDF5") == "h5_content"
+    assert RA.output_identity("cells.parquet") == "sha256"
+    try:
+        from sagmb.data import marginals
+    except Exception as e:                              # noqa: BLE001 - the module may be mid-edit elsewhere
+        pytest.skip(f"sagmb.data.marginals does not import: {e}")
+    assert ST.MARGINALS_DESIGN_TABLES == tuple(marginals.DESIGN_TABLES)
+
+
+def test_is_junk():
+    for n in ("._counts_raw.h5", "._cells.parquet", ".DS_Store", "Thumbs.db", "._"):
+        assert ST.is_junk(n), n
+    for n in (".gitignore", "x._y", "_x.csv", "a.DS_Store", "counts_raw.h5", ".tmp"):
+        assert not ST.is_junk(n), n
 
 
 def test_implemented_stage_modules_exist():
@@ -343,6 +393,338 @@ def test_machine_guard_for_heavy_stages(sandbox, capsys):
     assert sandbox.status.calls == 0 and sandbox.calls[0]["argv"][2:] == ["sagmb.sim.cond", "tables"]
 
 
+# ----------------------------------------------------------------------------- git state and dirty guard (C2, C3)
+def test_git_state_is_recorded_per_stage(sandbox):
+    """C2: each stage records the head at its own start (the S1 run recorded the head read at the driver start,
+    20 s before the code it ran was committed)."""
+    sandbox.git.seq = [(CLEAN, []),                                   # the environment record at the start
+                       _dirty(HEAD_A, ["src/sagmb/x.py"]),            # decisions: light, recorded, not refused
+                       (dict(CLEAN, git_head=HEAD_B), [])]            # inputs, after a commit during the run
+    assert RA.main(["--only", "decisions", "inputs"]) == 0
+    rows = RA.read_timings()
+    code = RA.code_sha256(["src/sagmb/x.py"])
+    assert len(code) == 64
+    assert [(r["stage"], r["git_head"], r["dirty_code"], r["code_sha256"], r["allow_dirty"]) for r in rows] == [
+        ("decisions", HEAD_A[:12], "True", code, "False"), ("inputs", HEAD_B[:12], "False", "", "False")]
+    assert "dirty" not in rows[0] and "dirty_sha256" not in rows[0]
+    env = json.loads(RA.environment_path().read_text())
+    assert (env["git_head"], env["git_dirty"], env["git_dirty_sha256"], env["git_dirty_code"],
+            env["git_code_sha256"]) == (HEAD_A, False, "", False, "")
+    assert env["run"]["run_id"] == rows[0]["run_id"] and env["run"]["mode"] == "full"
+    st = env["run"]["stages"]
+    assert [(s["stage"], s["repeat"], s["git_head"], s["dirty_code"], s["code_sha256"], s["n_code_paths"])
+            for s in st] == [("decisions", 0, HEAD_A, True, code, 1), ("inputs", 0, HEAD_B, False, "", 0)]
+    assert env["written"] == st[-1]["checked_at"] and "dirty" not in st[0]        # the time of the last write
+    # the stages get the verdict of their own start (their own git_state sees the driver's records as changes)
+    by_module = {c["argv"][2]: c["env"] for c in sandbox.calls}
+    assert [by_module["sagmb.decisions"][v] for v in RA.STAGE_GIT_VARS] == [HEAD_A, "1", code]
+    assert [by_module["sagmb.data.inputs"][v] for v in RA.STAGE_GIT_VARS] == [HEAD_B, "0", ""]
+    # outside a git checkout: recorded empty, never refused
+    sandbox.git.seq = [(dict(git_head="", dirty=None, dirty_sha256=""), [])]
+    reg = (_stage("big", group="simulation", module="sagmb.sim.cond", heavy=True),)
+    assert RA.main(["--only", "big"], registry=reg) == 0
+    r = RA.read_timings()[-1]
+    assert (r["git_head"], r["dirty_code"], r["code_sha256"]) == ("", "", "")
+    assert [sandbox.calls[-1]["env"][v] for v in RA.STAGE_GIT_VARS] == ["", "", ""]
+
+
+def test_recorded_run_on_committed_code_records_clean_code(sandbox, monkeypatch):
+    """A real checkout: the driver's records are tracked files, so from the first environment write on git status
+    lists them; the timing rows and run.stages still say the code was committed (C3)."""
+    monkeypatch.setattr(common, "REPO", sandbox.path)               # the sandbox tables lie inside this "checkout"
+    code = []                                                       # uncommitted code files, none at first
+
+    def changed():                                                  # the records the run has written, and code
+        return sorted([p.relative_to(sandbox.path).as_posix() for p in sandbox.tables.glob("pipeline_*")] + code)
+
+    def fake_git_state():
+        ch = changed()
+        return dict(git_head=HEAD_A, dirty=bool(ch), dirty_sha256=("e" * 64 if ch else ""))
+    monkeypatch.setattr(common, "git_state", fake_git_state)
+    monkeypatch.setattr(RA, "worktree_changes", lambda root=None: changed())
+    reg = (_stage("big", group="simulation", module="sagmb.sim.cond", heavy=True),
+           _stage("big2", group="simulation", module="sagmb.sim.assoc", heavy=True))
+    assert RA.main([], registry=reg) == 0
+    assert common.git_state()["dirty"] is True                      # what a stage's own git_state sees
+    rows = RA.read_timings()
+    assert [(r["stage"], r["dirty_code"], r["code_sha256"]) for r in rows] == [("big", "False", ""),
+                                                                               ("big2", "False", "")]
+    env = json.loads(RA.environment_path().read_text())
+    assert (env["git_dirty"], env["git_dirty_code"]) == (False, False)          # the driver start
+    assert [(s["dirty_code"], s["code_sha256"]) for s in env["run"]["stages"]] == [(False, "")] * 2
+    assert all(c["env"]["SAGMB_GIT_DIRTY_CODE"] == "0" for c in sandbox.calls)
+    # an uncommitted code file: refused, and once allowed identified by its content
+    (sandbox.path / "src").mkdir()
+    (sandbox.path / "src" / "m.py").write_text("x = 1\n")
+    code.append("src/m.py")
+    assert RA.main(["--only", "big"], registry=reg) == RA.EXIT_DIRTY
+    assert RA.main(["--only", "big", "--allow-dirty"], registry=reg) == 0
+    first = RA.read_timings()[-1]["code_sha256"]
+    (sandbox.path / "src" / "m.py").write_text("x = 2\n")                       # same name, other content
+    assert RA.main(["--only", "big", "--allow-dirty"], registry=reg) == 0
+    second = RA.read_timings()[-1]["code_sha256"]
+    assert len(first) == len(second) == 64 and first != second
+
+
+def test_code_sha256_identifies_the_content_of_the_code_paths(tmp_path):
+    (tmp_path / "a.py").write_text("x = 1\n")
+    (tmp_path / "sub").mkdir()
+    os.symlink("a.py", tmp_path / "link.py")
+    paths = ["a.py", "gone.py", "sub", "link.py"]
+    h = RA.code_sha256(paths, tmp_path)
+    assert len(h) == 64 and RA.code_sha256([], tmp_path) == ""
+    assert RA.code_sha256(list(reversed(paths)) + ["a.py"], tmp_path) == h            # order and repeats do not enter
+    seen = {h}
+    for change in (lambda: (tmp_path / "a.py").write_text("x = 2\n"),                 # content
+                   lambda: (tmp_path / "gone.py").write_text(""),                     # deleted -> empty file
+                   lambda: ((tmp_path / "link.py").unlink(), os.symlink("gone.py", tmp_path / "link.py"))):
+        change()
+        seen.add(RA.code_sha256(paths, tmp_path))
+    seen.add(RA.code_sha256(paths[:3], tmp_path))                                    # a path fewer
+    assert len(seen) == 5
+
+
+def test_stage_git_state_inside_and_outside_a_run(sandbox, monkeypatch):
+    """stage_git_state: the driver's verdict inside a run (what the timing row says), git_record outside one."""
+    for v in (*RA.STAGE_GIT_VARS, "SAGMB_RUN_ID"):
+        monkeypatch.delenv(v, raising=False)
+    sandbox.git.now = _dirty(HEAD_B, ["src/sagmb/x.py"])
+    want = dict(git_head=HEAD_B, dirty_code=True, code_sha256=RA.code_sha256(["src/sagmb/x.py"]), run_id="")
+    assert RA.stage_git_state() == want
+    assert RA.main(["--only", "decisions"]) == 0
+    env = sandbox.calls[-1]["env"]
+    for v in (*RA.STAGE_GIT_VARS, "SAGMB_RUN_ID"):
+        monkeypatch.setenv(v, env[v])
+    sandbox.git.now = (CLEAN, [])                                   # what git says now is not asked
+    assert RA.stage_git_state() == dict(git_head=HEAD_B, dirty_code=True, code_sha256=env["SAGMB_GIT_CODE_SHA256"],
+                                        run_id=RA.read_timings()[-1]["run_id"])
+    monkeypatch.setenv("SAGMB_GIT_DIRTY_CODE", "")
+    assert RA.stage_git_state()["dirty_code"] is None
+    monkeypatch.setenv("SAGMB_GIT_HEAD", HEAD_A)                    # inherited values never reach a stage
+    assert not set(RA.STAGE_GIT_VARS) & set(RA.child_env())
+
+
+def test_dirty_guard_refuses_heavy_stages(sandbox, monkeypatch, capsys):
+    """C3: heavy stages run on committed code only, unless --allow-dirty (or SAGMB_ALLOW_DIRTY=1) is given."""
+    reg = (_stage("light"),
+           _stage("big", group="simulation", module="sagmb.sim.cond", heavy=True, outputs=("data/x/*.csv",)),
+           _stage("big2", group="simulation", module="sagmb.sim.assoc", heavy=True))
+    sandbox.git.now = _dirty()
+    assert RA.main([], registry=reg) == RA.EXIT_DIRTY                 # before any stage, also the light one
+    out = capsys.readouterr().out
+    assert "[pipeline] REFUSED: the working tree differs from aaaaaaaaaaaa in 1 file(s)" in out
+    assert "src/sagmb/common.py" in out and "--allow-dirty" in out
+    assert sandbox.calls == [] and not RA.timings_path().exists()
+    assert RA.main(["--dry-run"], registry=reg) == 0
+    assert "in 1 file(s) that are neither pipeline records nor stage outputs" in capsys.readouterr().out
+    assert RA.main(["--dry-run", "--allow-dirty"], registry=reg) == 0
+    assert "heavy stages would run (--allow-dirty)" in capsys.readouterr().out
+    # light stages alone run on a dirty tree, and say so in their rows
+    assert RA.main(["--only", "light"], registry=reg) == 0
+    assert RA.read_timings()[-1]["dirty_code"] == "True" and RA.read_timings()[-1]["allow_dirty"] == "False"
+    # the override: run, recorded, exported to the stages, the changed files in run.log
+    assert RA.main(["--only", "big", "--allow-dirty"], registry=reg) == 0
+    row = RA.read_timings()[-1]
+    assert (row["stage"], row["allow_dirty"], row["dirty_code"], row["code_sha256"]) == (
+        "big", "True", "True", RA.code_sha256(["src/sagmb/common.py"]))
+    assert sandbox.calls[-1]["env"]["SAGMB_ALLOW_DIRTY"] == "1"
+    assert "[big] --allow-dirty: the working tree differs" in capsys.readouterr().out
+    assert "src/sagmb/common.py" in (RA.logs_root() / row["run_id"] / "run.log").read_text()
+    monkeypatch.setenv("SAGMB_ALLOW_DIRTY", "1")
+    assert RA.main(["--only", "big"], registry=reg) == 0 and RA.read_timings()[-1]["allow_dirty"] == "True"
+    monkeypatch.delenv("SAGMB_ALLOW_DIRTY")
+    # files the pipeline writes itself (declared outputs, the requirements lock) are not code
+    sandbox.git.now = _dirty(paths=["data/x/r.csv", "requirements-sagmb.lock"])
+    sandbox.calls.clear()
+    assert RA.main(["--only", "big"], registry=reg) == 0
+    row = RA.read_timings()[-1]
+    assert (row["dirty_code"], row["code_sha256"], row["allow_dirty"]) == ("False", "", "False")
+    assert "SAGMB_ALLOW_DIRTY" not in sandbox.calls[-1]["env"]
+    # code changed during the run: the next heavy stage is refused, the first one ran and is recorded
+    sandbox.calls.clear()
+    sandbox.git.seq = [(CLEAN, [])] * 3 + [_dirty()]                  # start check, environment, big, big2
+    assert RA.main(["--only", "big", "big2"], registry=reg) == RA.EXIT_DIRTY
+    assert _modules_run(sandbox) == ["sagmb.sim.cond"] and RA.read_timings()[-1]["stage"] == "big"
+    assert "[big2] REFUSED: the working tree differs" in capsys.readouterr().out
+    # --repeat-check: the repeat run is checked too
+    sandbox.calls.clear()
+    sandbox.git.seq = [(CLEAN, [])] * 3 + [_dirty()]                  # start check, environment, run 1, run 2
+    assert RA.main(["--only", "big", "--repeat-check"], registry=reg) == RA.EXIT_DIRTY
+    assert len(sandbox.calls) == 1
+
+
+def test_code_changes_leave_out_what_a_run_writes():
+    """The real registry and paths: tables, records, requirements lock and paper assets are written by runs."""
+    changed = ["src/sagmb/common.py", "tests/sagmb/test_x.py", "configs/sagmb/freeze.json", "paper/sagmb/main.tex",
+               "data/sagmb/inputs/inputs_manifest.json", "notes.md", "data/sagmb/tables/design_qc.csv",
+               "data/sagmb/tables/pipeline_stage_timings.csv", "data/sagmb/tables/pipeline_environment.json",
+               "data/sagmb/tables/MANIFEST.sha256", "data/sagmb/tables/analysis_decisions.csv",
+               "data/sagmb/tables/new_table.csv", "requirements-sagmb.lock", "paper/sagmb/numbers.tex",
+               "paper/sagmb/tables/tab_x.tex", "paper/sagmb/figures/fig1.pdf", "paper/sagmb/references_x.tex"]
+    assert RA.code_changes(changed) == changed[:6]
+    assert "data/sagmb/tables" in RA.pipeline_written() and "requirements-sagmb.lock" in RA.pipeline_written()
+    assert not [p for p in RA.pipeline_written() if p.startswith(("src", "configs", "tests", "/"))]
+    assert RA._below("a/b/c.csv", "a/*") and RA._below("a/b/c.csv", "a/b/c.csv") and RA._below("a/b", "a")
+    assert not RA._below("a/bc", "a/b") and not RA._below("a", "a/b") and not RA._below("x/a/b", "a/b")
+
+
+def _git(repo, *args):
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.org",
+                    "-c", "commit.gpgsign=false", *args], check=True, capture_output=True)
+
+
+def test_worktree_changes_and_git_record_in_a_real_repository(tmp_path, monkeypatch):
+    if shutil.which("git") is None:
+        pytest.skip("git not available")
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    repo = tmp_path / "repo"
+    for rel, txt in {".gitignore": "ignored.txt\n", "src/sagmb/a.py": "x = 1\n", "src/sagmb/b.py": "y = 2\n",
+                     "data/sagmb/tables/t.csv": "a\n1\n", "old name.txt": "o\n"}.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(txt)
+    _git(repo, "init", "-q")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "init")
+    monkeypatch.setattr(common, "REPO", repo)
+    monkeypatch.setattr(common, "TABLES", repo / "data" / "sagmb" / "tables")
+    assert RA.worktree_changes() == []
+    g = RA.git_record()
+    assert len(g["git_head"]) == 40 and (g["dirty"], g["dirty_sha256"], g["dirty_code"], g["code_sha256"]) == (
+        False, "", False, "")
+    (repo / "data" / "sagmb" / "tables" / "t.csv").write_text("a\n2\n")                 # outputs only
+    (repo / "data" / "sagmb" / "tables" / "new.csv").write_text("b\n")
+    g = RA.git_record()
+    assert g["dirty"] is True and len(g["dirty_sha256"]) == 64 and g["dirty_code"] is False and not g["code_paths"]
+    assert g["code_sha256"] == ""
+    (repo / "src" / "sagmb" / "a.py").write_text("x = 3\n")                               # code
+    (repo / "src" / "sagmb" / "b.py").unlink()
+    _git(repo, "mv", "old name.txt", "new name.txt")
+    (repo / "src" / "sagmb" / "sub").mkdir()
+    (repo / "src" / "sagmb" / "sub" / "new.py").write_text("z = 1\n")
+    (repo / "ignored.txt").write_text("i\n")
+    assert RA.worktree_changes() == ["data/sagmb/tables/new.csv", "data/sagmb/tables/t.csv", "new name.txt",
+                                     "old name.txt", "src/sagmb/a.py", "src/sagmb/b.py", "src/sagmb/sub/new.py"]
+    g = RA.git_record()
+    assert g["dirty_code"] is True and g["code_paths"] == ["new name.txt", "old name.txt", "src/sagmb/a.py",
+                                                           "src/sagmb/b.py", "src/sagmb/sub/new.py"]
+    assert g["dirty_sha256"] == common.git_state()["dirty_sha256"]
+    assert g["code_sha256"] == RA.code_sha256(g["code_paths"])
+    # another edit of the same files: the porcelain digest is unchanged, the code digest is not
+    (repo / "src" / "sagmb" / "a.py").write_text("x = 4\n")
+    g2 = RA.git_record()
+    assert g2["dirty_sha256"] == g["dirty_sha256"] and g2["code_sha256"] != g["code_sha256"]
+    plain = tmp_path / "plain"                                                          # not a git checkout
+    plain.mkdir()
+    monkeypatch.setattr(common, "REPO", plain)
+    assert RA.worktree_changes() is None
+    assert RA.git_record() == dict(git_head="", dirty=None, dirty_sha256="", dirty_code=None, code_paths=[],
+                                   code_sha256="")
+
+
+# ----------------------------------------------------------------------------- timing table migration (C3)
+def _old_rows():
+    old = RA.OLD_TIMING_COLUMNS[0]
+    a = dict(zip(old, ["20261027_003715_739039", "extract", "full", "0", "2026-10-27T00:50:16", "305.85", "2333.0",
+                       "238.39", "35.26", "0", "7.01", "True", "False", "False", "", "506d6d45ce0f",
+                       "python -m sagmb.data.extract all", "pipeline/logs/20261027_003715_739039/extract.log"]))
+    b = dict(a, stage="toy", commands='python -m x "a, b" && python -m y', post_hoc="ph,1", log="")
+    return old, [a, b]
+
+
+def test_old_timing_table_is_migrated_keeping_its_values(sandbox):
+    old, rows = _old_rows()
+    assert old == [c for c in RA.TIMING_COLUMNS if c not in RA.GIT_COLUMNS]
+    with open(RA.timings_path(), "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=old, lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+    RA._check_timings_header(RA.timings_path())                      # accepted: it will be migrated
+    assert RA.main(["--only", "decisions", "--no-record"]) == 0
+    assert RA.timings_path().read_text().splitlines()[0] == ",".join(old)     # --no-record: untouched
+    assert RA.main(["--only", "decisions"]) == 0
+    got = RA.read_timings()
+    assert list(got[0]) == RA.TIMING_COLUMNS and len(got) == 3
+    for r, want in zip(got, rows):
+        assert {c: r[c] for c in old} == want and all(r[c] == "" for c in RA.GIT_COLUMNS)
+    assert got[2]["stage"] == "decisions" and got[2]["dirty_code"] == "False" and got[2]["git_head"] == HEAD_A[:12]
+    assert RA.main(["--only", "decisions"]) == 0 and len(RA.read_timings()) == 4     # current header: appended
+    other = RA.timings_path().with_name("other.csv")
+    other.write_text("stage,wall\nx,1\n")
+    with pytest.raises(RA.PipelineError, match="columns"):
+        RA.append_timings([{}], other)
+    assert other.read_text() == "stage,wall\nx,1\n"
+
+
+def test_committed_timing_table_is_accepted():
+    """The committed table predates the git-state columns: a recorded run migrates it instead of refusing it."""
+    p = common.TABLES / "pipeline_stage_timings.csv"
+    if not p.exists():
+        pytest.skip("no committed timing table")
+    with open(p, newline="") as fh:
+        header = next(csv.reader(fh))
+    assert header == RA.TIMING_COLUMNS or header in RA.OLD_TIMING_COLUMNS
+
+
+# ----------------------------------------------------------------------------- stage arguments
+def test_stage_args_reach_the_stage_commands(sandbox, capsys):
+    reg = (_stage("light"),
+           Stage("pt", (("sagmb.leadlag.pseudotime", "all"),), "data", tables_only=True,
+                 tables_commands=(("sagmb.leadlag.pseudotime", "tables"),), status=IMPLEMENTED))
+    argv = ["--stage-args", "pt=--restart-halves", "--stage-args", "pt=--halves 4"]
+    assert RA.main(argv, registry=reg) == 0
+    assert [c["argv"][2:] for c in sandbox.calls] == [
+        ["sagmb.decisions", "light"], ["sagmb.leadlag.pseudotime", "all", "--restart-halves", "--halves", "4"]]
+    assert RA.read_timings()[-1]["commands"] == "python -m sagmb.leadlag.pseudotime all --restart-halves --halves 4"
+    assert reg[1].commands == (("sagmb.leadlag.pseudotime", "all"),)       # the registry is not changed
+    assert RA.main(["--dry-run", "--tables-only", "--only", "pt", "--stage-args", "pt=--restart-halves"],
+                   registry=reg) == 0
+    assert "python -m sagmb.leadlag.pseudotime tables --restart-halves" in capsys.readouterr().out
+    sandbox.calls.clear()
+    for spec, word in (("pt", "expected STAGE=ARGS"), ("pt=", "expected STAGE=ARGS"), ("=--x", "expected"),
+                       ("nope=--x", "unknown stage 'nope'"), ("light=--x", "stage light is not selected"),
+                       ("pt=--force-busy", "--force-busy is an option of reproduce_all"),
+                       ("pt=--wait-busy=5", "is an option of reproduce_all"), ("pt='open", "--stage-args"),
+                       # abbreviations that the stage's argparse would expand to an option of the pipeline
+                       ("pt=--force", "--force (which the stage reads as --force-busy) is an option of reproduce_all"),
+                       ("pt=--wait 5", "--wait (which the stage reads as --wait-busy)"),
+                       ("pt=--force-b", "reads as --force-busy"), ("pt=--w=5", "reads as --wait-busy")):
+        assert RA.main(["--only", "pt", "--stage-args", spec], registry=reg) == RA.EXIT_USAGE, spec
+        assert word in capsys.readouterr().err, spec
+    assert sandbox.calls == []
+
+
+def test_stage_owned_option_follows_the_stage_parser():
+    """An abbreviation is refused unless the stage has an option of exactly that name (argparse's exact match)."""
+    pt, ex, mg = (RA.module_options(f"sagmb.{m}") for m in ("leadlag.pseudotime", "data.extract", "data.marginals"))
+    assert {"--restart-halves", "--force-busy", "--wait-busy"} <= pt and "--force" not in pt
+    assert {"--force", "--force-busy"} <= ex and "--force" not in mg
+    assert RA.module_options("sagmb.no_such_module") == frozenset()
+    assert [RA.stage_owned_option(t, pt) for t in ("--force", "--wait=3", "--force-busy", "--restart-halves", "--",
+                                                   "-f", "4", "--forced")] == [
+        "--force-busy", "--wait-busy", "--force-busy", "", "", "", "", ""]
+    assert RA.stage_owned_option("--force", ex) == "" and RA.stage_owned_option("--force", mg) == "--force-busy"
+    assert RA.stage_owned_option("--force", frozenset()) == "--force-busy"       # module source not found
+
+
+def test_s1_rerun_command_path(sandbox, capsys):
+    """The S1 rerun after G1: the four S1 stages in order, pseudotime told to discard stale half-samples."""
+    argv = ["--dry-run", "--only", "extract", "marginals", "pseudotime", "g1_summary", "--wait-busy", "600",
+            "--stage-args", "pseudotime=--restart-halves"]
+    assert RA.main(argv) == 0
+    out = capsys.readouterr().out
+    pos = [out.index(f"== {n} [") for n in ("extract", "marginals", "pseudotime", "g1_summary")]
+    assert pos == sorted(pos) and "PLANNED" not in out
+    for cmd in ("python -m sagmb.data.extract all", "python -m sagmb.data.marginals all",
+                "python -m sagmb.leadlag.pseudotime all --restart-halves", "python -m sagmb.data.marginals tables"):
+        assert f"    {cmd}\n" in out, cmd
+    assert "no uncommitted code -> heavy stages would run" in out
+    # extract has its own --force (re-extract complete layers); marginals would read --force as --force-busy
+    assert RA.main(["--dry-run", "--only", "extract", "--stage-args", "extract=--force"]) == 0
+    assert "    python -m sagmb.data.extract all --force\n" in capsys.readouterr().out
+    assert RA.main(["--dry-run", "--only", "marginals", "--stage-args", "marginals=--force"]) == RA.EXIT_USAGE
+    assert "which the stage reads as --force-busy" in capsys.readouterr().err
+
+
 def test_repeat_check_real_subprocess(sandbox, tmp_path, monkeypatch):
     monkeypatch.setattr(RA, "run_command", REAL_RUN_COMMAND)
     src, dst = tmp_path / "in.json", tmp_path / "out.json"
@@ -389,9 +771,126 @@ def test_repeat_check_ignores_the_run_specific_tables(sandbox, monkeypatch, caps
     assert RA.main(["--repeat-check"], registry=reg) == 0
     assert len(RA.read_timings()) == 2                                  # the timing table changed in between
     rows = list(csv.DictReader(open(RA.logs_root() / RA.read_timings()[0]["run_id"] / "repeat_check.csv")))
-    assert [(r["output"], r["identical"]) for r in rows] == [(str(common.TABLES / "result.csv"), "True")]
-    assert "1 file(s) byte-identical" in capsys.readouterr().out
+    assert [(r["output"], r["identity"], r["identical"]) for r in rows] == [
+        (str(common.TABLES / "result.csv"), "sha256", "True")]
+    assert "1 file(s) identical" in capsys.readouterr().out
     assert not RA.run_specific(common.TABLES / "result.csv") and RA.run_specific(RA.timings_path())
+
+
+def _h5(path, variant):
+    """The same CSR content and attributes written two ways: (a) lzf, large chunks, natural order; (b) gzip,
+    small chunks, reverse creation order, a dataset grown and truncated (resume history), attributes reordered."""
+    import h5py
+    import numpy as np
+    arrays = {"indptr": np.array([0, 2, 3], dtype=np.int64), "indices": np.array([0, 4, 1], dtype=np.int32),
+              "data": np.array([5, 1, 2], dtype=np.int32)}
+    attrs = {"shape": (2, 5), "layer": "decontx", "complete": True, "content_sha256": "c" * 64}
+    with h5py.File(path, "w") as h:
+        if variant == "a":
+            for k, v in arrays.items():
+                h.create_dataset(k, data=v, chunks=(2,), maxshape=(None,), compression="lzf")
+            for k, v in attrs.items():
+                h.attrs[k] = v
+        else:
+            for k in reversed(list(arrays)):
+                v = arrays[k]
+                ds = h.create_dataset(k, shape=(len(v) + 7,), maxshape=(None,), dtype=v.dtype, chunks=(1,),
+                                      compression="gzip", compression_opts=9)
+                ds[:] = np.arange(len(v) + 7, dtype=v.dtype)
+                ds.resize((len(v),))
+                ds[:] = v
+            for k in reversed(list(attrs)):
+                h.attrs[k] = attrs[k]
+        g = h.create_group("meta")
+        g.create_dataset("labels", data=np.array(["B cell", "plasma cell"], dtype=object),
+                         dtype=h5py.string_dtype())
+        g.create_dataset("n", data=np.int64(7))
+        g.attrs["axes"] = "blocks"
+        g.attrs["none"] = h5py.Empty("f8")
+    return path
+
+
+def test_h5_content_hash_ignores_layout_and_sees_content(tmp_path):
+    import h5py
+    a, b = _h5(tmp_path / "a.h5", "a"), _h5(tmp_path / "b.h5", "b")
+    assert a.read_bytes() != b.read_bytes()
+    assert RA.h5_content_sha256(a) == RA.h5_content_sha256(b) == RA.h5_content_sha256(a)
+    txt = tmp_path / "x.txt"
+    txt.write_text("x\n")
+    assert RA.file_identity(a) == RA.h5_content_sha256(a) and RA.file_identity(txt) == common.sha256_file(txt)
+    ref = RA.h5_content_sha256(a)
+
+    def changed(edit):
+        p = tmp_path / "c.h5"
+        _h5(p, "b")
+        with h5py.File(p, "r+") as h:
+            edit(h)
+        return RA.h5_content_sha256(p)
+    assert changed(lambda h: h["data"].__setitem__(0, 6)) != ref                     # a value
+    assert changed(lambda h: h.attrs.__setitem__("complete", False)) != ref          # an attribute
+    assert changed(lambda h: h["meta"].attrs.__setitem__("axes", "genes")) != ref    # a group attribute
+    assert changed(lambda h: h.create_dataset("extra", data=[1])) != ref             # a dataset
+    assert changed(lambda h: h["data"].resize((2,))) != ref                         # a shape
+
+    def as_int64(h):
+        v = h["data"][:]
+        del h["data"]
+        h.create_dataset("data", data=v.astype("int64"))
+    assert changed(as_int64) != ref                                                  # a dtype
+    bad = tmp_path / "bad.h5"
+    bad.write_text("not hdf5\n")
+    with pytest.raises(OSError):
+        RA.h5_content_sha256(bad)
+    assert RA.file_identity(bad).startswith("unreadable (")
+
+
+def test_repeat_check_compares_hdf5_outputs_by_content(sandbox, tmp_path, monkeypatch, capsys):
+    """C6: the bytes of a count file depend on --target-nnz and the resume history, its content does not."""
+    out = tmp_path / "res"
+    n = []
+
+    def writes_h5(argv, log, env, cwd):
+        n.append(1)
+        out.mkdir(exist_ok=True)
+        _h5(out / "counts_decontx.h5", "a" if len(n) == 1 else "b")
+        (out / "._counts_decontx.h5").write_bytes(os.urandom(64))      # AppleDouble debris, new bytes each run
+        return dict(exit_code=0, wall_s=0.0, peak_rss_mib=1.0, cpu_user_s=0.0, cpu_sys_s=0.0)
+    monkeypatch.setattr(RA, "run_command", writes_h5)
+    reg = (_stage("toy", outputs=(str(out / "*.h5"), str(out))),)
+    assert RA.main(["--repeat-check"], registry=reg) == 0
+    assert "1 file(s) identical (1 HDF5 by content)" in capsys.readouterr().out
+    rows = list(csv.DictReader(open(RA.logs_root() / RA.read_timings()[0]["run_id"] / "repeat_check.csv")))
+    assert [(r["output"], r["identity"], r["identical"]) for r in rows] == [
+        (str(out / "counts_decontx.h5"), "h5_content", "True")]
+    assert rows[0]["sha256_run1"] == RA.h5_content_sha256(out / "counts_decontx.h5")
+
+    def writes_garbage(argv, log, env, cwd):
+        out.mkdir(exist_ok=True)
+        (out / "counts_decontx.h5").write_text("not hdf5\n")
+        return dict(exit_code=0, wall_s=0.0, peak_rss_mib=1.0, cpu_user_s=0.0, cpu_sys_s=0.0)
+    monkeypatch.setattr(RA, "run_command", writes_garbage)
+    assert RA.main(["--repeat-check", "--no-record"], registry=reg) == RA.EXIT_FAIL      # unreadable: never equal
+    assert "OUTPUTS DIFFER" in capsys.readouterr().out
+
+
+def test_junk_files_are_never_hashed_or_listed(sandbox, tmp_path):
+    """C7: AppleDouble files ('._*') sit next to every file on the exFAT extract drive."""
+    out = tmp_path / "res"
+    (out / "sub").mkdir(parents=True)
+    (out / "t.csv").write_text("x\n")
+    for junk in ("._t.csv", ".DS_Store", "sub/._u.parquet", "._counts.h5", "Thumbs.db"):
+        (out / junk).write_bytes(b"\x00\x05\x16\x07\x00\x02\x00\x00")
+    h = RA.output_hashes(_stage("toy", outputs=(str(out), str(out / "*.csv"), str(out / "*.h5"))))
+    assert h == {str(out / "t.csv"): common.sha256_file(out / "t.csv"), str(out / "*.h5"): "missing"}
+    t = _tree(tmp_path)
+    (t.tables / "._a.csv").write_bytes(b"\x00\x05\x16\x07")
+    (t.configs / "._freeze.json").write_bytes(b"\x00\x05\x16\x07")
+    assert [p.relative_to(t.root).as_posix() for p in RA.manifest_files(**t.kw)] == COVERED
+    d = tmp_path / "pkg"
+    d.mkdir()
+    (d / "mod.py").write_text("import numpy\n")
+    (d / "._mod.py").write_bytes(b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X")         # not Python source
+    assert RA._source_files([d]) == [d / "mod.py"] and RA.imported_modules([d]) == {"numpy"}
 
 
 def test_run_command_measures_time_memory_and_exit(tmp_path):
@@ -632,6 +1131,9 @@ def test_environment_record(tmp_path, monkeypatch):
     assert all(v == "2" for v in env["threads_children"].values())
     assert "numpy" in env["distributions"] and "numpy_build" in env["blas"]
     assert env["machine_status"]["ok"] is True and env["max_heavy_processes"] == 2
+    gs = common.git_state()                                 # the git fields when built; no run outside a run
+    assert env["git_head"] == gs["git_head"] and "run" not in env
+    assert {"git_dirty", "git_dirty_sha256", "git_dirty_code", "git_code_sha256"} <= set(env)
     if sys.platform == "darwin":
         assert int(env["hw.memsize"]) > 0
 
@@ -687,7 +1189,7 @@ def test_traced_command_keeps_exit_code_and_argv(tmp_path):
 def test_pipeline_decision_rows_are_valid_and_write_idempotently(tmp_log):
     from sagmb import decisions_pipeline, decisions_s0
     rows = decisions_pipeline.rows()
-    assert rows and all(r["status"] == "module_design" and r["id"].startswith("pipe_") for r in rows)
+    assert rows and all(r["status"] in ("module_design", "superseded") and r["id"].startswith("pipe_") for r in rows)
     log, _ = tmp_log
     decisions.write_module_rows("s0", decisions_s0.rows())
     df = decisions.write_module_rows("pipeline", rows)
@@ -695,3 +1197,25 @@ def test_pipeline_decision_rows_are_valid_and_write_idempotently(tmp_log):
     before = log.read_bytes()
     decisions.write_module_rows("pipeline", decisions_pipeline.rows())
     assert log.read_bytes() == before
+
+
+def test_pipeline_g1_rows_supersede_their_earlier_versions():
+    """C2, C3, C6 and C7 each have a 2026-10-27 row; a changed row keeps its 2026-10-26 (S0) text as <id>~s0."""
+    from sagmb import decisions_pipeline as DP
+    by = {r["id"]: r for r in DP.rows()}
+    for i in ("pipe_repeat_check", "pipe_timing_record", "pipe_git_state_per_stage", "pipe_dirty_guard",
+              "pipe_junk_files", "pipe_stage_args"):
+        assert by[i]["date"] == "2026-10-27" and by[i]["status"] == "module_design", i
+        assert "decided after the full S1 run" in by[i]["note"], i
+    for fix, i in (("C6", "pipe_repeat_check"), ("C2", "pipe_git_state_per_stage"), ("C3", "pipe_dirty_guard"),
+                   ("C7", "pipe_junk_files")):
+        assert f"code fix {fix}" in by[i]["note"], i
+    for i in ("pipe_repeat_check", "pipe_timing_record"):
+        old = by[f"{i}~s0"]
+        assert old["status"] == "superseded" and old["date"] == "2026-10-26"
+        assert old["note"].endswith(f"superseded on 2026-10-27 ({i})") and old["item"] != by[i]["item"]
+    assert "h5_content_sha256" in by["pipe_repeat_check"]["item"] and "block_sums.h5" in by["pipe_repeat_check"]["item"]
+    assert "AppleDouble" in by["pipe_junk_files"]["item"] and "--allow-dirty" in by["pipe_dirty_guard"]["item"]
+    assert not [i for i in by if i.endswith("~g1")]                 # the suffix names the stage of the old row
+    assert "code_sha256" in by["pipe_timing_record"]["item"] and "stage_git_state" in by["pipe_git_state_per_stage"][
+        "item"] and "abbreviated" in by["pipe_stage_args"]["item"]

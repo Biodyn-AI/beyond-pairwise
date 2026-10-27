@@ -3,13 +3,17 @@ choices that do not depend on any result (no statistic of two genes exists at th
 
     python -m sagmb.decisions write extract
 
-Not registered in ``decisions.ROW_MODULES`` yet (requested in the S1 report).
+``DESIGN`` (2026-10-26) and ``DESIGN_FIX`` (after the S1 review) are the S1 rows; ``DESIGN_G1`` implements the
+author's gate-G1 decisions and the code fixes of the G1 validation (2026-10-27).  A row that ``DESIGN_G1``
+replaces stays in the log as ``<id>~s1`` with status ``superseded`` (``SUPERSEDED``), as in ``decisions_s1``.
 """
 from __future__ import annotations
 
 DATE = "2026-10-26"
 DATE_FIX = "2026-10-27"              # rows added or changed after the S1 review (no statistic of two genes exists)
+DATE_G1 = "2026-10-27"               # gate G1: author decisions and validation fixes (before any two-gene statistic)
 SRC = "src/sagmb/data/extract.py"
+POST_LOOK = "made on design quantities seen after the full-data run"
 
 DESIGN = [
     ("extract_two_passes", "decontX is read twice and raw once: pass 1 reads only the decontX data (and indptr) of "
@@ -119,6 +123,137 @@ DESIGN_FIX = [
 ]
 
 
+# gate G1 (2026-10-27): the author approved the recommendations of the G1 decision memo; the rows marked
+# POST_LOOK implement choices made after the full S1 run had been seen (design and one-gene quantities only)
+DESIGN_G1 = [
+    ("extract_dominant_classes", "gene classes (genes.parquet gene_class: ig, hb, mt, rp or empty) come from "
+     "gene_class(feature_name) of every source gene; the library genes of shared.library_genes are the kept "
+     "protein-coding genes with empty gene_class, so lib_<layer>_nondom is the row sum of the count file over the "
+     "genes.parquet rows with gene_class '' (computed on the kept rows and columns during pass 2; "
+     "extracted.library_from_counts recomputes it from the extract alone, without the source); lib_<layer>_all is "
+     "the sum over all source genes of every biotype (cell QC, the log-scale check, the all-genes size-factor "
+     "sensitivity) and ngenes_<layer> counts the source genes of every biotype with count > 0, both unchanged; "
+     "RPL/RPS pseudogenes, TR genes and the IG_* biotype genes the ig pattern misses are not protein-coding, so "
+     "they enter lib_<layer>_all only; verify_sample recomputes the three columns from the full source rows of "
+     "the verification cells", f"{SRC} gene_table, stream_layer, verify_sample; extracted.library_from_counts; "
+     f"PRESPECIFIED shared.library_genes, dominant_gene_regex, gene_set; author's choice at G1 (protein-coding "
+     f"non-dominant library), {POST_LOOK}"),
+    ("extract_library_rerun", "a rerun applies a changed library rule: library_rule hashes the PRESPECIFIED keys "
+     "that define the library and the gene classes (shared.library_genes, dominant_gene_regex, gene_set, "
+     "log_transform, size_factor_excluded_genes, extract_layers) and every layer records the hash its "
+     "lib_<layer>_nondom follows (layers.<layer>.library_rule_sha256); with an unchanged selection and source a "
+     "count file counts as complete when its content hash, source layer, number of kept genes and kept genes "
+     "(genes_sha256 = SHA-256 of the genes.parquet source_col, a count-file attribute; for a file written before "
+     "the attribute, the previous genes.parquet) match, and its lib_<layer>_all and ngenes_<layer> are reused, but "
+     "lib_<layer>_nondom is reused only under the same hash and is otherwise recomputed from the count file "
+     "(layers.<layer>.library_recomputed; no source pass, the count file and its content_sha256 unchanged); a "
+     "count file of another kept-gene set is removed and streamed again; an extract that recorded no hash is "
+     "recomputed; keys the stage does not read change nothing", f"{SRC} library_rule, _layer_complete, "
+     "_count_genes_sha, _drop_other_genes, _library_current, extract_dataset; extracted.genes_sha256; G1 "
+     "validation (the old reuse kept the library columns of any complete layer, so a changed library rule alone "
+     "was never applied, and it compared only the number of kept genes)"),
+    ("extract_checkpoints", "pass 1 and pass 2 checkpoint after every block of about 1e7 source nnz (JSON in "
+     "_work/: source row reached, writer state, rows written); --resume continues only when the source SHA-256, "
+     "the selection SHA-256, the kept genes (genes_sha256), the library-rule hash and the layer match, so a "
+     "resumed count file never mixes two gene sets and a resumed lib_<layer>_nondom never mixes two library "
+     "rules; a checkpoint written before the kept genes and the rule were recorded is refused; CSRWriter "
+     "truncates rows appended after the checkpoint", f"{SRC} qc_pass, stream_layer, extract_dataset; G1 "
+     "validation (the checkpoint did not record the library rule, so a resume across a rule change mixed both "
+     "rules in lib_<layer>_nondom)"),
+    ("extract_lib_nondom_check", "every complete layer records layers.<layer>.lib_nondom_check: the number of "
+     "extracted cells with lib_<layer>_nondom == 0, its minimum and 1st percentile; cell QC tests the decontX "
+     "total over all source genes, and the protein-coding non-dominant library of shared.library_genes is "
+     "narrower, so a QC cell could have no count in a library gene, for which the size factors and log1p_cp10k "
+     "of shared.log_transform are undefined; a nonzero count is printed as a warning and left to the analysis "
+     "stages (it is not raised, so the extraction does not depend on a downstream rule); per-cell sums of one "
+     "column, no statistic of two genes", f"{SRC} lib_nondom_check, extract_dataset; PRESPECIFIED "
+     "shared.library_genes, log_transform; G1 validation"),
+    ("extract_cap_rank", "cap_rank = position of the cell in a permutation of its block's QC cells (in source "
+     "order) drawn from common.rng('extract.cap.<dataset>.<block_id>'); the permutation covers every QC cell of "
+     "the block whether or not the block is extracted, so in_cap (cap_rank < block_cap) is nested in cap_rank < "
+     "block_cap_sensitivity and both are fixed by the seed and the QC set alone; the extracted cells are the "
+     "cap_rank < block_cap_sensitivity cells of the extraction set, or the whole extraction set for a dataset of "
+     "shared.extract_cells_by_dataset (extract_kidney_uncapped), which leaves the ranks unchanged",
+     f"{SRC} _select_arrays; PRESPECIFIED shared.seed, block_cap, block_cap_sensitivity, extract_cells, "
+     f"extract_cells_by_dataset; kidney exception: author's choice at G1 (D4), {POST_LOOK}"),
+    ("extract_kidney_uncapped", "shared.extract_cells_by_dataset is read by extraction_uncapped (a dataset's text "
+     "must start with 'every QC cell of the eligible blocks is extracted (no cap'; other wording raises): for "
+     "kidney every QC cell of the eligible blocks is extracted (kidney has no lineage state), cap_rank is drawn as "
+     "for every dataset and runs up to block_n_qc - 1, and in_cap and cap_rank < block_cap_sensitivity are nested "
+     "subsets (so the shared-cap extraction is exactly the subset cap_rank < block_cap_sensitivity); "
+     "selection.extraction_cap records the rule applied (None = no cap); immune, lung and immune_subset_20000 "
+     "keep the cap of shared.extract_cells (selection unchanged); the G1 design counts give 9,227 kidney QC cells "
+     "in 2 eligible blocks (1,101 extracted under the shared cap)", f"{SRC} extraction_uncapped, params, "
+     f"_select_arrays; PRESPECIFIED shared.extract_cells_by_dataset; author's choice at G1 (kidney cap), "
+     f"{POST_LOOK}"),
+    ("extract_block_key", "the block label is the third factor of PRESPECIFIED shared.block, parsed by block_key: "
+     "'cell_type' = the source label, 'state' = state_map(cell_type), a label without a state keeping its own "
+     "label (the source labels are then nested in the block; blocks.parquet lists them in source_labels); any "
+     "other wording raises. With the current text the key is cell_type: a donor x tissue unit can hold a parent "
+     "and a merged-subtype block of one state, each with its own block_min_cells test and its own caps, and the "
+     "QC cells of a merged label whose own block is below block_min_cells are not extracted although the pooled "
+     "unit is eligible; the meta and the dry run report both keys' design counts "
+     "(design_for_g1.block_key_comparison)", f"{SRC} block_key, block_label, block_key_comparison; PRESPECIFIED "
+     f"shared.block, state_map; author's choice at G1: cell_type key; source-label blocks nested in the C1 unit "
+     f"(donor, tissue, state); combining rule cond.unit_statistic at F1; {POST_LOOK}"),
+    ("extract_identity", "extract_meta.json holds identity: the selection SHA-256, the source SHA-256, the "
+     "content_sha256 of each count file (None while not streamed), SHA-256 over the column names and values of "
+     "cells.parquet and of genes.parquet, the library-rule hash, and the SHA-256 of their canonical JSON; it "
+     "holds no timestamp, so two runs that wrote the same extract under the same rule agree whatever "
+     "--target-nnz, the resume history or the date; the later stages identify an extract by it instead of the "
+     "SHA-256 of extract_meta.json (which holds timings)", f"{SRC} extract_identity, frame_content_sha256; "
+     "extracted.read_identity; G1 validation"),
+    ("extract_git_state", "extract_meta.json records common.git_state() (git head, dirty flag, SHA-256 of git "
+     "status --porcelain: the state of the whole tree) under git, next to git_head, and "
+     "common.stage_code_state() (git_head, dirty_code, code_sha256, run_id: the code the stage ran) under "
+     "code_state, both taken once at the start of the stage, before any source pass (run_state; in 'all' one "
+     "record for the three datasets and cross_extract_dedup.json, which records both); inside a reproduce_all "
+     "run code_state holds the driver's values at the start of the stage run, the same as in its timing row, "
+     "while git reports a dirty tree whatever the code, because the driver writes its records into "
+     "data/sagmb/tables before the first stage. These top-level records describe the latest run, which writes "
+     "the parquet files and the meta. Each count file records the code of the run that completed it "
+     "(layers.<layer>.code_state, with resumed_code_states for the runs that wrote its rows before a resume), "
+     "and a rerun that reuses the file keeps that record; a lib_<layer>_nondom recomputed from the count file "
+     "records its own (library_recomputed.code_state), and the QC cache records the code that wrote it "
+     "(qc_pass.code_state). An item written before these records (the S1 extracts) gets code_state None and "
+     "previous_run, the top-level git_head, git and code_state of the meta the first rerun found (the run that "
+     "wrote the item or one that reused it), and keeps it on later reruns. No git record enters the identity, "
+     "the selection or any reuse check, so the code that wrote each file of an extract is identified without "
+     "file mtimes (for an item older than the records, only up to that previous run) and other code that "
+     "writes the same extract leaves its identity unchanged",
+     f"{SRC} run_state, extract_dataset, qc_pass, stream_layer, cross_extract_dedup; common.stage_code_state; "
+     f"G1 validation and its review (git alone could not tell a code change from the driver's own records; the "
+     f"top-level record alone lost the writer of a reused count file)"),
+    ("extract_cross_dedup", "after the three extracts of 'all' exist, cross_extract_dedup writes "
+     "cross_extract_dedup.json next to the dataset directories (run-specific; not a committed table): the "
+     "observation_joinid intersections of every pair of extracted cell sets and duplicates within each; any "
+     "nonzero count raises; the per-dataset records check only the extracts present when that dataset ran, so "
+     "immune (extracted first) shows checked_against {}", f"{SRC} cross_extract_dedup, main; PRESPECIFIED "
+     "shared.dedup_rule; G1 validation"),
+    ("extract_broad_class_sensitivity", "the state sensitivity 'broad_cell_class (coarser)' pools the extracted "
+     "label blocks of each donor x tissue x broad_cell_class x stratum, and the caps stay per label block (no "
+     "rule change at G1). In the immune 3' stratum, {4,727} of the {490,814} QC cells ({0.96}%) of eligible "
+     "broad-class blocks (donor x tissue x broad_cell_class with >= 50 QC cells; {373} blocks) are absent from "
+     "the coarser sensitivity because they belong to source-label blocks with fewer than 50 cells (5': {897} of "
+     "{60,254}, {1.5}%; lung {0.9}%). The coarser blocks pool the per-label capped subsamples, so they are "
+     "neither capped at 500 nor proportional to the broad class's label mix (median total-variation distance "
+     "{0.06} over the {302} multi-label blocks)", f"{SRC} broad_class_coverage; PRESPECIFIED "
+     "shared.state_sensitivities; author's choice at G1 (D13 wording; no rule change); the values in braces are "
+     "the S1 design counts (design_for_g1.broad_class_coverage), replaced by those of the rerun's G1 summary; "
+     f"{POST_LOOK}"),
+]
+# S1 rows replaced by a DESIGN_G1 row of the same id (kept as <id>~s1, superseded)
+SUPERSEDED = ("extract_dominant_classes", "extract_cap_rank", "extract_block_key", "extract_checkpoints",
+              "extract_broad_class_sensitivity")
+
+
 def rows() -> list[dict]:
-    return ([dict(id=i, date=DATE, status="module_design", item=it, note=n) for i, it, n in DESIGN]
-            + [dict(id=i, date=DATE_FIX, status="module_design", item=it, note=n) for i, it, n in DESIGN_FIX])
+    out = []
+    for date, design in ((DATE, DESIGN), (DATE_FIX, DESIGN_FIX)):
+        for i, it, n in design:
+            if i in SUPERSEDED:
+                out.append(dict(id=f"{i}~s1", date=date, status="superseded", item=it,
+                                note=f"{n}; superseded on {DATE_G1} ({i})"))
+            else:
+                out.append(dict(id=i, date=date, status="module_design", item=it, note=n))
+    return out + [dict(id=i, date=DATE_G1, status="module_design", item=it, note=n) for i, it, n in DESIGN_G1]

@@ -113,15 +113,19 @@ PRESPECIFIED = {
         "assay_sensitivity": "10x 5' v2 (separate stratum, never pooled); Smart-seq excluded",
         "counts_log_scale": "decontXcounts",
         "counts_scale_L": "raw",
-        "log_transform": "log1p(1e4 * Y / lib), lib and size factors from non-dominant genes",
+        "log_transform": "log1p(1e4 * Y / lib), lib = lib_<layer>_nondom of shared.library_genes",
         "log_check_tolerance_p99": 0.01,
-        "size_factor_excluded_genes": ["immunoglobulin (IGH*, IGK*, IGL*, JCHAIN)", "hemoglobin (HB*)",
-                                       "mitochondrial (MT-*)", "ribosomal (RPL*, RPS*)"],
+        "size_factor_excluded_genes": "the genes outside shared.library_genes: every non-protein-coding gene and the "
+                                      "protein-coding genes of the classes of shared.dominant_gene_regex",
         "size_factor_sensitivity": "all genes",
         "excluded_states": ["erythrocyte", "platelet"],
-        "state_definition": "cell_type mapped by state_map: subtypes nested in a populous parent label are "
-                            "merged into it, unsubtyped generic labels are dropped, other labels are kept; the "
-                            "author reviews the map at gate G1",
+        "state_definition": "cell_type mapped by state_map: naive and activated CD4-positive and CD8-positive "
+                            "alpha-beta T cell labels are merged into their parents (merge into the parent, a dated "
+                            "deviation from plan v1 section 2's leaf rule allowed by critique M-16); every other kept "
+                            "label is its own state, including tissue-resident macrophage, colon macrophage and "
+                            "microglial cell (separate, ineligible states); generic labels without a subtype are "
+                            "dropped even when populous ('monocyte' would pass the immune regime rule with 11 "
+                            "donors); the author reviewed the map at G1 on 2026-10-27",
         "state_map": {
             "merge": {
                 "naive thymus-derived CD4-positive, alpha-beta T cell": "CD4-positive, alpha-beta T cell",
@@ -177,9 +181,62 @@ PRESPECIFIED = {
                                "lung": "all 4 donors with an eligible block of the state"},
         # ---- stage S1 review (logged 2026-10-27, before any pairwise statistic) ----
         "block_gene_detection": {"min_nonzero": 5, "min_fraction": 0.05},
+        # ---- gate G1 (author decisions of 2026-10-27, made on design quantities seen after the full S1 run) ----
+        "library_genes": "lib_<layer>_nondom = sum of the counts of the kept protein-coding genes (shared.gene_set) "
+                         "outside the classes of shared.dominant_gene_regex (gene_class empty); lib_<layer>_all = sum "
+                         "over all source genes, used only for cell_qc, the log-scale check against the stored X "
+                         "(shared.log_check_tolerance_p99), shared.size_factor_sensitivity and descriptive library "
+                         "shares (the "
+                         "non-library fraction 1 - lib_<layer>_nondom / lib_<layer>_all and the IG_/TR_ biotype "
+                         "diagnostic of the extract meta)",
+        "extract_cells_by_dataset": {
+            "kidney": "every QC cell of the eligible blocks is extracted (no cap; this overrides the extraction cap of "
+                      "shared.extract_cells for kidney only); cap_rank as for the other datasets; in_cap (cap_rank < "
+                      "block_cap) and cap_rank < block_cap_sensitivity are nested subsets; the run-split placebo is "
+                      "reported per eligible block on the nested ladder in_cap, cap_rank < 1000, the first 1000 cells "
+                      "of each 10X run of the block in cap_rank order, all cells; the in_cap rung is the comparison "
+                      "with the immune run split; no "
+                      "segment labels exist, so a run difference may be compositional"},
     },
-    "sim": {},
-    "cond": {},
+    "sim": {
+        # ---- gate G1 (2026-10-27); the remaining simulation designs are written at F1 ----
+        "leadlag_root": "the C2 simulation applies leadlag.dpt.root and leadlag.half_samples.root_jitter to its "
+                        "re-estimated diffusion map, with pseudo-states root = the cells whose tau is below the q_root "
+                        "quantile of the simulated cells' tau and terminal = the cells whose tau is above its "
+                        "(1 - q_term) quantile, where q_root and q_term are the root- and "
+                        "terminal-state cell shares of the real lineage the design mimics (B_plasma 0.597 / 0.403; "
+                        "mono_macro 0.389 / 0.431; AT2_AT1 0.716 / 0.284)",
+    },
+    "cond": {
+        # ---- gate G1 (2026-10-27); the remaining C1 keys are written at F1 ----
+        "unit_statistic": "the statistic of unit r = (donor j, tissue t, state k) is zeta_r = sum_l w_l zeta_rl over "
+                          "its eligible source-label blocks l, w_l = n_qc,l / sum_l' n_qc,l' (QC cells, not in-cap "
+                          "cells), v_r = sum_l w_l^2 v_rl; a unit with one eligible label block uses that block; caps "
+                          "and eligibility stay per label block (shared.block); on every scale (O, D, L); "
+                          "sensitivities: (i) CD4/CD8 state-pooled correlation on QC-proportional subsamples of the "
+                          "extracted label blocks; (ii) fixed-effect inverse-variance combination of the tissues of a "
+                          "donor",
+        "block_definition_sensitivity": "the robustness core-set 'block definition' is the tissue-pooled block of "
+                                        "design-shared 1.3, donor_id x cell_type pooling the tissues of a donor "
+                                        "(critique M-16); the two sensitivities of cond.unit_statistic are named "
+                                        "sensitivities outside the core set",
+        "n2_pool": "500 random pairs of distinct genes from the immune non-TF (Lambert list) protein-coding genes "
+                   "outside the classes mt, rp and hb with dataset-level detection >= 0.05 (marginals "
+                   "dataset_genes.detection; 8,893 genes at S1), stream cond.n2; N2 pairs pass the same per-state "
+                   "eligibility as E1 edges; a pair whose two genes share an ordering set (O or O2 of one lineage) is "
+                   "flagged by set membership; sensitivities: (i) N2 without flagged pairs; (ii) among N2 pairs of two "
+                   "lineage-expressed non-forced genes, flagged against unflagged pairs (a contrast randomised by the "
+                   "seeded gene split); disclosure: the S1 pseudotime PCA used the covariance of such pairs "
+                   "internally, no pair-level value was stored or shown; no N2 for lung (descriptive)",
+        "j_min_rule": "J_min = 5 if the Monte Carlo 95% upper limit of the size of M2-O is <= 0.075 in all S0 cells "
+                      "with J = 4 and tau <= 0.10; otherwise 8 if J = 8 passes; otherwise 12 if J = 12 passes; "
+                      "otherwise 16; at J_min = 16 E1 holds only edges eligible in CD8-positive, alpha-beta T cell "
+                      "and macrophage (the two analysis states with >= 16 donors), which is stated with the result",
+        "annotation_subset_reporting": "under the state sensitivity 'manually_annotated == True only' a state that "
+                                       "loses regime eligibility is listed in that sensitivity with its eligible "
+                                       "donor count instead of being omitted; its primary-analysis result is "
+                                       "unaffected",
+    },
     "leadlag": {
         # ---- stage S1 (pseudotime protocol; outcome-blind: ordering genes only) ----
         "lineages": {
@@ -197,10 +254,13 @@ PRESPECIFIED = {
         "lineage_tissue_sensitivity": "all tissues",
         "gene_split": {
             "expressed": "detected (count > 0) in >= 1% of the lineage cells",
-            "forced_evaluation": "every gene of a pair set evaluated in C2 (CollecTRI, DoRothEA A/B, TRRUST, literature "
-                                 "subset; TFs and targets, CollecTRI complexes split into members) and every Lambert TF "
+            "forced_evaluation": "every gene of a pair set evaluated in C2 (CollecTRI, DoRothEA A/B, TRRUST, "
+                                 "literature "
+                                 "subset; TFs and targets, CollecTRI complexes split into members) and every Lambert "
+                                 "TF "
                                  "(genes.is_tf)",
-            "excluded_classes": "genes of shared.universe_excluded_classes enter neither O, O2 nor the extra evaluation "
+            "excluded_classes": "genes of shared.universe_excluded_classes enter neither O, O2 nor the extra "
+                                "evaluation "
                                 "genes",
             "other_genes": "random split stratified by lineage mean log-expression decile: 1/2 ordering set O, "
                            "1/4 plasmode ordering set O2, 1/4 evaluation set",
@@ -208,31 +268,141 @@ PRESPECIFIED = {
         },
         "dpt": {"hvg_n": 2000, "hvg_flavor": "seurat", "hvg_from": "O only", "n_pcs": 30, "n_neighbors": 15,
                 "knn": "exact (brute force)", "n_dcs": 10, "n_branchings": 0,
-                "root": "root-state cell nearest the root-state centroid in PCA space",
+                "root": "root = the DPT-space medoid of the run's extreme set. DC1 = the diffusion component with "
+                        "the largest eigenvalue below 0.9994 (X_diffmap[:, 1] when the kNN graph is connected and its "
+                        "second eigenvalue is below 0.9994), oriented so that its median over the terminal-state "
+                        "cells (the last state of lineages.<lineage>.states) exceeds its median over the root-state "
+                        "cells (equal medians keep the sign of X_diffmap; a run without terminal-state cells keeps "
+                        "it, has an undefined AUC and is flagged as an AUC < 0.75 run). Extreme set = the "
+                        "ceil(0.10 n_root) root-state cells with the smallest oriented DC1 (n_root = the run's "
+                        "root-state cells in its ordering, i.e. those with a positive ordering library; the AUC is "
+                        "taken over the run's terminal- and root-state cells in its ordering). DPT space = the "
+                        "diffusion "
+                        "components with eigenvalue < 0.9994, each multiplied by lambda/(1 - lambda) (the weighted "
+                        "non-stationary part of scanpy's DPT distance, which also adds an unweighted term for "
+                        "components with eigenvalue >= 0.9994). Medoid = the member of the extreme set with the "
+                        "smallest sum of DPT-space Euclidean distances to the other members. Ties in DC1 and in the "
+                        "medoid sum are broken by the lowest position in the run's cell order (cells.parquet row "
+                        "order). Each run records the DC1 AUC of terminal-state against root-state cells, the "
+                        "oriented-DC1 rank of the root among the root-state cells (1 = smallest) and the share of "
+                        "root-state cells with a smaller oriented DC1 than the root; a run with AUC < "
+                        "0.75 is flagged and kept (no half is dropped; the number of flagged halves is reported with "
+                        "M7; a flagged full-data run is reported as an orientation caveat of its lineage). A run "
+                        "whose kNN graph has more than one connected component is flagged; its cells outside the "
+                        "root's component have non-finite DPT and are excluded and counted.",
                 "time": "quantile scale u = (midrank(t) - 1/2) / n", "nonfinite": "excluded and counted"},
         "half_samples": {"S": 200, "design": "balanced donor halves in complementary pairs; all distinct halves "
-                         "when fewer than S exist", "root_jitter": "uniform among the 10% root-state cells nearest "
-                         "the root-state centroid", "reestimated": "HVG, PCA, kNN, diffusion map, DPT"},
+                         "when fewer than S exist",
+                         "root_jitter": "the half's own leadlag.dpt.root (extreme set and medoid re-estimated in the "
+                                        "half), then uniform among the ceil(0.10 x size of the half's extreme set) "
+                                        "members of that set nearest its medoid in the half's DPT space, ties by the "
+                                        "lowest position in the half's cell order (about 1% of the half's root-state "
+                                        "cells), stream leadlag.half_root.<lineage>.<kind>.h<iii> (half id "
+                                        "zero-padded to 3 digits)",
+                         "reestimated": "HVG, PCA, kNN, diffusion map, DPT"},
         "donor_rule": {"min_donors": 8, "min_cells_per_tertile": 20,
                        "fallback": "cell halves (M7c), flagged; no per-pair calls"},
-        "placebo_orderings": {"random_projections": 20,
-                              "projection": "rank of the O-gene PCs times a random unit vector",
-                              "library_size_rank": True},
+        "placebo_orderings": {
+            "random_projections": 20,
+            "projection": "rank of the O-gene PCs times a random unit vector v_j (stream as stored)",
+            "library_size_rank": "u of lib_<layer>_nondom (shared.library_genes) over the run's cells with a finite "
+                                 "DPT",
+            "half_samples": "in each half-sample, random-projection placebo j is the u of X_h W_h W_h^T g_j: the "
+                            "half-centred HVG expression X_h of the half projected on its own PC subspace (W_h = the "
+                            "sign-fixed PC loadings of the half's O run on its HVGs) along the fixed full-data gene "
+                            "direction g_j = W v_j (W = the sign-fixed PC loadings of the full-data O run on its HVGs, "
+                            "recomputed in each run and not stored; g_j restricted to the half's HVGs, 0 for a half "
+                            "HVG outside the full-data HVGs); on the full data this equals the stored placebo "
+                            "ordering up to floating-point rounding (checked in every run on the scores); the "
+                            "library-size placebo of a half is the u of lib_<layer>_nondom over the half's cells "
+                            "with a finite half DPT; sensitivity: the fixed-direction placebo (u of x g_j within the "
+                            "half, "
+                            "identical in ranks to the full-data placebo restricted to the half); half PCs multiplied "
+                            "by v_j are not used; a resumed half run recomputes W from the full-data O run and "
+                            "refuses to continue unless the recomputed full-data placebo u equals the placebo.parquet "
+                            "the stored halves were made with (its SHA-256 is stored with the halves)",
+            "two_group": "20 placebo orderings per lineage: the root-state cells first and all other lineage cells "
+                         "after, each group in uniformly random order (stream "
+                         "leadlag.placebo_two_group.<lineage>.<jj>, "
+                         "j zero-padded to 2 digits); in every half-sample the order within each group is redrawn "
+                         "(stream leadlag.placebo_two_group.<lineage>.<jj>.<kind>.h<iii>); u = the quantile time of "
+                         "this order over all lineage cells of the run (or half)",
+        },
         "plasmode_ordering": "DPT with the same protocol on O2",
-        "gap_flag": 0.2,
+        "gap_flag": {"threshold": 0.2, "window_cell_frac": 0.005,
+                     "statistic": "the largest interval between DPT order statistics whose open interior holds fewer "
+                                  "than window_cell_frac of the lineage cells with finite DPT, divided by the DPT "
+                                  "range; the lineage is flagged when it exceeds threshold"},
         # ---- stage S1 review (logged 2026-10-27) ----
-        "literature_subset": "the 56 curated pairs of the legacy sp29 directionality_results.csv (columns TF, Target; "
-                             "SHA-256 7395e315daa03fc0a34164cb8208993866e3a12fea3f099e28a78d5bb4df0385)",
+        "literature_subset": "the 56 rows (54 unique TF-Target pairs; 2 pairs are listed for two lineages) of the "
+                             "legacy sp29 directionality_results.csv (columns TF, Target; SHA-256 "
+                             "7395e315daa03fc0a34164cb8208993866e3a12fea3f099e28a78d5bb4df0385)",
         "temporal_r2": "cell-level R2 of one gene's log1p_cp10k expression on the full-data u: local-linear Gaussian "
                        "kernel smoother, h = 0.05, on 400 equal bins of u; donor fixed effects by backfitting "
                        "(10 iterations, sum_d n_d alpha_d = 0); R2_t = 1 - RSS/TSS of the donor-adjusted values; "
-                       "computed for the evaluation genes in the pseudotime stage, before F2; unadjusted R2 as sensitivity",
+                       "computed for the evaluation genes in the pseudotime stage, before F2; unadjusted R2 as "
+                       "sensitivity",
         "evaluability_screen": {"detection_primary": 0.10, "detection_sensitivity": 0.05, "r2_t_min": 0.01,
                                 "rule": "both genes of a pair pass, on the lineage cells"},
         "half_state_min": 20,
+        # ---- gate G1 (author decisions of 2026-10-27, made on design quantities seen after the full S1 run) ----
+        "ordering_library": "the ordering expression of the O ordering (full data, every half, every placebo built "
+                            "from its PCs, the all-tissues sensitivity) is log1p(1e4 Y_O / lib_O), and that of the "
+                            "plasmode ordering is log1p(1e4 Y_O2 / lib_O2); lib_O and lib_O2 = the per-cell sums of "
+                            "the counts (layer as for x) of the lineage's O and O2 genes of shared.library_genes "
+                            "(gene_class empty; gene_split.csv); O and O2 genes of a class of "
+                            "shared.dominant_gene_regex (ig) stay ordering features but are outside lib_O and lib_O2; "
+                            "cells with "
+                            "lib_O <= 0 or lib_O2 <= 0 are excluded from that ordering and counted; the expression of "
+                            "the evaluation genes (R2_t, the C2 curves) stays log1p(1e4 Y / lib_<layer>_nondom) of "
+                            "shared.library_genes; sensitivities: (a) lib_nonE = the sum of the counts of the genes of "
+                            "shared.library_genes outside the lineage's E set (E_forced or E_extra), i.e. "
+                            "lib_<layer>_nondom minus the counts of the non-dominant E genes; (b) the shared library "
+                            "lib_<layer>_nondom; the E-gene share of lib_<layer>_nondom, the distributions of lib_O "
+                            "and "
+                            "lib_O2, and the Spearman of each sensitivity ordering with the primary are reported",
+        # read by no S1 stage (C2 analysis keys decided at G1; the remaining C2 keys are written at F1)
+        "root_segment_sensitivity": "C2 sensitivity (not in the robustness core set): the evaluation grid restricted "
+                                    "to u above the 95th percentile of the root-state cells' u",
+        "confirmatory": "M10 Theta per primary lineage (B_plasma, mono_macro), Holm over these 2 tests (plan v1 "
+                        "sections 2 and C2); AT2_AT1 is descriptive and outside the family; the lineage-stratified "
+                        "pooled Theta over the two primary lineages is secondary, reported with its interval and not "
+                        "tested; per-pair M7 calls (BH q = 0.05 within lineage) only for a lineage that passes "
+                        "leadlag.donor_rule on the u of the protocol approved at G1 (the S1 rerun after gate G1), "
+                        "otherwise M7c (flagged, no per-pair calls); the donor-rule outcome of that rerun stands and "
+                        "is "
+                        "not a reason to change the protocol",
+        "placebo_reporting": "real-data size of the shuffle-null pipeline, M7 and M10: their rejection rates on the "
+                             "two-group placebo orderings (theta_P = 0 for every pair by P3 for unadjusted curves; for "
+                             "the donor-adjusted curves, theta of the expected curves is computed by Monte Carlo on "
+                             "the analysis scale and reported); M10 is reported as rejections out of the 20 draws per "
+                             "lineage with a binomial interval; random-projection and library-size placebos: "
+                             "rejection rates of all three reported next to the placebo's Spearman correlation with "
+                             "u, as call rates along orderings without temporal meaning, with a descriptive "
+                             "regression on |rho(placebo, u)| read at rho = 0; plasmode spike-ins (generated along the "
+                             "O2 ordering, analysed along u): theta_true(delta) per spike-in by Monte Carlo on the "
+                             "analysis scale (log1p CP10k) along the analysis u, M7 reported as the rejection rate of "
+                             "H0: theta = theta_true and the coverage of theta_true; the rejection rate of theta = 0 "
+                             "at delta = 0 is reported as a call rate with mean theta_true next to it; the minimal "
+                             "detectable delay is a lower bound",
+        "control_pools": "matched controls, decoy TFs and direction controls are non-TF genes of E (E_forced or "
+                         "E_extra) outside the TF's reference targets (shared.control_exclusion_references), matched "
+                         "on the joint bin of detection decile, mean log-expression decile, R2_t decile and "
+                         "monotonicity class (decoys also on the half-rise position); M10u is used in simulation and "
+                         "Tier A only",
+        "monotonicity_class": "the larger of the isotonic R2 of the gene's donor-adjusted grid curve under increasing "
+                              "and decreasing fits; monotone if >= 0.90 (the annex's landmark threshold), otherwise "
+                              "landmark",
+        "half_rise_position": "q = inf{u: (m(u) - m(0)) / (m(1) - m(0)) >= 1/2} of the gene's donor-adjusted grid "
+                              "curve (annex E4); m is evaluated by the leadlag.temporal_r2 smoother, and m(0) and m(1) "
+                              "are its values at u = 0 and u = 1",
     },
     "motifs": {},
-    "assoc": {},
+    "assoc": {
+        # ---- gate G1 (2026-10-27); the remaining C4 keys are written at F1 ----
+        "c4_control_pool": "the controls of an E4 edge are drawn from U intersected with the E set of the lineage "
+                           "used for L_e, outside the TF's reference targets (shared.control_exclusion_references)",
+    },
     "app": {},
     "pending_f1": ["sim", "cond", "leadlag", "motifs", "assoc"],
 }
@@ -482,3 +652,31 @@ def git_head() -> str:
                               check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return ""
+
+
+def git_state() -> dict:
+    """The git head and whether the working tree differs from it.
+
+    ``dirty_sha256`` is the SHA-256 of ``git status --porcelain`` (untracked files included), empty for a clean
+    tree; a stage records this dict so that the code that produced an output can be identified without mtimes.
+    Outside a git checkout every field is empty and ``dirty`` is None.
+    """
+    head = git_head()
+    if not head:
+        return {"git_head": "", "dirty": None, "dirty_sha256": ""}
+    try:
+        st = subprocess.run(["git", "-C", str(REPO), "status", "--porcelain"], capture_output=True, text=True,
+                            check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return {"git_head": head, "dirty": None, "dirty_sha256": ""}
+    return {"git_head": head, "dirty": bool(st.strip()),
+            "dirty_sha256": hashlib.sha256(st.encode()).hexdigest() if st.strip() else ""}
+
+
+def stage_code_state() -> dict:
+    """The code a stage runs, for its meta: ``sagmb.reproduce_all.stage_git_state`` (``git_head``, ``dirty_code``,
+    ``code_sha256``, ``run_id``).  Inside a driver run these are the driver's values at the start of the stage run,
+    the same as in its timing row; ``git_state()`` there reports a dirty tree whatever the code, because the driver
+    writes its records into data/sagmb/tables before the first stage."""
+    from . import reproduce_all          # lazy: reproduce_all imports this module
+    return reproduce_all.stage_git_state()

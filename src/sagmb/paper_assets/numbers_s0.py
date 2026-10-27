@@ -2,7 +2,9 @@
 
 They exercise the number machinery before any analysis table exists (``PRESPECIFIED['shared']`` and
 ``data/sagmb/tables/analysis_decisions.csv``, module ``s0`` only, so that rows of later modules do not change
-them).  No sentence uses them yet, so every one is flagged ``helper`` (exempt from the unused-macro rule);
+them; the exception is ``nSharedKeys``, which counts the current ``pre.shared`` rows of every module: s0, s1 and
+the gate-G1 module g1 each hold some, and a replaced row is ``superseded``, so the count equals the number of
+shared keys).  No sentence uses them yet, so every one is flagged ``helper`` (exempt from the unused-macro rule);
 drop the flag when a sentence uses the macro, and remove the macros that stay unused before submission.
 Later stages add their own ``numbers_<part>.py`` and list it in ``prose_numbers_spec.PARTS``.
 

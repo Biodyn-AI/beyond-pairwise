@@ -5,13 +5,17 @@ fixed on 2026-10-26 before any statistic that involves two genes was computed.
 
 As in ``decisions_s0``, the items are literal snapshots of the values: a later change of one of these keys
 makes ``test_decisions`` fail until it is recorded with a new dated row (the old row superseded).
-``pre.shared.state_definition`` replaces the S0 wording (kept as ``pre.shared.state_definition~s0``,
+The 2026-10-26 ``pre.shared.state_definition`` replaced the S0 wording (kept as ``pre.shared.state_definition~s0``,
 superseded): nested subtypes are merged into a populous parent label instead of dropping the parent.
 
 ``REVISED`` holds the keys changed or added on 2026-10-27 after the review of the S1 modules, still before any
-two-gene statistic: a changed key keeps its 2026-10-26 row as ``pre.<section>.<key>~s1`` (superseded).  ``LOOKS``
-discloses the looks at application files made while building and reviewing the S1 modules; ``LOOKS_G1`` those
-of the full S1 run and of its validation, the G1 design probes and the G1 decision memo (2026-10-27).
+two-gene statistic: a changed key keeps its 2026-10-26 row as ``pre.<section>.<key>~s1`` (superseded).  The
+author's decisions at gate G1 (module ``g1``, 2026-10-27) replaced state_definition, leadlag.dpt,
+leadlag.half_samples, leadlag.placebo_orderings and leadlag.gap_flag the same way (``SUPERSEDED``), and the
+REVISED literature_subset, whose 2026-10-27 row is kept as ``pre.leadlag.literature_subset~s1r``
+(``REVISED_SUPERSEDED``).  ``LOOKS`` discloses the looks at application files made while building and reviewing
+the S1 modules; ``LOOKS_G1`` those of the full S1 run and of its validation, the G1 design probes and the G1
+decision memo (2026-10-27).
 """
 from __future__ import annotations
 
@@ -60,13 +64,18 @@ REVISED = {
         'half_state_min': '20',
     },
 }
-# keys whose 2026-10-26 row is replaced by a REVISED row
-SUPERSEDED = {("shared", "dominant_gene_regex"), ("leadlag", "gene_split")}
+# keys whose 2026-10-26 row is replaced, with the replacing module: s1 (a REVISED row) or g1 (gate G1)
+SUPERSEDED = {("shared", "dominant_gene_regex"): "s1", ("leadlag", "gene_split"): "s1",
+              ("shared", "state_definition"): "g1", ("leadlag", "dpt"): "g1", ("leadlag", "half_samples"): "g1",
+              ("leadlag", "placebo_orderings"): "g1", ("leadlag", "gap_flag"): "g1"}
+# REVISED keys replaced in turn at gate G1 by module g1 (their 2026-10-27 row is kept as pre.<section>.<key>~s1r)
+REVISED_SUPERSEDED = {("leadlag", "literature_subset")}
 
 REVISED_NOTES = {
     "dominant_gene_regex": "S1 review: the rp pattern missed RPLP0, RPLP1, RPLP2, RPSA and RPL36AL (about 1% of "
                            "the non-dominant library); RPL/RPS pseudogenes stay dominant as before; the author "
-                           "confirms the pseudogene rule at G1",
+                           "confirms the pseudogene rule at G1 (confirmed on 2026-10-27: g1_ca_rp_regex, "
+                           "g1_dominant_gene_regex)",
     "block_gene_detection": "annex section 3.7 (E1 rule); was the module constant marginals.BLOCK_GENE_DETECTION",
     "gene_split": "S1 review: forcing every DoRothEA A-D gene left 175 ordering genes in the 20k-subset B_plasma "
                   "lineage; the forced set now follows design-leadlag section 4 (the genes of the C2 pair sets, "
@@ -115,7 +124,9 @@ LOOKS_G1 = [
      "the three files; layers/decontXcounts of the sources in full (per-row totals and detected genes); source "
      "decontX and raw rows of 1,750 / 2,000 / 1,101 sampled cells; source X of 300 cells per dataset against "
      "log1p(CP10k); a structural pass over the six count files (per-cell protein-coding library share); all "
-     "extract tables", "per-cell and one-gene quantities only"),
+     "extract tables", "per-cell and one-gene quantities only; the first version of one validator script (the "
+     "dedup check) ran outside the heavy-process slot for about 12.5 CPU-minutes at machine load 15-20; outputs "
+     "were not affected (G1 memo fix C15)"),
     ("look_g1_v_marginals", "Independent validation of the marginals: the extract counts read in full to form "
      "per-block x per-gene nonzero counts, per-cell kept-gene sums and per-lineage detection fractions; the E1 "
      "edge-state set sizes recomputed from one-gene block-detection indicators",
@@ -173,12 +184,24 @@ LOOKS_G1 = [
      "the probe outputs, including kidney MALAT1 detection by state and 10X run; the validation outputs; the "
      "CollecTRI RP-target records; design arithmetic", "design, ordering and one-gene quantities; no two-gene "
      "statistic"),
+    ("look_g1_impl_tests", "Data-marked unit tests run by accident while the G1 decisions were implemented (before "
+     "the post-G1 rerun): test_real_kidney_dry_run and test_real_kidney_log_scale_check (4 runs; the kidney obs and "
+     "indptr, and for 100 seeded rows the decontX counts and the stored X, compared by assertion), "
+     "test_real_extract[kidney] (1 run; the kidney extract meta, cells and genes tables, stopped by the block-count "
+     "check of the uncapped rule), test_state_rules_agree_on_every_real_label (the cell_type labels of the three "
+     "files) and test_reference_symbols_real_inputs (reference tables); since then data tests are deselected by "
+     "default (pytest.ini, -m data to run them)", "pass/fail only, nothing printed or stored; per-cell and "
+     "one-gene quantities; no two-gene statistic"),
 ]
 
 NOTES = {
     "state_definition": "provisional rule from the label list of the immune file; reviewed by the author at G1",
     "state_map": "provisional; the annex rule (drop a parent when a child is eligible) would drop the 81k-cell "
-                 "CD4 T state because naive CD4 T is eligible; reviewed by the author at G1",
+                 "CD4 T state because naive CD4 T is eligible; reviewed by the author at G1 and kept unchanged "
+                 "(g1_d3_state_map)",
+    "extract_cells": f"{PLAN}, sections 2 and 3 (stage S1); except kidney (shared.extract_cells_by_dataset, gate G1, "
+                     "2026-10-27)",
+    "universe_detection": f"{PLAN}, sections 2 and 3 (stage S1); confirmed at G1 on 2026-10-27 (g1_d11_universe)",
     "lineage_tissue_rule": "critique m-7 (pseudotime confounded with tissue for monocyte -> macrophage)",
     "gene_split": "plan v1: a third gene set O2 gives the plasmode an ordering independent of the analysis "
                   "pseudotime (critique M-18)",
@@ -190,14 +213,23 @@ def rows() -> list[dict]:
     for sec, items in (("shared", SHARED), ("leadlag", LEADLAG)):
         for k, v in items.items():
             note = NOTES.get(k, f"{PLAN}, sections 2 and 3 (stage S1)")
-            if (sec, k) in SUPERSEDED:
+            by = SUPERSEDED.get((sec, k))
+            if by == "s1":
                 out.append(dict(id=f"pre.{sec}.{k}~s1", date=DATE, status="superseded", item=f"{k} = {v}",
                                 note=f"{note}; superseded on {DATE_REVISED} (pre.{sec}.{k})"))
+            elif by == "g1":
+                out.append(dict(id=f"pre.{sec}.{k}~s1", date=DATE, status="superseded", item=f"{k} = {v}",
+                                note=f"{note}; superseded at gate G1 on {DATE_REVISED} by module g1 (pre.{sec}.{k})"))
             else:
                 out.append(dict(id=f"pre.{sec}.{k}", date=DATE, status="prespecified", item=f"{k} = {v}", note=note))
     for sec, items in REVISED.items():
         for k, v in items.items():
-            out.append(dict(id=f"pre.{sec}.{k}", date=DATE_REVISED, status="prespecified", item=f"{k} = {v}",
-                            note=REVISED_NOTES[k]))
+            if (sec, k) in REVISED_SUPERSEDED:
+                out.append(dict(id=f"pre.{sec}.{k}~s1r", date=DATE_REVISED, status="superseded", item=f"{k} = {v}",
+                                note=f"{REVISED_NOTES[k]}; superseded at gate G1 on {DATE_REVISED} by module g1 "
+                                     f"(pre.{sec}.{k})"))
+            else:
+                out.append(dict(id=f"pre.{sec}.{k}", date=DATE_REVISED, status="prespecified", item=f"{k} = {v}",
+                                note=REVISED_NOTES[k]))
     out += [dict(id=i, date=DATE_REVISED, status="pre_freeze_look", item=it, note=n) for i, it, n in LOOKS + LOOKS_G1]
     return out

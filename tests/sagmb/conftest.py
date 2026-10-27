@@ -1,7 +1,7 @@
 """Test configuration: put ``repo/src`` on the import path and define the ``data`` marker.
 
-Tests marked ``data`` read the Tabula Sapiens files or other large local inputs; they are skipped when an input
-is missing (``pytest -m "not data"`` skips them explicitly).
+Tests marked ``data`` read the Tabula Sapiens files or other large local inputs; pytest.ini deselects them by default
+(run them with ``-m data``), and they skip when an input is missing.
 """
 from __future__ import annotations
 
@@ -16,7 +16,8 @@ if str(SRC) not in sys.path:
 
 
 def pytest_configure(config):
-    config.addinivalue_line("markers", "data: needs local data files outside the repository (skipped if absent)")
+    config.addinivalue_line("markers", "data: needs local data files outside the repository (deselected by default; "
+                                       "run with -m data; skipped if absent)")
 
 
 @pytest.fixture

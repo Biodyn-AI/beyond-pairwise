@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
+
 import numpy as np
+import pandas as pd
 import pytest
 import scipy.sparse as sp
 
@@ -82,3 +85,47 @@ def test_gene_classes(sym, cls):
 def test_runs():
     assert ex._runs(np.array([1, 2, 3, 7, 8, 10])) == [(1, 4), (7, 9), (10, 11)]
     assert ex._runs(np.array([], dtype=int)) == []
+
+
+def test_library_from_counts_sums_the_library_genes(tmp_path):
+    X = _rand(37, 15, seed=3).tolil()
+    X[4, :] = 0                                         # empty rows inside and at the end of a piece
+    X[36, :] = 0
+    X = X.tocsr()
+    genes = pd.DataFrame({"gene_class": ["", "rp", "", "ig", "", "", "mt", "", "hb", "", "", "", "rp", "", ""]})
+    ex.write_csr(tmp_path / "c.h5", X, "raw")
+    want = X.toarray()[:, (genes["gene_class"] == "").to_numpy()].sum(1)
+    for chunk in (1, 7, 50, 1 << 24):                   # pieces smaller than a row, a few rows, the whole file
+        got = ex.library_from_counts("d", "raw", path=tmp_path / "c.h5", genes=genes, chunk=chunk)
+        assert got.dtype == np.int64
+        np.testing.assert_array_equal(got, want)
+    with pytest.raises(ValueError, match="columns"):
+        ex.library_from_counts("d", "raw", path=tmp_path / "c.h5", genes=genes.iloc[:10])
+    w = ex.CSRWriter(tmp_path / "i.h5", 15, "raw")
+    w.append(X)
+    w.close(complete=False)
+    with pytest.raises(RuntimeError, match="incomplete"):
+        ex.library_from_counts("d", "raw", path=tmp_path / "i.h5", genes=genes)
+
+
+def test_genes_sha256_ties_a_count_file_to_its_genes(tmp_path):
+    genes = pd.DataFrame({"source_col": np.arange(3, 18), "gene_class": [""] * 15})
+    other = genes.assign(source_col=genes["source_col"].to_numpy()[::-1])
+    assert ex.genes_sha256(genes) == ex.genes_sha256(genes.copy()) != ex.genes_sha256(other)
+    assert ex.genes_sha256(genes) == ex.genes_sha256(genes.assign(gene_class="rp"))     # columns only
+    X = _rand(20, 15, seed=4)
+    ex.write_csr(tmp_path / "c.h5", X, "raw", {"genes_sha256": ex.genes_sha256(genes)})
+    np.testing.assert_array_equal(ex.library_from_counts("d", "raw", path=tmp_path / "c.h5", genes=genes),
+                                  X.toarray().sum(1))
+    with pytest.raises(ValueError, match="other genes"):
+        ex.library_from_counts("d", "raw", path=tmp_path / "c.h5", genes=other)
+
+
+def test_read_identity(tmp_path):
+    d = tmp_path / "kidney"
+    d.mkdir()
+    (d / "extract_meta.json").write_text(json.dumps({"identity": {"sha256": "x"}, "created": "t"}))
+    assert ex.read_identity("kidney", d) == {"sha256": "x"}
+    (d / "extract_meta.json").write_text(json.dumps({"created": "t"}))
+    with pytest.raises(KeyError):
+        ex.read_identity("kidney", d)

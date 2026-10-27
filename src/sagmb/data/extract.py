@@ -4,7 +4,8 @@ Writes, per dataset, the extracted-data format of :mod:`sagmb.data.extracted` in
 ``common.OUT_EXT/extract/<dataset>/`` (``cells.parquet``, ``genes.parquet``, ``counts_decontx.h5``,
 ``counts_raw.h5``, ``extract_meta.json``), plus ``blocks.parquet`` (one row per block of candidate cells, design
 counts only), ``block_runs.parquet`` (QC cells per block x 10X run: ``block_id``, ``10X_run``, ``n_qc``) and
-``_work/`` (the decontX QC pass and the checkpoints).
+``_work/`` (the decontX QC pass and the checkpoints).  ``all`` also writes ``cross_extract_dedup.json`` next to
+the dataset directories (observation_joinid intersections of the three extracts, all 0; run-specific).
 
     PYTHONPATH=src python -m sagmb.data.extract all                      # immune, lung, kidney; both layers
     PYTHONPATH=src python -m sagmb.data.extract kidney --layer decontx   # one dataset, one layer
@@ -33,19 +34,43 @@ Selection (PRESPECIFIED ``shared``; counts of every step by stratum in the meta)
    cell type is a state of a leadlag lineage of the dataset (``immune_subset_20000`` uses the immune lineages).
 5. ``cap_rank``: the cell's position in a permutation of its block's QC cells (source order) drawn from
    ``common.rng("extract.cap.<dataset>.<block_id>")``; extracted = (eligible or lineage) and cap_rank <
-   ``block_cap_sensitivity``; ``in_cap`` = cap_rank < ``block_cap`` (nested by construction).
+   ``block_cap_sensitivity`` (``extract_cells``), except for a dataset that ``extract_cells_by_dataset`` names
+   (kidney: every QC cell of the eligible blocks, no cap; ``extraction_uncapped``); ``in_cap`` = cap_rank <
+   ``block_cap``, and in_cap, cap_rank < block_cap_sensitivity and the extracted cells are nested by construction.
 
 For the author's gate G1 the meta (and the dry run) also hold ``design_for_g1``: the design counts of both
 block keys (blocks, eligible blocks, extracted and in-cap cells, donor x tissue x state units holding several
 blocks, merged-label cells dropped although their pooled state unit is eligible) and the coverage of the
 ``broad_cell_class`` state sensitivity (QC cells of eligible broad-class blocks that the extraction leaves out).
 
+Libraries (PRESPECIFIED ``library_genes``): ``lib_<layer>_nondom`` = the sum of the counts of the kept
+protein-coding genes with empty ``gene_class`` (outside the classes of ``dominant_gene_regex``), i.e. a row sum of
+the count file over those columns (``extracted.library_from_counts`` recomputes it from the extract alone);
+``lib_<layer>_all`` = the sum over all source genes (cell QC, the log-scale check, the all-genes size-factor
+sensitivity, descriptive library shares such as the IG_/TR_ biotype diagnostic of the meta); ``ngenes_<layer>`` =
+source genes of any biotype with count > 0.  ``library_rule`` hashes the keys that define the library and the gene
+classes; each layer records the hash its library column follows.
+
 Verification after streaming (``verify_sample``): a seeded random sample of ``--verify`` cells is re-read from
-the source (kept-gene counts and libraries of both layers), and the source X rows of those cells are compared
-with ``extracted.log1p_cp10k(decontX row, lib_decontx_all)`` over all source genes (the stored X is normalised by
-the all-gene total); the 99th percentile of |difference| over the nonzero entries of either must not exceed
-PRESPECIFIED ``log_check_tolerance_p99``.  Count files carry ``content_sha256`` (SHA-256 over shape, indptr,
-indices and data): their identity, because the file bytes depend on ``--target-nnz`` and on the resume history.
+the source (kept-gene counts and the three per-cell columns of both layers, each recomputed from the full source
+row), and the source X rows of those cells are compared with ``extracted.log1p_cp10k(decontX row,
+lib_decontx_all)`` over all source genes (the stored X is normalised by the all-gene total); the 99th percentile
+of |difference| over the nonzero entries of either must not exceed PRESPECIFIED ``log_check_tolerance_p99``.
+Count files carry ``content_sha256`` (SHA-256 over shape, indptr, indices and data): their identity, because the
+file bytes depend on ``--target-nnz`` and on the resume history.  ``extract_meta.json`` holds ``identity``
+(``extract_identity``: selection, source, cells, genes and count contents, library rule; no timestamps), which
+the later stages use to identify an extract, ``git`` (``common.git_state``: the whole-tree state, which inside a
+``reproduce_all`` run reports a dirty tree whatever the code, because the driver writes its records into
+data/sagmb/tables first) and ``code_state`` (``common.stage_code_state``: git head, dirty_code, code_sha256 and
+run_id of the code the stage ran, inside a driver run the values of its timing row, outside one the tree state
+at the start of the stage; ``run_state`` takes both once, before any source pass).  These top-level records
+describe the latest run, which writes the parquet files and the meta; the code that wrote a count file is
+``layers.<layer>.code_state`` (kept when a rerun reuses the file; ``resumed_code_states`` lists the runs that
+wrote its rows before a resume), a recomputed library column's is ``layers.<layer>.library_recomputed.code_state``
+and the QC cache's is ``qc_pass.code_state``.  An item written before these records existed has ``code_state``
+None and ``previous_run``: the top-level git_head, git and code_state of the meta the first rerun found (the run
+that wrote the item or reused it).  No git record enters the identity, the selection or a staleness check;
+``cross_extract_dedup.json`` holds ``git`` and ``code_state`` as well.
 
 Passes over the source: at most two per layer.  The cap ranks need each block's QC set, i.e. every cell's
 decontX total over all genes, before any row can be kept or dropped.
@@ -54,11 +79,21 @@ decontX total over all genes, before any row can be kept or dropped.
   of the 3.6 GB compressed layer, so this pass costs about a quarter of a full one.
 * Pass 2 per layer (decontX, raw) reads ``data`` and ``indices`` of the row spans that hold selected cells, in
   source order and blocks of about ``--target-nnz`` (1e7) source nnz, keeps the selected rows and the
-  protein-coding columns (indices remapped), computes ``lib_<layer>_all``, ``lib_<layer>_nondom`` and
-  ``ngenes_<layer>`` over the full source row and appends to ``extracted.CSRWriter``.  After every block the
-  writer is flushed and ``_work/checkpoint_<layer>.json`` records the source row reached and the writer state;
-  ``--resume`` continues from it (selection and source hashes checked).  decontX pass 2 re-derives the QC totals
-  and must equal pass 1; the raw layer must be integer-valued and ``raw/var`` must equal ``var``.
+  protein-coding columns (indices remapped), computes ``lib_<layer>_all`` and ``ngenes_<layer>`` over the full
+  source row and ``lib_<layer>_nondom`` over the kept block, and appends to ``extracted.CSRWriter``.  After every
+  block the writer is flushed and ``_work/checkpoint_<layer>.json`` records the source row reached and the writer
+  state; ``--resume`` continues from it (source, selection, kept-gene and library-rule hashes checked, so a
+  resumed layer never mixes two gene sets or two library rules).  decontX pass 2 re-derives the QC
+  totals and must equal pass 1; the raw layer must be integer-valued and ``raw/var`` must equal ``var``.
+
+Reruns: with an unchanged selection and source, a layer whose count file is complete (content hash, source
+layer, gene count and kept genes as recorded: ``genes_sha256`` = ``extracted.genes_sha256`` of genes.parquet, for
+a file that predates the attribute that of the previous genes.parquet) is not streamed again and its
+``lib_<layer>_all`` / ``ngenes_<layer>`` are reused; its ``lib_<layer>_nondom`` is reused only while the layer's
+recorded library-rule hash equals the current one, and is otherwise recomputed from the count file (no source
+pass; the count file is unchanged).  A count file of another kept-gene set is removed and streamed again.  Each
+complete layer records ``lib_nondom_check`` (cells with ``lib_<layer>_nondom == 0``, which shared.log_transform
+cannot normalise; a nonzero count is printed as a warning, not raised).
 
 Outcome blindness (plan section 4): nothing here combines two genes; outputs are per-cell library sizes and
 detected-gene counts, per-gene annotations and design counts (``test_extract`` checks the sources and outputs).
@@ -95,10 +130,16 @@ RULES = {                                              # dataset rule: dropped c
 OBS_COLUMNS = ["observation_joinid", "donor_id", "tissue_in_publication", "cell_type", "assay", "10X_run",
                "sample_id", "sex", "development_stage", "compartment", "manually_annotated", "free_annotation",
                "broad_cell_class", "_scvi_batch"]
+# every shared key the stage reads or whose meaning its outputs embody (prespecified_used hashes them)
 SHARED_KEYS = ("seed", "datasets", "dedup_rule", "assay_primary", "assay_sensitivity", "counts_log_scale",
-               "counts_scale_L", "log_check_tolerance_p99", "excluded_states", "state_map", "block",
-               "block_min_cells", "block_cap", "block_cap_sensitivity", "cell_qc", "extract_strata", "extract_cells",
-               "extract_layers", "gene_set", "dominant_gene_regex")
+               "counts_scale_L", "log_transform", "log_check_tolerance_p99", "size_factor_excluded_genes",
+               "size_factor_sensitivity", "excluded_states", "state_definition", "state_map", "state_sensitivities",
+               "block", "block_min_cells", "block_cap", "block_cap_sensitivity", "cell_qc", "extract_strata",
+               "extract_cells", "extract_cells_by_dataset", "extract_layers", "gene_set", "dominant_gene_regex",
+               "library_genes")
+# the keys that define lib_<layer>_nondom and the gene classes (library_rule; a change recomputes the libraries)
+LIBRARY_KEYS = ("library_genes", "dominant_gene_regex", "gene_set", "log_transform", "size_factor_excluded_genes",
+                "extract_layers")
 LEADLAG_KEYS = ("lineages",)
 LIB_COLUMNS = {"decontx": ("lib_decontx_all", "lib_decontx_nondom", "ngenes_decontx"),
                "raw": ("lib_raw_all", "lib_raw_nondom", "ngenes_raw")}
@@ -108,6 +149,7 @@ BLOCK_COLUMNS = ["block_id", "donor_id", "tissue_in_publication", "cell_type", "
                  "n_candidates", "n_qc", "eligible", "n_extracted", "n_in_cap", "source_labels", "n_source_labels"]
 BLOCK_KEYS = ("cell_type", "state")
 _BLOCK_TEXT = re.compile(r"^donor_id x tissue_in_publication x (cell_type|state)\b")
+_UNCAPPED_TEXT = re.compile(r"^every QC cell of the eligible blocks is extracted \(no cap\b")
 CSR_HASH_TAG = b"sagmb.extract.csr.v1"
 TARGET_NNZ = 10_000_000
 MIN_FREE_GB = 20.0
@@ -181,6 +223,22 @@ def block_key(text: str) -> str:
     return m.group(1)
 
 
+def extraction_uncapped(dataset: str) -> bool:
+    """Whether PRESPECIFIED ``shared.extract_cells_by_dataset`` extracts every QC cell of ``dataset``'s eligible
+    blocks (no extraction cap); False for a dataset it does not name (the cap of ``shared.extract_cells``).
+
+    A named dataset's text must start with ``every QC cell of the eligible blocks is extracted (no cap``; any
+    other wording raises.
+    """
+    text = common.PRESPECIFIED["shared"].get("extract_cells_by_dataset", {}).get(dataset)
+    if text is None:
+        return False
+    if not _UNCAPPED_TEXT.match(str(text).strip()):
+        raise ValueError(f"PRESPECIFIED shared.extract_cells_by_dataset[{dataset!r}] = {text!r}: expected 'every QC "
+                         f"cell of the eligible blocks is extracted (no cap ...' (optionally followed by a note)")
+    return True
+
+
 def params(dataset: str) -> dict:
     """The selection parameters of ``dataset``, all from PRESPECIFIED."""
     sh, ll = common.PRESPECIFIED["shared"], common.PRESPECIFIED["leadlag"]
@@ -192,6 +250,7 @@ def params(dataset: str) -> dict:
             "block_key": block_key(sh["block"]),
             "block_min_cells": int(sh["block_min_cells"]), "block_cap": int(sh["block_cap"]),
             "block_cap_sensitivity": int(sh["block_cap_sensitivity"]),
+            "extract_uncapped": extraction_uncapped(dataset),
             "merge": dict(sh["state_map"]["merge"]), "generic_dropped": list(sh["state_map"]["generic_dropped"]),
             "lineage_states": sorted({s for v in ll["lineages"].values() if v["dataset"] == lin for s in v["states"]}),
             "layers": dict(sh["extract_layers"]),
@@ -203,6 +262,13 @@ def prespecified_used() -> dict:
     used = {f"shared.{k}": common.PRESPECIFIED["shared"][k] for k in SHARED_KEYS}
     used.update({f"leadlag.{k}": common.PRESPECIFIED["leadlag"][k] for k in LEADLAG_KEYS})
     return {"keys": used, "hash": hashlib.sha256(common.canonical_json(used).encode()).hexdigest()}
+
+
+def library_rule() -> dict:
+    """The PRESPECIFIED keys that define ``lib_<layer>_nondom`` and the gene classes (``LIBRARY_KEYS``) and their
+    canonical hash; the library column of a layer is current only while its recorded hash equals this one."""
+    used = {f"shared.{k}": common.PRESPECIFIED["shared"][k] for k in LIBRARY_KEYS}
+    return {"keys": sorted(used), "sha256": hashlib.sha256(common.canonical_json(used).encode()).hexdigest()}
 
 
 def state_of(cell_type, prm: dict):
@@ -312,11 +378,13 @@ def read_var(f: h5py.File) -> pd.DataFrame:
 
 
 def gene_table(var: pd.DataFrame) -> dict:
-    """genes.parquet rows, the source -> kept column map, the dominant-gene mask over all source genes and the
-    IG_/TR_ biotype diagnostic.
+    """genes.parquet rows, the source -> kept column map, the dominant-gene mask over all source genes, the
+    library genes of PRESPECIFIED ``shared.library_genes`` (over the source genes and over the kept columns) and
+    the IG_/TR_ biotype diagnostic.
 
-    Dominant classes (and so lib_*_nondom) come from ``gene_class(feature_name)`` for every source gene;
-    genes.parquet uses the same classes, so its ``gene_class`` and the libraries agree.
+    Dominant classes come from ``gene_class(feature_name)`` for every source gene; genes.parquet uses the same
+    classes.  The library genes are the kept (protein-coding) genes with empty ``gene_class``, so
+    ``lib_<layer>_nondom`` is a row sum of the count file over the genes.parquet rows with ``gene_class == ''``.
     """
     ens = pd.Index(var.index.astype(str)).str.split(".").str[0]
     # the var index is the CELLxGENE feature id; the consortium's ensembl_id column differs for a few genes
@@ -375,10 +443,13 @@ def gene_table(var: pd.DataFrame) -> dict:
         "class_symbol_differs": sorted(f"{f}->{s}" for f, s, a, b in zip(f_pc, sym, cls[src_cols], sym_cls) if a != b)[:20],
     }
     igdiag = {"note": "IG_/TR_ biotype genes the dominant_gene_regex does not class as 'ig' (diagnostic only; "
-                      "they stay in lib_*_nondom)", "n_ig_tr_biotype": int(igtr.sum()),
+                      "they are not protein-coding, so they enter lib_*_all but not lib_*_nondom "
+                      "(shared.library_genes))", "n_ig_tr_biotype": int(igtr.sum()),
               "n_not_caught": int(uncaught.sum()), "by_feature_type": by_type}
-    return {"genes": genes, "colmap": colmap, "dominant": cls != "", "igtr_uncaught": uncaught, "diag": diag,
-            "ig_tr": igdiag}
+    library = pc & (cls == "")
+    diag["n_library_genes"] = int(library.sum())
+    return {"genes": genes, "colmap": colmap, "dominant": cls != "", "library": library,
+            "library_kept": library[src_cols], "igtr_uncaught": uncaught, "diag": diag, "ig_tr": igdiag}
 
 
 # ----------------------------------------------------------------------------
@@ -409,7 +480,11 @@ def candidates(obs: pd.DataFrame, prm: dict) -> tuple[np.ndarray, np.ndarray, li
 
 def _select_arrays(obs: pd.DataFrame, stratum: np.ndarray, cand: np.ndarray, lib: np.ndarray, ngenes: np.ndarray,
                    dataset: str, prm: dict) -> dict:
-    """Per source cell: QC, block id, cap rank, block size and eligibility, lineage, extraction and cap masks."""
+    """Per source cell: QC, block id, cap rank, block size and eligibility, lineage, extraction and cap masks.
+
+    extracted (``take``) = extraction set and cap_rank < block_cap_sensitivity, or the whole extraction set when
+    ``prm["extract_uncapped"]`` (``extraction_uncapped``); in_cap = extracted and cap_rank < block_cap.
+    """
     n = len(obs)
     lib_ok, genes_ok = lib >= prm["min_lib"], ngenes >= prm["min_genes"]
     qc = cand & lib_ok & genes_ok
@@ -435,7 +510,7 @@ def _select_arrays(obs: pd.DataFrame, stratum: np.ndarray, cand: np.ndarray, lib
     n_qc = pd.Series(n_qc_b).reindex(bid).fillna(0).to_numpy(dtype=np.int64)
     eligible = n_qc >= prm["block_min_cells"]
     in_set = qc & (eligible | lineage)
-    take = in_set & (rank < prm["block_cap_sensitivity"])
+    take = in_set.copy() if prm.get("extract_uncapped", False) else in_set & (rank < prm["block_cap_sensitivity"])
     in_cap = take & (rank < prm["block_cap"])
     return {"qc": qc, "lib_ok": lib_ok, "genes_ok": genes_ok, "ci": ci, "cell_type": ct, "label": lab_of,
             "state": state, "lineage": lineage, "donor": donor, "tissue": tissue, "bid": bid, "rank": rank,
@@ -494,6 +569,7 @@ def _select(obs, stratum, cand, lib, ngenes, dataset, prm):
         blocks[c] = blocks[c].astype(np.int64)
     blocks["lineage_state"] = blocks["lineage_state"].astype(bool)
     has_qc = blocks["n_qc"] > 0
+    uncapped = bool(prm.get("extract_uncapped", False))
     steps = [{"step": "qc_passed", **_by_stratum(qc, stratum)},
              {"step": "extraction_set", **_by_stratum(in_set, stratum)},
              {"step": "extracted", **_by_stratum(take, stratum)},
@@ -510,11 +586,14 @@ def _select(obs, stratum, cand, lib, ngenes, dataset, prm):
                        "lineage": int((has_qc & blocks["lineage_state"] & (blocks["stratum"] == s)).sum()),
                        "lineage_ineligible": int((has_qc & blocks["lineage_state"] & ~blocks["eligible"]
                                                   & (blocks["stratum"] == s)).sum()),
-                       "capped_at_sensitivity": int(((blocks["n_qc"] > prm["block_cap_sensitivity"])
-                                                     & (blocks["eligible"] | blocks["lineage_state"])
-                                                     & (blocks["stratum"] == s)).sum())}
+                       "capped_at_sensitivity": 0 if uncapped else
+                       int(((blocks["n_qc"] > prm["block_cap_sensitivity"])
+                            & (blocks["eligible"] | blocks["lineage_state"]) & (blocks["stratum"] == s)).sum())}
                    for s in ("3p", "5p")},
         "block_key": prm.get("block_key", "cell_type"),
+        "extraction_cap": None if uncapped else int(prm["block_cap_sensitivity"]),
+        "extraction_rule": ("shared.extract_cells_by_dataset: every QC cell of the extraction set, no cap"
+                            if uncapped else "shared.extract_cells: cap_rank < block_cap_sensitivity"),
         "selection_sha256": _sha_array(rows.astype("<i8")),
         "n_cells": int(rows.size), "n_in_cap": int(in_cap.sum()),
     }
@@ -694,6 +773,66 @@ def check_dedup(dataset: str, joinids, root: Path, sources: bool = False) -> dic
     return out
 
 
+def run_state() -> dict:
+    """The git records of a stage run, taken once at its start, before any source pass or write: ``git_head``,
+    ``git`` (``common.git_state``: the whole tree) and ``code_state`` (``common.stage_code_state``: the code the
+    stage runs; inside a ``reproduce_all`` run the driver's values at the start of the stage run, outside it the
+    tree state at the start of the stage).  ``main`` takes it once for every dataset and the cross-extract record."""
+    git = common.git_state()
+    return {"git_head": git["git_head"], "git": git, "code_state": common.stage_code_state()}
+
+
+def _code_states(prev: dict | None, code_state) -> list:
+    """The code states of the runs that wrote a pass's rows: those its checkpoint lists (the interrupted runs it
+    continues) and this run's, each once."""
+    out = list(prev.get("code_states") or []) if prev else []
+    return out if code_state in out else out + [code_state]
+
+
+def _unattributed(prev_rec: dict | None, prev_run: dict) -> dict:
+    """The code fields of an item reused from a run that recorded no code state for it: ``code_state`` None and
+    ``previous_run``, the top-level git_head, git and code_state of the meta that run left (the run that wrote
+    the item, or one that reused it), or the ``previous_run`` an earlier rerun carried; None when the previous
+    meta did not hold the item."""
+    if prev_rec is None:
+        return {"code_state": None, "previous_run": None}
+    return {"code_state": None, "previous_run": prev_rec.get("previous_run", prev_run)}
+
+
+CROSS_DEDUP_FILE = "cross_extract_dedup.json"
+
+
+def cross_extract_dedup(root: Path | None = None, datasets=ALL, state: dict | None = None) -> dict:
+    """Pipeline-level dedup record after the extracts exist: observation_joinid intersections of every pair of
+    the extracts' cells.parquet, written to ``<root>/cross_extract_dedup.json`` (run-specific: it holds the date,
+    the whole-tree git state ``git`` and the stage code state ``code_state`` of ``state``, ``run_state()`` taken
+    by ``main`` before the first dataset or else here; outside the committed tables).  The per-dataset records
+    only check against the extracts present when that dataset ran, so the first one (immune in ``all``) shows
+    ``checked_against`` {}; this record covers every pair.  An overlap raises ``DedupError`` after the record is
+    written."""
+    state = state or run_state()
+    root = Path(root) if root is not None else common.OUT_EXT / "extract"
+    ids, absent = {}, []
+    for d in datasets:
+        p = extracted.paths(d, root / d)["cells"]
+        if p.exists():
+            ids[d] = pd.read_parquet(p, columns=["observation_joinid"])["observation_joinid"].astype(str).to_numpy()
+        else:
+            absent.append(d)
+    names = list(ids)
+    pairs = {f"{a}|{b}": int(np.intersect1d(ids[a], ids[b]).size) for i, a in enumerate(names) for b in names[i + 1:]}
+    dup = {d: int(pd.Index(v).duplicated().sum()) for d, v in ids.items()}
+    out = {"rule": common.PRESPECIFIED["shared"]["dedup_rule"], "level": "extracted cells, after every extract",
+           "n_cells": {d: int(v.size) for d, v in ids.items()}, "duplicated_within": dup, "intersections": pairs,
+           "not_present": absent, "ok": not any(pairs.values()) and not any(dup.values()), "created": _now(),
+           "git": state["git"], "code_state": state["code_state"]}
+    common.ensure_dir(root)
+    common.write_json(out, root / CROSS_DEDUP_FILE)
+    if not out["ok"]:
+        raise DedupError(f"extracts share or repeat observation_joinid: {pairs} {dup}")
+    return out
+
+
 # ----------------------------------------------------------------------------
 # Streaming helpers
 # ----------------------------------------------------------------------------
@@ -774,11 +913,15 @@ def _layer_group(f: h5py.File, layer: str, prm: dict, n_obs: int, n_var: int) ->
 
 
 def qc_pass(f: h5py.File, cand: np.ndarray, work: Path, source_sha: str, prm: dict, n_var: int,
-            target_nnz: int = TARGET_NNZ, resume: bool = False, force: bool = False) -> tuple[np.ndarray, np.ndarray, dict]:
+            target_nnz: int = TARGET_NNZ, resume: bool = False, force: bool = False,
+            code_state: dict | None = None) -> tuple[np.ndarray, np.ndarray, dict]:
     """decontX total and detected genes (count > 0) over all genes for every candidate cell (-1 elsewhere).
 
     Reads ``data`` only, of the row spans that hold candidates; cached in ``_work/qc_decontx.h5`` (reused while
-    the source and the candidate set are unchanged) and checkpointed in ``_work/checkpoint_qc.json``.
+    the source and the candidate set are unchanged) and checkpointed in ``_work/checkpoint_qc.json``.  The cached
+    info holds ``code_state``, the code of the run that completed the pass, and after a resume
+    ``resumed_code_states``, those of the runs that wrote the rows before it (None for a checkpoint that predates
+    the record); a reused cache keeps them.
     """
     n = cand.size
     path, ck = work / "qc_decontx.h5", work / "checkpoint_qc.json"
@@ -810,6 +953,7 @@ def qc_pass(f: h5py.File, cand: np.ndarray, work: Path, source_sha: str, prm: di
         h.attrs["complete"] = False
     t0, nnz, k = time.time(), int(prev["nnz_read"]) if prev else 0, 0
     wall0 = float(prev["wall_s"]) if prev else 0.0
+    cs = _code_states(prev, code_state)
     try:
         for a0, b0 in row_blocks(indptr, start, target_nnz):
             sp_ = _span(cand, a0, b0)
@@ -824,11 +968,13 @@ def qc_pass(f: h5py.File, cand: np.ndarray, work: Path, source_sha: str, prm: di
                 nnz += d.size
             h.flush()
             k += 1
-            common.write_json({**ident, "source_row": b0, "nnz_read": nnz,
+            common.write_json({**ident, "source_row": b0, "nnz_read": nnz, "code_states": cs,
                                "wall_s": wall0 + time.time() - t0, "updated": _now()}, ck)
             _hook("checkpoint", "qc", k)
-        info = {"pass": "decontX data only (QC totals)", "resumed_from_row": start,
+        info = {"pass": "decontX data only (QC totals)", "resumed_from_row": start, "code_state": code_state,
                 **_throughput(nnz, wall0 + time.time() - t0, _layer_info(src), keys=("data",))}
+        if prev is not None:
+            info["resumed_code_states"] = prev.get("code_states")
         lib, ng = h["lib"][:], h["ngenes"][:]
         info["content_sha256"] = hashlib.sha256(lib.astype("<i8").tobytes() + ng.astype("<i8").tobytes()).hexdigest()
         h.attrs["info"] = json.dumps(info)
@@ -855,15 +1001,27 @@ def qc_approx(f: h5py.File, cand: np.ndarray, prm: dict, n_var: int) -> tuple[np
 
 def stream_layer(f: h5py.File, layer: str, cells: pd.DataFrame, gt: dict, out: Path, work: Path, ident: dict,
                  prm: dict, target_nnz: int = TARGET_NNZ, resume: bool = False,
-                 qc_lib: np.ndarray | None = None, qc_ngenes: np.ndarray | None = None) -> dict:
-    """Write the selected rows x protein-coding genes of one source layer and their per-cell libraries."""
+                 qc_lib: np.ndarray | None = None, qc_ngenes: np.ndarray | None = None,
+                 code_state: dict | None = None) -> dict:
+    """Write the selected rows x protein-coding genes of one source layer and their per-cell libraries.
+
+    ``lib_all``, ``ngenes`` (and the IG_/TR_ diagnostic) are sums over the full source row; ``lib_nondom`` is the
+    row sum of the kept block over the library genes (``gt["library_kept"]``), i.e. exactly what
+    ``extracted.library_from_counts`` recomputes from the written file.  ``ident`` (dataset, source, selection,
+    kept genes ``genes_sha256``, library rule ``library_rule_sha256``, n_obs, n_selected) is stored in every
+    checkpoint, and ``resume`` continues only from a checkpoint with the same ident and layer, so a resumed file
+    never mixes rows of two gene sets or ``lib_nondom`` values of two library rules.  The info holds
+    ``code_state``, the code of the run that completed the file, and after a resume ``resumed_code_states``, those
+    of the runs that wrote the rows before it (the checkpoints list them outside ``ident``, since other code may
+    resume a layer; None for a checkpoint that predates the list).
+    """
     n_obs, n_var = int(ident["n_obs"]), len(gt["colmap"])
     src = _layer_group(f, layer, prm, n_obs, n_var)
     indptr = src["indptr"][:].astype(np.int64)
     rows = cells["source_row"].to_numpy(dtype=np.int64)
     sel = np.zeros(n_obs, dtype=bool)
     sel[rows] = True
-    colmap, dom, igtr = gt["colmap"], gt["dominant"], gt["igtr_uncaught"]
+    colmap, lib_kept, igtr = gt["colmap"], gt["library_kept"], gt["igtr_uncaught"]
     keep_col = colmap >= 0
     p = int(keep_col.sum())
     ck, lp = work / f"checkpoint_{layer}.json", work / f"libs_{layer}.h5"
@@ -872,7 +1030,8 @@ def stream_layer(f: h5py.File, layer: str, cells: pd.DataFrame, gt: dict, out: P
     if resume and ck.exists() and out.exists() and lp.exists():
         prev = json.loads(ck.read_text())
         if {kk: prev.get(kk) for kk in ident} != ident:
-            raise IntegrityError(f"{ck}: checkpoint is for another source, selection or layer; rerun without --resume")
+            raise IntegrityError(f"{ck}: checkpoint is for another source, selection, gene set, library rule or "
+                                 f"layer; rerun without --resume")
         w = extracted.CSRWriter(out, p, layer, resume=prev["writer"])
         lh = h5py.File(lp, "r+")
         start, k = int(prev["source_row"]), int(prev["out_rows"])
@@ -887,6 +1046,7 @@ def stream_layer(f: h5py.File, layer: str, cells: pd.DataFrame, gt: dict, out: P
     t0 = time.time()
     nnz = int(prev["nnz_read"]) if prev else 0
     wall0 = float(prev["wall_s"]) if prev else 0.0
+    cs = _code_states(prev, code_state)
     nb = 0
     try:
         for a0, b0 in row_blocks(indptr, start, target_nnz):
@@ -896,15 +1056,16 @@ def stream_layer(f: h5py.File, layer: str, cells: pd.DataFrame, gt: dict, out: P
                 d, ind, lip = _read_span(src, indptr, a, b, True, layer)
                 nnz += d.size
                 selm = sel[a:b]
-                stats = {"lib_all": _row_sums(d, lip), "lib_nondom": _row_sums(np.where(dom[ind], 0, d), lip),
-                         "ngenes": _row_sums(d > 0, lip), "igtr_uncaught": _row_sums(np.where(igtr[ind], d, 0), lip)}
+                stats = {"lib_all": _row_sums(d, lip), "ngenes": _row_sums(d > 0, lip),
+                         "igtr_uncaught": _row_sums(np.where(igtr[ind], d, 0), lip)}
                 keep_el = np.repeat(selm, np.diff(lip)) & keep_col[ind]
                 kept = _row_sums(keep_el, lip)[selm]
                 ip = np.zeros(kept.size + 1, dtype=np.int64)
                 np.cumsum(kept, out=ip[1:])
-                block = sp.csr_matrix((d[keep_el].astype(np.int32), colmap[ind[keep_el]].astype(np.int32), ip),
-                                      shape=(kept.size, p))
+                kd, kc = d[keep_el], colmap[ind[keep_el]]
+                block = sp.csr_matrix((kd.astype(np.int32), kc.astype(np.int32), ip), shape=(kept.size, p))
                 m = kept.size
+                lib_nd = _row_sums(np.where(lib_kept[kc], kd, 0), ip)
                 if layer == "decontx" and qc_lib is not None:
                     r = np.flatnonzero(selm) + a
                     if not (np.array_equal(stats["lib_all"][selm], qc_lib[r])
@@ -913,13 +1074,14 @@ def stream_layer(f: h5py.File, layer: str, cells: pd.DataFrame, gt: dict, out: P
                 w.append(block)
                 for name, v in stats.items():
                     lh[name][k:k + m] = v[selm]
+                lh["lib_nondom"][k:k + m] = lib_nd
                 k += m
                 _hook("appended", layer, nb + 1)
             w.flush()
             lh.flush()
             nb += 1
             common.write_json({**ident, "source_row": b0, "out_rows": k, "writer": w.state(), "nnz_read": nnz,
-                               "wall_s": wall0 + time.time() - t0, "updated": _now()}, ck)
+                               "code_states": cs, "wall_s": wall0 + time.time() - t0, "updated": _now()}, ck)
             _hook("checkpoint", layer, nb)
         if k != rows.size:
             raise IntegrityError(f"{layer}: wrote {k} rows, expected {rows.size}")
@@ -929,15 +1091,19 @@ def stream_layer(f: h5py.File, layer: str, cells: pd.DataFrame, gt: dict, out: P
         csha = csr_content_sha256(w.h, (w.rows, w.n_cols))
         hash_s = time.time() - th
         w.close({"source_sha256": ident["source_sha256"], "selection_sha256": ident["selection_sha256"],
-                 "source_layer": prm["layers"][layer], "dataset": ident["dataset"], "content_sha256": csha})
+                 "source_layer": prm["layers"][layer], "dataset": ident["dataset"], "content_sha256": csha,
+                 "genes_sha256": ident["genes_sha256"]})
     finally:
         if w.h.id.valid:
             w.h.close()
         lh.close()
     wall = wall0 + time.time() - t0 - hash_s
-    info = {"source_layer": prm["layers"][layer], "resumed_from_row": start, "n_rows": int(k), "n_cols": p,
+    info = {"source_layer": prm["layers"][layer], "genes_sha256": ident["genes_sha256"], "resumed_from_row": start,
+            "code_state": code_state, "n_rows": int(k), "n_cols": p,
             "nnz_written": int(w.nnz), "content_sha256": csha, "content_hash_s": round(hash_s, 2),
             **_throughput(nnz, wall, _layer_info(src))}
+    if prev is not None:
+        info["resumed_code_states"] = prev.get("code_states")
     tot = libs["lib_all"].sum()
     frac = libs["igtr_uncaught"] / np.maximum(libs["lib_all"], 1)
     info["ig_tr_not_caught_counts"] = {"fraction_of_all_counts": float(libs["igtr_uncaught"].sum() / max(tot, 1)),
@@ -979,7 +1145,8 @@ def _cells_frame(cells: pd.DataFrame, libs: dict) -> pd.DataFrame:
 
 IDENTITY_NOTE = ("sha256 = SHA-256 of the file bytes; for the .h5 files the identity is content_sha256 (counts: "
                  "shape, indptr, indices, data; QC cache: lib, ngenes), because their bytes depend on --target-nnz "
-                 "and on the resume history")
+                 "and on the resume history; the extract as a whole is identified by the key identity of this "
+                 "file, not by this file's SHA-256 (it holds timestamps)")
 
 
 def _output_hashes(P: dict) -> dict:
@@ -999,13 +1166,80 @@ def _output_hashes(P: dict) -> dict:
     return out
 
 
-def _layer_complete(P: dict, meta: dict, layer: str, sel_sha: str) -> bool:
+def frame_content_sha256(df: pd.DataFrame) -> str:
+    """SHA-256 over the column names and values of a table (int64 for integer and boolean columns without NA,
+    else the values as strings with None for missing); independent of the parquet bytes."""
+    s = hashlib.sha256(b"sagmb.extract.frame.v1")
+    for c in df.columns:
+        v = df[c]
+        s.update(b"\x1e" + str(c).encode())
+        if (pd.api.types.is_integer_dtype(v) or pd.api.types.is_bool_dtype(v)) and not v.isna().any():
+            s.update(b"i" + np.asarray(v, dtype="<i8").tobytes())
+        else:
+            s.update(b"s" + "\x1f".join("\x00" if x is None or (isinstance(x, float) and np.isnan(x)) or x is pd.NA
+                                          else str(x) for x in v.astype(object)).encode())
+    return s.hexdigest()
+
+
+def extract_identity(meta: dict, cells: pd.DataFrame, genes: pd.DataFrame) -> dict:
+    """The timestamp-free identity of an extract (``extract_meta.json`` key ``identity``; contract in
+    ``sagmb.data.extracted``): equal for two runs that wrote the same cells, genes and counts under the same
+    library rule, whatever --target-nnz, the resume history or the run date."""
+    out = {"selection_sha256": meta["selection"]["selection_sha256"], "source_sha256": meta["source"]["sha256"],
+           "counts_content_sha256": {l: (meta["layers"].get(l, {}).get("content_sha256")
+                                         if meta["layers"].get(l, {}).get("complete") else None)
+                                     for l in extracted.LAYERS},
+           "cells_content_sha256": frame_content_sha256(cells), "genes_content_sha256": frame_content_sha256(genes),
+           "library_rule_sha256": meta["library"]["sha256"]}
+    out["sha256"] = hashlib.sha256(common.canonical_json(out).encode()).hexdigest()
+    return out
+
+
+def _count_genes_sha(P: dict, meta: dict, layer: str, prev_genes_sha: str | None) -> str | None:
+    """The kept-gene identity (``extracted.genes_sha256``) of the existing count file of ``layer``: its
+    ``genes_sha256`` attribute, else the meta's record, else (a file written before either was recorded) that of
+    the genes.parquet of the previous run, ``prev_genes_sha``, which was written together with it."""
+    with h5py.File(P[layer], "r") as h:
+        a = h.attrs.get("genes_sha256")
+    return str(a) if a is not None else meta.get("layers", {}).get(layer, {}).get("genes_sha256", prev_genes_sha)
+
+
+def lib_nondom_check(lib: np.ndarray) -> dict:
+    """Extracted cells with ``lib_<layer>_nondom == 0`` (shared.log_transform needs a positive library; cell QC
+    tests the all-gene total only), and the minimum and 1st percentile of the column: per-cell sums of one
+    column, no statistic of two genes."""
+    lib = np.asarray(lib, dtype=np.int64)
+    return {"n_cells": int(lib.size), "n_zero": int((lib == 0).sum()),
+            "min": int(lib.min()) if lib.size else None,
+            "p01": float(np.quantile(lib, 0.01)) if lib.size else None}
+
+
+def _layer_complete(P: dict, meta: dict, layer: str, sel_sha: str, prm: dict | None = None,
+                    n_cols: int | None = None, genes_sha: str | None = None,
+                    prev_genes_sha: str | None = None) -> bool:
+    """The count file of ``layer`` is complete for this selection: its content hash equals the meta's and, when
+    given, its source layer is ``prm``'s, it has ``n_cols`` columns and its columns are the kept genes
+    ``genes_sha`` (``_count_genes_sha``).  Says nothing about the library column, which follows ``library_rule``
+    (``_library_current``)."""
     e = meta.get("layers", {}).get(layer, {})
     if not e.get("complete") or not e.get("content_sha256") or not P[layer].exists():
         return False
     with h5py.File(P[layer], "r") as h:
-        return (bool(h.attrs.get("complete", False)) and h.attrs.get("selection_sha256") == sel_sha
-                and h.attrs.get("content_sha256") == e["content_sha256"])
+        ok = (bool(h.attrs.get("complete", False)) and h.attrs.get("selection_sha256") == sel_sha
+              and h.attrs.get("content_sha256") == e["content_sha256"])
+        if ok and prm is not None:
+            ok = h.attrs.get("source_layer") == prm["layers"][layer]
+        if ok and n_cols is not None:
+            ok = int(h.attrs["shape"][1]) == int(n_cols)
+    if ok and genes_sha is not None:
+        ok = _count_genes_sha(P, meta, layer, prev_genes_sha) == genes_sha
+    return bool(ok)
+
+
+def _library_current(meta: dict, layer: str, rule_sha: str) -> bool:
+    """The stored lib_<layer>_nondom follows the current library rule (an extract written before the rule was
+    recorded never does)."""
+    return meta.get("layers", {}).get(layer, {}).get("library_rule_sha256") == rule_sha
 
 
 def _drop_stale(P: dict, sel_sha: str) -> None:
@@ -1017,6 +1251,15 @@ def _drop_stale(P: dict, sel_sha: str) -> None:
             if stale:
                 print(f"[extract] removing {P[layer]} (written for another selection)", flush=True)
                 P[layer].unlink()
+
+
+def _drop_other_genes(P: dict, meta: dict, genes_sha: str, prev_genes_sha: str | None) -> None:
+    """Remove count files whose columns are other kept genes than ``genes_sha`` (``_count_genes_sha``): their
+    columns would not match the genes.parquet this run writes, and once it is overwritten nothing would tell."""
+    for layer in extracted.LAYERS:
+        if P[layer].exists() and _count_genes_sha(P, meta, layer, prev_genes_sha) not in (None, genes_sha):
+            print(f"[extract] removing {P[layer]} (written for another kept-gene set)", flush=True)
+            P[layer].unlink()
 
 
 def _estimate_gb(cells: pd.DataFrame, layer: str) -> float:
@@ -1083,8 +1326,10 @@ def log_scale_check(f: h5py.File, source_rows, prm: dict, n_var: int, lib=None) 
 
 def verify_sample(dataset: str, n: int = VERIFY_N, root: Path | None = None, src_path: Path | None = None,
                   layers=extracted.LAYERS) -> dict:
-    """Compare ``n`` random extracted cells with the source rows: counts of the kept genes and the libraries of
-    each layer, and (with the decontX layer) the log-scale check of the source X (``log_scale_check``)."""
+    """Compare ``n`` random extracted cells with the source rows: counts of the kept genes and the per-cell
+    columns of each layer, each recomputed from the full source row (``lib_<layer>_all`` over all source genes,
+    ``lib_<layer>_nondom`` over the library genes of shared.library_genes, ``ngenes_<layer>``), and (with the
+    decontX layer) the log-scale check of the source X (``log_scale_check``)."""
     root = Path(root) if root is not None else common.OUT_EXT / "extract"
     base = root / dataset
     cells = extracted.read_cells(dataset, base)
@@ -1115,7 +1360,7 @@ def verify_sample(dataset: str, n: int = VERIFY_N, root: Path | None = None, src
                 ok = np.array_equal(X[j].toarray().ravel(), dense[genes["source_col"].to_numpy()])
                 c_all, c_nd, c_ng = LIB_COLUMNS[layer]
                 ok &= int(cells[c_all].iloc[r]) == int(dense.sum())
-                ok &= int(cells[c_nd].iloc[r]) == int(dense[~gt["dominant"]].sum())
+                ok &= int(cells[c_nd].iloc[r]) == int(dense[gt["library"]].sum())
                 ok &= int(cells[c_ng].iloc[r]) == int((dense > 0).sum())
                 bad += not ok
             out["layers"][layer] = {"n_mismatch": bad, "ok": bad == 0}
@@ -1173,10 +1418,18 @@ def dry_run(dataset: str, src_path: Path | None = None, root: Path | None = None
 
 def extract_dataset(dataset: str, layers=extracted.LAYERS, resume: bool = False, force: bool = False,
                     root: Path | None = None, src_path: Path | None = None, target_nnz: int = TARGET_NNZ,
-                    min_free_gb: float = MIN_FREE_GB, verify_n: int = VERIFY_N, prm: dict | None = None) -> dict:
-    """Select, stream the requested layers, verify a sample and write extract_meta.json; returns the meta."""
+                    min_free_gb: float = MIN_FREE_GB, verify_n: int = VERIFY_N, prm: dict | None = None,
+                    state: dict | None = None) -> dict:
+    """Select, stream the requested layers, verify a sample and write extract_meta.json; returns the meta.
+
+    ``state`` (``run_state()``, taken by ``main`` before the first dataset, else here before any source pass)
+    gives the top-level git records and the code state of every count file streamed and every library column
+    recomputed in this run.
+    """
     if dataset not in TARGETS:
         raise ValueError(f"unknown dataset {dataset!r}; one of {TARGETS}")
+    state = state or run_state()
+    code = state["code_state"]
     root = Path(root) if root is not None else common.OUT_EXT / "extract"
     P = extracted.paths(dataset, root / dataset)
     work = P["dir"] / "_work"
@@ -1186,39 +1439,83 @@ def extract_dataset(dataset: str, layers=extracted.LAYERS, resume: bool = False,
     default = params(dataset)
     prm = prm or default
     meta_prev = json.loads(P["meta"].read_text()) if P["meta"].exists() else {}
+    # the run that left this meta: the writer (or a reuser) of a reused item that records no code state of its own
+    prev_run = {k: meta_prev.get(k) for k in ("git_head", "git", "code_state")}
+    prev_qc = meta_prev.get("qc_pass") or {}
     with h5py.File(src_path, "r") as f:
         pr = _prepare(f, dataset, prm)
         obs, gt = pr["obs"], pr["gt"]
         # before any pass: candidates against the other source files and the other extracts (nothing written yet)
         pre = check_dedup(dataset, obs["observation_joinid"].to_numpy()[pr["cand"]], root, sources=True)
-        lib, ng, qinfo = qc_pass(f, pr["cand"], work, src["sha256"], prm, len(pr["var"]), target_nnz, resume, force)
+        lib, ng, qinfo = qc_pass(f, pr["cand"], work, src["sha256"], prm, len(pr["var"]), target_nnz, resume, force,
+                                 code_state=code)
+        if "code_state" not in qinfo:                   # a QC cache written before the pass recorded its code
+            same_qc = prev_qc.get("content_sha256") is not None \
+                and prev_qc.get("content_sha256") == qinfo.get("content_sha256")
+            qinfo = {**qinfo, **_unattributed(prev_qc if same_qc else None, prev_run)}
         cells, blocks, sel, arr = _select(obs, pr["stratum"], pr["cand"], lib, ng, dataset, prm)
         g1 = design_for_g1(obs, pr["stratum"], pr["cand"], lib, ng, dataset, prm, arr)
         dedup = check_dedup(dataset, cells["observation_joinid"], root)
         sel_sha = sel["selection_sha256"]
+        rule = library_rule()
         same = meta_prev.get("selection", {}).get("selection_sha256") == sel_sha \
             and meta_prev.get("source", {}).get("sha256") == src["sha256"]
         if not same:
             meta_prev = {}
             _drop_stale(P, sel_sha)
-        libs = {}
+        # the kept genes of this run, and those of the genes.parquet the previous run wrote with its count files
+        genes_sha = extracted.genes_sha256(gt["genes"])
+        prev_genes_sha = extracted.genes_sha256(pd.read_parquet(P["genes"], columns=["source_col"])) \
+            if same and P["genes"].exists() else None
+        if same:
+            _drop_other_genes(P, meta_prev, genes_sha, prev_genes_sha)
+        # reuse (C1): a complete count file of the same kept genes keeps lib_all and ngenes; lib_nondom only under
+        # the same library rule, otherwise it is recomputed from the count file (the counts depend on the kept
+        # genes only, which genes_sha256 checks, not on the library rule)
+        libs, kept, stale = {}, {}, []
+        n_kept = len(gt["genes"])
         if same and P["cells"].exists():
             old = pd.read_parquet(P["cells"])
             if not np.array_equal(old["source_row"].to_numpy(), cells["source_row"].to_numpy()):
                 raise IntegrityError(f"{P['cells']}: selection differs from the stored one with the same hash")
             for layer, cols in LIB_COLUMNS.items():
-                if _layer_complete(P, meta_prev, layer, sel_sha):
+                if _layer_complete(P, meta_prev, layer, sel_sha, prm, n_kept, genes_sha, prev_genes_sha) \
+                        and old[list(cols)].notna().all().all():
                     libs.update({c: old[c].to_numpy(dtype=np.int64) for c in cols})
+                    kept[layer] = {**meta_prev["layers"][layer], "genes_sha256": genes_sha}
+                    if "code_state" not in kept[layer]:     # streamed before the layers recorded their code
+                        kept[layer].update(_unattributed(meta_prev["layers"][layer], prev_run))
+                    if not _library_current(meta_prev, layer, rule["sha256"]):
+                        stale.append(layer)
+        for layer in stale:
+            if force and layer in layers:
+                continue                                   # streamed again below
+            t0 = time.time()
+            libs[LIB_COLUMNS[layer][1]] = extracted.library_from_counts(dataset, layer, path=P[layer],
+                                                                        genes=gt["genes"])
+            kept[layer]["library_recomputed"] = {
+                "from": "count file: row sums over the genes.parquet rows with empty gene_class",
+                "previous_library_rule_sha256": kept[layer].get("library_rule_sha256"), "at": _now(),
+                "code_state": code, "wall_s": round(time.time() - t0, 2)}
+            kept[layer]["library_rule_sha256"] = rule["sha256"]
+            print(f"[extract] {dataset} {layer}: library rule changed; lib_{layer}_nondom recomputed from the count "
+                  f"file ({kept[layer]['library_recomputed']['wall_s']} s)", flush=True)
         cells["ngenes_decontx_qc"] = ng[cells["source_row"].to_numpy()]
         meta = {
             "dataset": dataset, "role": common.PRESPECIFIED["shared"]["datasets"].get(dataset),
             "module": "sagmb.data.extract", "format": "sagmb.data.extracted", "created": meta_prev.get("created", _now()),
-            "updated": _now(), "git_head": common.git_head(), "status": "selected", "source": src,
+            # git: the whole tree; code_state: the code of this run, which writes the parquet files and this meta
+            # (layers.<layer>.code_state: the code that streamed the count file); none enters identity or a reuse check
+            "updated": _now(), "git_head": state["git_head"], "git": state["git"], "code_state": code,
+            "status": "selected",
+            "source": src,
             "prespecified": {**prespecified_used(), "params": prm, "params_from_prespecified": prm == default},
+            "library": {**rule, "definition": common.PRESPECIFIED["shared"]["library_genes"],
+                        "n_library_genes": gt["diag"]["n_library_genes"]},
             "selection": {"steps": pr["steps"] + sel["steps"], **{k: v for k, v in sel.items() if k != "steps"}},
             "design_for_g1": g1, "genes": gt["diag"], "ig_tr_diagnostic": gt["ig_tr"],
             "dedup_precheck": {**pre, "level": "candidate cells, before any pass"}, "dedup": dedup, "qc_pass": qinfo,
-            "layers": {k: v for k, v in meta_prev.get("layers", {}).items() if _layer_complete(P, meta_prev, k, sel_sha)},
+            "layers": kept,
             "passes": "decontX: pass 1 (data only, QC totals) + pass 2; raw: pass 2 only",
             "machine_status": common.machine_status(), "target_nnz": int(target_nnz),
             "versions": {"python": sys.version.split()[0], "numpy": np.__version__, "h5py": h5py.__version__,
@@ -1230,9 +1527,10 @@ def extract_dataset(dataset: str, layers=extracted.LAYERS, resume: bool = False,
         _write_parquet(_cells_frame(cells.drop(columns=["ngenes_decontx_qc"]), libs), P["cells"])
         common.write_json(meta, P["meta"])
         ident = {"dataset": dataset, "source_sha256": src["sha256"], "selection_sha256": sel_sha,
+                 "genes_sha256": genes_sha, "library_rule_sha256": rule["sha256"],
                  "n_obs": int(len(obs)), "n_selected": int(len(cells))}
         for layer in layers:
-            if not force and _layer_complete(P, meta, layer, sel_sha):
+            if not force and layer in kept:
                 print(f"[extract] {dataset} {layer}: complete, skipped", flush=True)
                 continue
             if (work / f"checkpoint_{layer}.json").exists() and not resume:
@@ -1243,12 +1541,13 @@ def extract_dataset(dataset: str, layers=extracted.LAYERS, resume: bool = False,
             print(f"[extract] {dataset} {layer}: streaming {len(cells)} cells (free {free:.0f} GiB, need {need:.1f})",
                   flush=True)
             res = stream_layer(f, layer, cells, gt, P[layer], work, ident, prm, target_nnz, resume,
-                               lib if layer == "decontx" else None, ng if layer == "decontx" else None)
+                               lib if layer == "decontx" else None, ng if layer == "decontx" else None,
+                               code_state=code)
             c_all, c_nd, c_ng = LIB_COLUMNS[layer]
             libs.update({c_all: res["libs"]["lib_all"], c_nd: res["libs"]["lib_nondom"], c_ng: res["libs"]["ngenes"]})
             _write_parquet(_cells_frame(cells.drop(columns=["ngenes_decontx_qc"]), libs), P["cells"])
             meta["layers"][layer] = {"complete": True, "finished": _now(), "free_gb_before": round(free, 1),
-                                     **res["info"]}
+                                     "library_rule_sha256": rule["sha256"], **res["info"]}
             meta["updated"] = _now()
             common.write_json(meta, P["meta"])
             print(f"[extract] {dataset} {layer}: {res['info']['wall_s']} s, "
@@ -1269,8 +1568,16 @@ def extract_dataset(dataset: str, layers=extracted.LAYERS, resume: bool = False,
                     else "verification sample differs from the source")
             raise IntegrityError(f"{dataset}: {what}: {meta['verify']}")
     meta["status"] = "complete" if set(done) == set(extracted.LAYERS) else "partial"
+    cf = pd.read_parquet(P["cells"])
+    for layer in done:
+        meta["layers"][layer]["lib_nondom_check"] = lib_nondom_check(cf[LIB_COLUMNS[layer][1]].to_numpy(np.int64))
+        if meta["layers"][layer]["lib_nondom_check"]["n_zero"]:
+            print(f"[extract] WARNING {dataset} {layer}: {meta['layers'][layer]['lib_nondom_check']['n_zero']} "
+                  f"extracted cells have lib_{layer}_nondom == 0 (no count in a library gene); the size factors "
+                  f"and log1p_cp10k of shared.log_transform are undefined for them", flush=True)
     meta["outputs"] = _output_hashes(P)
     meta["outputs_identity"] = IDENTITY_NOTE
+    meta["identity"] = extract_identity(meta, cf, gt["genes"])
     meta["wall_s_total_this_run"] = round(time.time() - t_start, 1)
     meta["updated"] = _now()
     common.write_json(meta, P["meta"])
@@ -1345,10 +1652,14 @@ def main(argv=None) -> int:
             print(f"[extract] machine busy (load {st['load1']:.1f} > {st['max_load']} or free "
                   f"{st['free_gb']:.1f} < {st['min_free_gb']} GiB); retry later or pass --force-busy", file=sys.stderr)
             return BUSY_EXIT
+    state = run_state()                                  # once, before the first dataset: the code of this run
     for n in names:
         meta = extract_dataset(n, layers=layers, resume=a.resume, force=a.force, root=a.root,
-                               target_nnz=a.target_nnz, min_free_gb=a.min_free_gb, verify_n=a.verify)
+                               target_nnz=a.target_nnz, min_free_gb=a.min_free_gb, verify_n=a.verify, state=state)
         print(f"[extract] {_summary(meta)}", flush=True)
+    if a.target == "all":
+        cx = cross_extract_dedup(a.root, state=state)
+        print(f"[extract] cross-extract dedup: {cx['intersections']} ({CROSS_DEDUP_FILE})", flush=True)
     return 0
 
 

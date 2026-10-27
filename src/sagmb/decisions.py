@@ -54,7 +54,7 @@ STATUSES = {"prespecified", "author_decision", "module_design", "sensitivity", "
             "superseded"}
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # modules whose rows live in sagmb.decisions_<module>
-ROW_MODULES = ("s0", "s1", "inputs", "extract", "marginals", "leadlag", "paper_assets", "pipeline")
+ROW_MODULES = ("s0", "s1", "g1", "inputs", "extract", "marginals", "leadlag", "paper_assets", "pipeline")
 
 
 def _log_path(path: Path | None) -> Path:

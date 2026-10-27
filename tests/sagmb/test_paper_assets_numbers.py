@@ -75,6 +75,15 @@ def test_constants_match_prespecified(specs):
     assert by["nSharedKeys"].raw == len(sh) == by["nSharedKeysSpec"].raw
 
 
+def test_shared_key_count_spans_every_module_with_shared_rows(specs):
+    """nSharedKeys counts the current pre.shared rows of s0, s1 and g1 (gate G1); replaced rows are superseded."""
+    log = pd.read_csv(S.TABLES / "analysis_decisions.csv", keep_default_na=False)
+    cur = log[(log["status"] == "prespecified") & log["id"].str.startswith("pre.shared.")]
+    assert {"s0", "s1", "g1"} <= set(cur["module"])
+    assert sorted(cur["id"]) == sorted(f"pre.shared.{k}" for k in common.PRESPECIFIED["shared"])
+    assert {n.name: n for n in specs}["nSharedKeys"].raw == len(cur)
+
+
 def test_csv_values_reread_independently(specs):
     raw = {n.name: n.raw for n in specs}
     for n in specs:

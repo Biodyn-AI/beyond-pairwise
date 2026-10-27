@@ -4,8 +4,10 @@ Reads the extracts of ``sagmb.data.extracted`` (``common.OUT_EXT/extract/<datase
 ``common.OUT/marginals/<dataset>/``:
 
 ``block_sums.h5``
-    per block sufficient statistics, in two groups: ``cap<block_cap>`` (the ``in_cap`` analysis cells) and
-    ``cap<block_cap_sensitivity>`` (every extracted cell; the cap sensitivity).  Rows in the order of
+    per block sufficient statistics, in nested groups: ``cap<block_cap>`` (the ``in_cap`` analysis cells,
+    cap_rank < block_cap), ``cap<block_cap_sensitivity>`` (cap_rank < block_cap_sensitivity; the cap sensitivity)
+    and, for a dataset extracted without a cap (PRESPECIFIED ``shared.extract_cells_by_dataset``: kidney),
+    ``all`` (every extracted cell, i.e. every QC cell of its eligible blocks).  Rows in the order of
     ``blocks.parquet``, gene columns in the order of ``genes.parquet``; attribute ``axes``:
 
     ==================  ========  ============  ===================================================================
@@ -26,9 +28,11 @@ Reads the extracts of ``sagmb.data.extracted`` (``common.OUT_EXT/extract/<datase
     Scales: the x moments are **log-scale** moments, not rank-scale.  The Spearman-midrank scale O and the
     depth-residualised scale D need within-block midranks, which no sum gives (they are computed with the pairwise
     statistics after F2); ``sum_x_loglib`` with the l sums gives each gene's pooled within-block slope of x on
-    log lib (a one-gene quantity, for simulators and plasmodes).  The scale-L moments use the raw counts.  The
-    all-gene size-factor sensitivity (``shared.size_factor_sensitivity``) is not covered; ``lib_*_all`` is in
-    ``cells.parquet``.
+    log lib (a one-gene quantity, for simulators and plasmodes).  The scale-L moments use the raw counts.
+    Libraries: ``lib_<layer>_nondom`` of the extract is the library of PRESPECIFIED ``shared.library_genes`` (the
+    kept protein-coding genes outside the dominant classes of ``shared.dominant_gene_regex``); ``lib_<layer>_all``
+    (all source genes) serves only the extract's QC and log-scale check and the all-gene size-factor sensitivity
+    (``shared.size_factor_sensitivity``), which the sums do not cover.
 ``blocks.parquet``, ``genes.parquet``
     the block index (``row``, ``block_id``, donor, tissue, source label, ``state``, ``stratum``, ``lineage``,
     ``n_qc``, ``n_extracted``, ``n_in_cap``, ``n_10X_runs``, ``eligible``, ``regime_eligible``) and the gene index
@@ -44,30 +48,53 @@ Reads the extracts of ``sagmb.data.extracted`` (``common.OUT_EXT/extract/<datase
     for kidney, which has no regime rule, every state with an eligible 3p block), with ``n_states_<t>pct``
     (analysis states k with the gene in U_k) and ``in_U_<t>pct`` (U = union of U_k).
 ``design/*.csv``, ``marginals_meta.json``
-    this dataset's rows of the design tables, and provenance (extract hashes, PRESPECIFIED keys, timings; paths
-    relative to the repository or to EXT/BW).  Design tables: ``qc`` (cells by selection step), ``blocks`` (every
-    block of candidate cells), ``states`` (fate of every source label), ``state_review`` (per state: manual-
-    annotation share, broad_cell_class mix, tissues, source-label blocks per donor x tissue, lexical nesting),
-    ``universe`` (U_k and U sizes), ``edge_sets``, ``donors``, ``libraries`` and ``runs`` (QC, extracted and
-    in_cap cells per 10X run of every eligible block).
+    this dataset's rows of the design tables, and provenance (run-specific: the extract's timestamp-free
+    ``identity``, the PRESPECIFIED keys read and their hash, ``common.git_state`` and ``common.stage_code_state``
+    (``code_state``: inside a ``reproduce_all`` run the driver's code state), timings; paths relative to the
+    repository or to EXT/BW).  Design tables: ``qc`` (cells by selection step), ``blocks`` (every block of
+    candidate cells), ``states`` (fate of every source label), ``state_review`` (per state: manual-annotation
+    share, broad_cell_class mix, tissues, source-label blocks per donor x tissue, lexical nesting), ``universe``
+    (U_k and U sizes), ``edge_sets``, ``donors``, ``libraries``, ``runs`` (QC, extracted and in_cap cells per 10X
+    run of every eligible block) and ``run_ladder`` (for a dataset extracted without a cap, the nested ladder of
+    ``shared.extract_cells_by_dataset`` per eligible block and 10X run: in_cap, cap_rank <
+    block_cap_sensitivity, the first block_cap_sensitivity cells of each run in cap_rank order, all cells; empty
+    for the other datasets).
+
+Staleness: the stored outputs of a dataset are current while the module ``VERSION``, the hash of exactly the
+PRESPECIFIED keys a dataset run reads or depends on (``DATASET_KEYS``) and, where the extract is present, its
+``identity`` are unchanged (``stale_reasons``); ``tables`` refuses stale outputs.  The keys only ``tables`` reads
+(``TABLES_KEYS``) are recorded in the run-specific ``g1_design_summary_run.json`` next to the summary.  Stale
+pseudotime outputs are marked, not refused (``pseudotime_stale``: the version, PRESPECIFIED hashes and extract
+identity of each row of ``design_lineages.csv`` against the current ones; a full rerun runs ``marginals all``
+before the pseudotime stage): a STALE line in sections 7 and 11 of the summary, the lineage's E2 rows flagged in
+section 5, a printed warning and ``pseudotime_stale`` in the run record.
 
 Edge-set sizes (``edge_sets``) combine the reference with one-gene quantities only.  E_ref = CollecTRI
 non-complex pairs with the TF a Lambert TF in U and the target in U (TF != target).  For the primary dataset an
 edge-state (e, k) is E1-eligible when both genes are in U_k and >= J_min donors have an eligible block of k in
 which *each* gene passes ``block_detected`` (two one-gene indicators; no cell-level co-detection), for J_min in
-``J_MIN_CANDIDATES``; E1 = edges with >= 2 eligible states.  ``tables`` adds the E2 lineage-detection counts: E_ref
-pairs with both genes detected in >= 10% (sensitivity 5%) of a lineage's cells, read from pseudotime's
-``gene_split.csv`` (before the R2_t screen, which is not computed yet).
+``J_MIN_CANDIDATES`` (read from PRESPECIFIED cond.j_min_rule at import, a key of ``DATASET_KEYS``); E1 = edges
+with >= 2 eligible states.  ``tables`` adds the E2 lineage-detection counts: E_ref pairs with both genes detected
+in >= 10% (sensitivity 5%) of a lineage's cells, from the integer ``n_nonzero`` and ``n_cells`` of pseudotime's
+``gene_split.csv`` compared exactly (never its rounded ``detect_frac``; before the R2_t screen, which is not
+computed yet).
 
 ``tables`` combines the per-dataset rows into ``common.TABLES/design_{qc,blocks,states,state_review,universe,
-edge_sets,donors,libraries,runs}.csv`` (small, no outcome information) and writes
-``common.REPORTS/g1_design_summary.md`` from those tables and, when they exist, pseudotime's
-``design_lineages.csv`` and per-lineage ``tissue_state_counts.csv`` / ``donors.csv`` / ``gene_split.csv``.  The
-pseudotime stage runs after this one, so rerun ``tables`` after it for the lineage sections and the E2 counts.
+edge_sets,donors,libraries,runs,run_ladder}.csv`` (small, no outcome information) and writes
+``common.REPORTS/g1_design_summary.md`` from those tables, the dataset metas and, when they exist, pseudotime's
+``design_lineages.csv`` and per-lineage ``tissue_state_counts.csv`` / ``donors.csv`` / ``gene_split.csv``
+(section 7 shows the gate-G1 quantities of ``design_lineages.csv`` by topic, ``PSEUDOTIME_G1_TABLES``: A5 root
+diagnostics, ordering libraries, placebos, half-samples; then each lineage's flags and every column).  The
+summary holds no run-specific bytes (no date, no git head, no code state): a rerun of ``tables`` on the same
+inputs reproduces it, and the run itself is recorded in ``g1_design_summary_run.json``.  The pseudotime stage
+runs after this one, so rerun ``tables`` after it for the lineage sections and the E2 counts.
 
 Outcome blindness (plan section 4): nothing here involves two genes of the data.  Every array has at most one gene
-axis and every table at most one gene column; ``check`` (and the end of each dataset run and of ``tables``)
-verifies the stored outputs.
+axis and every table at most one gene column, and every stored file, table column, HDF5 group, array and
+attribute (scalars only) and top-level meta key must be on the dataset's allowlist of ``allowed_outputs`` (so a
+two-gene statistic cannot hide under an innocuous one-gene name; the ``all`` group only for a dataset extracted
+without a cap); ``check`` (and the end of each dataset run and, before anything is moved into the tables
+directory, of ``tables``) verifies the stored outputs.
 
     PYTHONPATH=src python -m sagmb.data.marginals all            # immune, lung, kidney, then tables
     PYTHONPATH=src python -m sagmb.data.marginals kidney         # one dataset (also immune, lung)
@@ -76,11 +103,13 @@ verifies the stored outputs.
     PYTHONPATH=src python -m sagmb.data.marginals immune_subset_20000 --extract-root DIR   # smoke runs only
 
 Cost (smoke runs, 2 threads): the 20k subset (13,495 extracted cells, 375 blocks) takes 25-30 s and 1.5 GiB peak
-RSS; memory grows with blocks x genes (the decontX pass holds five accumulators over the blocks plus the
-blocks above the cap, about 36 B per row and gene) and with ``--nnz-per-chunk`` (about 80 B per chunk nonzero).
-Each count file is opened once and read sequentially.
+RSS; memory grows with blocks x genes (the decontX pass holds five accumulators over the blocks plus one row
+per block with cells above each cap, about 36 B per row and gene) and with ``--nnz-per-chunk`` (about 80 B per
+chunk nonzero).  Each count file is opened once and read sequentially.
 
-Options: ``--extract-root DIR`` (default ``OUT_EXT/extract``), ``--out DIR`` (default ``OUT/marginals``),
+Options: ``--extract-root DIR`` (default ``OUT_EXT/extract``; ``tables`` also checks the extract identity of the
+stored outputs against it, or against the canonical extract when the outputs were made from it and it is
+present), ``--out DIR`` (default ``OUT/marginals``),
 ``--tables-dir DIR`` (default ``common.TABLES``), ``--reports-dir DIR`` (default ``common.REPORTS``),
 ``--pseudotime-dir DIR`` (default ``OUT/pseudotime``), ``--lineages-table FILE`` (default
 ``<tables-dir>/design_lineages.csv``), ``--datasets ...`` and ``--allow-missing`` (``tables``/``all``),
@@ -97,6 +126,7 @@ import os
 import re
 import resource
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -112,12 +142,30 @@ from . import inputs
 from . import states as st
 
 DATASETS = ex.DATASETS
+VERSION = "2"                                    # stored outputs of another version are stale (stale_reasons)
 BUSY_EXIT = 75                                   # exit code for a busy machine (as extract, pseudotime, reproduce_all)
 SMOKE_DATASETS = ("immune_subset_20000",)        # tests and smoke runs only; never in the committed tables by default
 # gene detection within a block (decontX): PRESPECIFIED shared.block_gene_detection
 BLOCK_GENE_DETECTION = dict(common.PRESPECIFIED["shared"]["block_gene_detection"])
-# J_min candidates of the F2 switching rule (PLAN_DRAFT 4.1: 5, else 8, else 16); decision row marg_edge_sets
-J_MIN_CANDIDATES = (5, 8, 16)
+
+
+def _j_min_candidates(text: str) -> tuple[int, ...]:
+    """The J_min candidates of PRESPECIFIED cond.j_min_rule ("J_min = 5 if ...; otherwise 8 if J = 8 passes;
+    otherwise 12 if J = 12 passes; otherwise 16; ..."), in order; the module stops at import when the text no
+    longer has this form."""
+    m = re.match(r"J_min = (\d+) if [^;]+; ((?:otherwise \d+ if J = \d+ passes; )*)otherwise (\d+);", str(text))
+    steps = re.findall(r"otherwise (\d+) if J = (\d+) passes; ", m.group(2)) if m else []
+    out = (int(m.group(1)), *(int(a) for a, _ in steps), int(m.group(3))) if m else ()
+    if not out or any(a != b for a, b in steps) or list(out) != sorted(set(out)):
+        raise RuntimeError("PRESPECIFIED cond.j_min_rule: no 'J_min = N if ...; otherwise N if J = N passes; ...; "
+                           "otherwise N;' rule with increasing candidates; the text and sagmb.data.marginals disagree")
+    return out
+
+
+# J_min candidates of the F2 switching rule, read from PRESPECIFIED cond.j_min_rule (5, else 8, else 12, else 16;
+# J = 12 added at gate G1, decision row marg_g1_j_min_12); the E1 counts of a dataset run use them, so the key is
+# in DATASET_KEYS
+J_MIN_CANDIDATES = _j_min_candidates(common.PRESPECIFIED["cond"]["j_min_rule"])
 # E2 evaluability detection in a lineage's cells: PRESPECIFIED leadlag.evaluability_screen (primary, sensitivity)
 E2_LINEAGE_DETECTION = (common.PRESPECIFIED["leadlag"]["evaluability_screen"]["detection_primary"],
                         common.PRESPECIFIED["leadlag"]["evaluability_screen"]["detection_sensitivity"])
@@ -128,7 +176,8 @@ SUM_ARRAYS = DECONTX_ARRAYS + RAW_ARRAYS
 INT_ARRAYS = frozenset({"n_nonzero", "n_nonzero_raw"})
 NNZ_PER_CHUNK = 2_000_000                 # peak memory grows by about 80 B per chunk nonzero
 CHUNK_CACHE_BYTES = 32 * 2**20            # h5py chunk cache: a chunk shared by two row ranges is decompressed once
-DESIGN_TABLES = ("qc", "blocks", "states", "state_review", "universe", "edge_sets", "donors", "libraries", "runs")
+DESIGN_TABLES = ("qc", "blocks", "states", "state_review", "universe", "edge_sets", "donors", "libraries", "runs",
+                 "run_ladder")
 EDGE_SETS = {
     "CollecTRI": "CollecTRI non-complex pairs (OmniPath 2026-10-07), unique symbol pairs",
     "CollecTRI mapped": "pairs of extract genes (symbol, else feature_name; TF != target)",
@@ -145,11 +194,35 @@ EDGE_COLUMNS = ["dataset", "edge_set", "state", "lineage", "universe_threshold",
                 "n_pairs", "n_tfs", "n_targets", "n_symbols", "n_symbols_unmapped"]
 SUMS_FILE = "block_sums.h5"
 REPORT_NAME = "g1_design_summary.md"
-PRESPECIFIED_USED = ("block", "block_min_cells", "block_cap", "block_cap_sensitivity", "gene_set",
-                     "dominant_gene_regex", "universe_excluded_classes", "universe_detection",
-                     "universe_detection_sensitivity", "regime_eligibility", "state_definition", "state_map",
-                     "excluded_states", "extract_strata", "log_transform", "counts_log_scale", "counts_scale_L",
-                     "nested_levels", "dedup_rule", "datasets")
+REPORT_RUN_NAME = "g1_design_summary_run.json"   # run-specific record of a 'tables' run (date, git state, hashes)
+# columns of pseudotime's gene_split.csv that the E2 counts read (integer detection counts, not detect_frac)
+GENE_SPLIT_READ = ("ensembl_id", "n_nonzero", "n_cells")
+# PRESPECIFIED keys a dataset run reads or whose rule its outputs embody (the extract's selection, genes, TF
+# flags, symbols and libraries, the reference of the edge-set sizes and the J_min candidates of the E1 counts);
+# their hash is the staleness key of the stored outputs (stale_reasons).  shared.threads_per_process (thread count
+# only) is read but cannot change an output.
+DATASET_KEYS = {
+    "shared": ("block", "block_min_cells", "block_cap", "block_cap_sensitivity", "block_gene_detection",
+               "extract_cells", "extract_cells_by_dataset", "extract_strata", "gene_set", "dominant_gene_regex",
+               "library_genes", "log_transform", "size_factor_excluded_genes", "counts_log_scale", "counts_scale_L",
+               "universe_excluded_classes", "universe_detection", "universe_detection_sensitivity",
+               "regime_eligibility", "state_map", "excluded_states", "dedup_rule", "datasets", "tf_list",
+               "gene_id_table", "reference_primary"),
+    "leadlag": ("lineages",),
+    "cond": ("j_min_rule",),
+}
+# keys read only by 'tables' (texts and thresholds of the design tables and the G1 summary); 'tables' always
+# rebuilds from the stored outputs, so they are recorded in REPORT_RUN_NAME and never make the outputs stale
+TABLES_KEYS = {
+    "shared": ("state_definition", "assay_sensitivity"),
+    "leadlag": ("evaluability_screen", "lineage_cells", "lineage_tissue_rule", "donor_rule"),
+}
+# gate G1, state map default (a) (shared.state_definition): kept labels nested in a kept parent that stay their
+# own states, and generic labels dropped by definition although populous; the summary reports their fate
+G1_SEPARATE_LABELS = ("tissue-resident macrophage", "colon macrophage", "microglial cell")
+G1_GENERIC_BY_DEFINITION = ("monocyte", "mononuclear phagocyte")
+# shared.extract_cells_by_dataset texts that marginals implements (anything else raises: extraction_cap)
+_UNCAPPED = re.compile(r"^every QC cell of the eligible blocks is extracted \(no cap\b")
 MIN_FREE_GB = 20.0
 # column names that would signal a statistic of two genes (outcome-blindness check)
 _PAIR_COLUMNS = {"gene_a", "gene_b", "gene_1", "gene_2", "gene1", "gene2", "tf", "target", "target_gene", "tf_gene",
@@ -162,9 +235,36 @@ def _shared() -> dict:
     return common.PRESPECIFIED["shared"]
 
 
-def cap_groups() -> dict:
-    """{group name: kind}: ``cap<block_cap>`` holds the in_cap cells, ``cap<block_cap_sensitivity>`` every cell."""
-    return {f"cap{_shared()['block_cap']}": "in_cap", f"cap{_shared()['block_cap_sensitivity']}": "extracted"}
+def extraction_cap(dataset: str) -> int | None:
+    """The extraction cap of ``dataset``: ``block_cap_sensitivity`` (``shared.extract_cells``), or None for a
+    dataset of ``shared.extract_cells_by_dataset`` whose eligible blocks are extracted whole (kidney); an
+    unrecognised per-dataset text raises, so a change of the rule cannot pass silently."""
+    by = _shared().get("extract_cells_by_dataset") or {}
+    key = st.RULE_ALIASES.get(dataset, dataset)
+    if key not in by:
+        return int(_shared()["block_cap_sensitivity"])
+    if _UNCAPPED.match(str(by[key]).strip()):
+        return None
+    raise ValueError(f"extract_cells_by_dataset[{key!r}] = {by[key]!r} is not a rule marginals implements")
+
+
+# accumulator tiers of a cell, by cap_rank: 0 = in_cap, 1 = [block_cap, block_cap_sensitivity), 2 = beyond
+TIERS = ("in_cap", "cap_sensitivity", "beyond_cap_sensitivity")
+
+
+def cap_groups(dataset: str | None = None) -> dict:
+    """{group name: kind} of ``block_sums.h5``, nested: ``cap<block_cap>`` (kind ``in_cap``: cap_rank <
+    block_cap), ``cap<block_cap_sensitivity>`` (``cap_sensitivity``: cap_rank < block_cap_sensitivity) and, for a
+    dataset extracted without a cap (``extraction_cap`` None), ``all`` (every extracted cell)."""
+    g = {f"cap{_shared()['block_cap']}": "in_cap", f"cap{_shared()['block_cap_sensitivity']}": "cap_sensitivity"}
+    if dataset is not None and extraction_cap(dataset) is None:
+        g["all"] = "all"
+    return g
+
+
+def _group_tiers(kind: str) -> int:
+    """Number of tiers (``TIERS``) a group of ``kind`` sums."""
+    return {"in_cap": 1, "cap_sensitivity": 2, "all": 3}[kind]
 
 
 def primary_group() -> str:
@@ -253,8 +353,13 @@ def validate_extract(cells: pd.DataFrame, genes: pd.DataFrame, dataset: str) -> 
     rank = cells["cap_rank"].to_numpy()
     if not np.array_equal(cells["in_cap"].astype(bool).to_numpy(), rank < _shared()["block_cap"]):
         raise ValueError(f"{dataset}: in_cap differs from cap_rank < block_cap")
-    if rank.max(initial=-1) >= _shared()["block_cap_sensitivity"]:
+    cap = extraction_cap(dataset)
+    if cap is not None and rank.max(initial=-1) >= cap:
         raise ValueError(f"{dataset}: cap_rank >= block_cap_sensitivity in the extract")
+    if (rank < 0).any() or (rank >= cells["block_n_qc"].to_numpy()).any():
+        raise ValueError(f"{dataset}: cap_rank outside 0..block_n_qc - 1")
+    if cells.duplicated(["block_id", "cap_rank"]).any():
+        raise ValueError(f"{dataset}: a cap_rank occurs twice within a block")
     for c in ("lib_decontx_nondom", "lib_raw_nondom"):
         n = int((cells[c].to_numpy() <= 0).sum())
         if n:
@@ -326,15 +431,19 @@ def _row_chunks(indptr: np.ndarray, budget: int, max_rows: int = 200_000) -> lis
 
 
 def _accumulate(path: Path, group: np.ndarray, n_groups: int, n_genes: int, per_cell, names: tuple[str, ...],
-                nnz_per_chunk: int) -> dict:
+                nnz_per_chunk: int, content_sha256: str | None = None) -> dict:
     """Sum per-cell sparse statistics over groups of cells: {name: (n_groups, n_genes) array}.
 
     The count file is opened once; ``indptr`` is read once and each row range slices ``indices`` and ``data``
-    directly (one sequential pass, no per-chunk reopening or reindexing).
+    directly (one sequential pass, no per-chunk reopening or reindexing).  A file whose ``content_sha256``
+    attribute differs from ``content_sha256`` (the extract identity) is refused.
     """
     with h5py.File(path, "r", rdcc_nbytes=CHUNK_CACHE_BYTES) as h:
         if not bool(h.attrs.get("complete", False)):
             raise RuntimeError(f"{path} is incomplete (extraction not finished)")
+        got = h.attrs.get("content_sha256")
+        if content_sha256 is not None and got is not None and str(got) != str(content_sha256):
+            raise RuntimeError(f"{path}: content_sha256 differs from the extract identity")
         shape = tuple(int(x) for x in h.attrs["shape"])
         if shape != (len(group), n_genes):
             raise ValueError(f"{path}: shape {shape} != ({len(group)}, {n_genes})")
@@ -356,16 +465,20 @@ def _accumulate(path: Path, group: np.ndarray, n_groups: int, n_genes: int, per_
     return acc
 
 
-def _fold(arr: np.ndarray, n_blocks: int, over: np.ndarray, kind: str) -> np.ndarray:
-    """Rows < n_blocks hold the in_cap cells; row n_blocks + i the other extracted cells of block ``over[i]``."""
+def _fold(arr: np.ndarray, n_blocks: int, over: list[np.ndarray], kind: str) -> np.ndarray:
+    """The rows of a group of ``kind`` from the accumulator rows (``cell_groups``): rows < n_blocks hold the
+    in_cap cells; the rows of each further tier the group sums are added to their blocks ``over[t - 1]``."""
     val = arr[:n_blocks].copy()
-    if kind == "extracted" and len(over):
-        val[over] += arr[n_blocks:]
+    off = n_blocks
+    for t, rows in enumerate(over, start=1):
+        if t < _group_tiers(kind) and len(rows):
+            val[rows] += arr[off:off + len(rows)]
+        off += len(rows)
     return val
 
 
-def _write_group_arrays(h: h5py.File, acc: dict, n_blocks: int, over: np.ndarray) -> None:
-    for gname, kind in cap_groups().items():
+def _write_group_arrays(h: h5py.File, acc: dict, n_blocks: int, over: list[np.ndarray], groups: dict) -> None:
+    for gname, kind in groups.items():
         grp = h.require_group(gname)
         grp.attrs["cells"] = kind
         for nm, arr in acc.items():
@@ -381,32 +494,55 @@ def _hash_list(xs) -> str:
     return hashlib.sha256("\n".join(map(str, xs)).encode()).hexdigest()
 
 
-def cell_groups(cells: pd.DataFrame, blocks: pd.DataFrame, cell_block: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Accumulator row of every cell and the blocks above the cap.
+def cell_tiers(cells: pd.DataFrame) -> np.ndarray:
+    """The tier (index into ``TIERS``) of every cell, by cap_rank: 0 below block_cap (in_cap), 1 below
+    block_cap_sensitivity, 2 beyond it (only in a dataset extracted without a cap)."""
+    rank = cells["cap_rank"].to_numpy()
+    return np.where(rank < _shared()["block_cap"], 0, np.where(rank < _shared()["block_cap_sensitivity"], 1, 2))
 
-    An in_cap cell goes to its block's row; any other extracted cell to row ``n_blocks + i`` of its block
-    ``over[i]`` (only blocks with cells beyond the cap get such a row).
+
+def cell_groups(cells: pd.DataFrame, blocks: pd.DataFrame,
+                cell_block: np.ndarray) -> tuple[np.ndarray, list[np.ndarray]]:
+    """Accumulator row of every cell and, per tier above the first, the blocks with cells in that tier.
+
+    An in_cap cell goes to its block's row; a cell of tier t >= 1 (``cell_tiers``) to the row of its block among
+    the blocks ``over[t - 1]`` with cells in that tier, after the rows of the lower tiers (only blocks with such
+    cells get a row).  A dataset extracted with the cap has no tier-2 cell, so its rows are those of the in_cap
+    cells and of the blocks above block_cap, in block order.
     """
     B = len(blocks)
-    in_cap = cells["in_cap"].astype(bool).to_numpy()
-    over = np.flatnonzero(blocks["n_extracted"].to_numpy() > blocks["n_in_cap"].to_numpy())
-    slot = np.full(B, -1, dtype=np.int64)
-    slot[over] = np.arange(len(over))
-    oc = slot[cell_block[~in_cap]]
-    if np.any(oc < 0):
-        raise RuntimeError("a cell beyond the cap belongs to a block whose n_extracted equals n_in_cap")
+    tier = cell_tiers(cells)
+    if not np.array_equal(tier == 0, cells["in_cap"].astype(bool).to_numpy()):
+        raise RuntimeError("in_cap differs from cap_rank < block_cap")
     group = cell_block.astype(np.int64).copy()
-    group[~in_cap] = B + oc
+    over, off = [], B
+    for t in (1, 2):
+        m = tier == t
+        rows = np.unique(cell_block[m]).astype(np.int64)
+        slot = np.full(B, -1, dtype=np.int64)
+        slot[rows] = np.arange(len(rows))
+        group[m] = off + slot[cell_block[m]]
+        over.append(rows)
+        off += len(rows)
     return group, over
 
 
 def block_sums(dataset: str, cells: pd.DataFrame, genes: pd.DataFrame, blocks: pd.DataFrame,
                cell_block: np.ndarray, extract_base: Path | None, dest: Path,
-               nnz_per_chunk: int = NNZ_PER_CHUNK) -> dict:
-    """Stream both count layers once and write ``block_sums.h5`` (atomically); returns attributes written."""
+               nnz_per_chunk: int = NNZ_PER_CHUNK, content_sha256: dict | None = None) -> dict:
+    """Stream both count layers once and write ``block_sums.h5`` (atomically); returns attributes written.
+
+    ``content_sha256`` ({layer: hash}, the extract identity's ``counts_content_sha256``) is checked against each
+    count file as it is opened."""
     B, G = len(blocks), len(genes)
+    groups = cap_groups(dataset)
     group, over = cell_groups(cells, blocks, cell_block)
-    n_groups = B + len(over)
+    n_groups = B + sum(len(o) for o in over)
+    if len(over[1]) and "all" not in groups:
+        raise RuntimeError(f"{dataset}: cells beyond block_cap_sensitivity in a dataset extracted with the cap")
+    tier = cell_tiers(cells)
+    expected = {kind: np.bincount(cell_block[tier < _group_tiers(kind)], minlength=B).astype(np.int32)
+                for kind in groups.values()}
     lib_dx = cells["lib_decontx_nondom"].to_numpy(float)
     loglib = np.log(lib_dx)
     lib_raw = cells["lib_raw_nondom"].to_numpy(float)
@@ -443,25 +579,26 @@ def block_sums(dataset: str, cells: pd.DataFrame, genes: pd.DataFrame, blocks: p
            "sumsq_loglib": np.bincount(group, weights=loglib ** 2, minlength=n_groups)}
     timing = {}
     with h5py.File(tmp, "w") as h:
-        for gname, kind in cap_groups().items():
+        for gname, kind in groups.items():
             grp = h.require_group(gname)
             grp.attrs["cells"] = kind
             for nm, v in vec.items():
                 val = _fold(v, B, over, kind)
                 if nm == "n_cells":
                     val = np.rint(val).astype(np.int32)
-                    exp = blocks["n_in_cap" if kind == "in_cap" else "n_extracted"].to_numpy(np.int32)
-                    if not np.array_equal(val, exp):
-                        raise RuntimeError(f"{dataset}: cells per block of {gname} differ from the block index")
+                    if not np.array_equal(val, expected[kind]):
+                        raise RuntimeError(f"{dataset}: cells per block of {gname} differ from the cap ranks")
                 grp.create_dataset(nm, data=val).attrs["axes"] = "blocks"
         for layer, fn, names in (("decontx", decontx_stats, DECONTX_ARRAYS), ("raw", raw_stats, RAW_ARRAYS)):
             t0 = time.time()
-            acc = _accumulate(p[layer], group, n_groups, G, fn, names, nnz_per_chunk)
-            _write_group_arrays(h, acc, B, over)
+            acc = _accumulate(p[layer], group, n_groups, G, fn, names, nnz_per_chunk,
+                              (content_sha256 or {}).get(layer))
+            _write_group_arrays(h, acc, B, over, groups)
             del acc
             timing[layer] = round(time.time() - t0, 2)
             _say(f"{dataset}: {layer} sums of {B} blocks x {G} genes in {timing[layer]:.1f} s")
-        attrs = {"dataset": dataset, "n_blocks": B, "n_genes": G, "n_blocks_over_cap": int(len(over)),
+        attrs = {"dataset": dataset, "n_blocks": B, "n_genes": G, "n_blocks_over_cap": int(len(over[0])),
+                 "n_blocks_over_cap_sensitivity": int(len(over[1])),
                  "blocks_sha256": _hash_list(blocks["block_id"]), "genes_sha256": _hash_list(genes["ensembl_id"]),
                  "size_factor_median_raw": sf_median,
                  "x": "log1p_cp10k(decontX counts, lib_decontx_nondom); log-scale moments, not rank-scale",
@@ -472,7 +609,7 @@ def block_sums(dataset: str, cells: pd.DataFrame, genes: pd.DataFrame, blocks: p
         for k, v in attrs.items():
             h.attrs[k] = v
     os.replace(tmp, dest)
-    return {**attrs, "timing_s": timing}
+    return {**attrs, "groups": groups, "timing_s": timing}
 
 
 def read_block_sums(path: Path, group: str | None = None, rows: slice | None = None,
@@ -791,9 +928,24 @@ def edge_set_rows(sums_path: Path, blocks: pd.DataFrame, genes: pd.DataFrame, da
     return _edge_frame(rows)
 
 
+def lineage_detected(gene_split: pd.DataFrame, ensembl_ids: pd.Series, frac) -> np.ndarray:
+    """bool per gene of ``ensembl_ids``: detected in >= ``frac`` of the lineage's cells, from the integer
+    ``n_nonzero`` and ``n_cells`` of pseudotime's gene split, compared exactly (``pseudotime._at_least``: frac as
+    the fraction of its decimal text), never from the rounded ``detect_frac`` of the CSV; a gene without a row is
+    not detected."""
+    from ..leadlag import pseudotime as ptime          # lazy: only 'tables' needs the pseudotime module
+    gs = gene_split.drop_duplicates("ensembl_id").set_index("ensembl_id")
+    nz, nc = ensembl_ids.map(gs["n_nonzero"]), ensembl_ids.map(gs["n_cells"])
+    have = (nz.notna() & nc.notna()).to_numpy()
+    nz, nc = nz.fillna(0).to_numpy(np.int64), nc.fillna(0).to_numpy(np.int64)
+    return have & (nc > 0) & ptime._at_least(nz, nc, frac)
+
+
 def e2_rows(datasets: list[str], out: Path | None, pt: dict, ref_pairs: pd.DataFrame | None = None) -> pd.DataFrame:
     """E2 lineage-detection counts: E_ref pairs (primary U) with both genes detected in >= each threshold of
-    ``E2_LINEAGE_DETECTION`` of a lineage's cells (pseudotime ``gene_split.csv``, column ``detect_frac``)."""
+    ``E2_LINEAGE_DETECTION`` of a lineage's cells (pseudotime ``gene_split.csv``, its integer columns
+    ``n_nonzero`` and ``n_cells``: ``lineage_detected``).  A gene split without them (an earlier pseudotime
+    version; ``read_pseudotime`` lists it under ``gene_split_unusable``) gives no rows."""
     rows = []
     t0 = thresholds()[0]
     lins = common.PRESPECIFIED["leadlag"]["lineages"]
@@ -802,18 +954,17 @@ def e2_rows(datasets: list[str], out: Path | None, pt: dict, ref_pairs: pd.DataF
             if st.RULE_ALIASES.get(d, d) != lins[lineage]["dataset"]:
                 continue
             dg = pd.read_parquet(paths(d, out)["dataset_genes"])
-            gs = pd.read_csv(f, usecols=["ensembl_id", "detect_frac"]).drop_duplicates("ensembl_id")
-            det = dg["ensembl_id"].map(gs.set_index("ensembl_id")["detect_frac"]).to_numpy(float)
+            gs = pd.read_csv(f, usecols=list(GENE_SPLIT_READ))
             if ref_pairs is None:
                 ref_pairs = reference_pairs()
             a, b, _ = map_reference_pairs(ref_pairs, dg)
             inu = dg[f"in_U_{tlabel(t0)}"].to_numpy(bool)
             m = dg["is_tf"].astype(bool).to_numpy()[a] & inu[a] & inu[b]
-            with np.errstate(invalid="ignore"):
-                for thr in E2_LINEAGE_DETECTION:
-                    mm = m & (det[a] >= thr) & (det[b] >= thr)
-                    rows.append(_edge_row(d, "E2 lineage detection", a[mm], b[mm], lineage=lineage,
-                                          universe_threshold=t0, detection_threshold=thr))
+            for thr in E2_LINEAGE_DETECTION:
+                det = lineage_detected(gs, dg["ensembl_id"], thr)
+                mm = m & det[a] & det[b]
+                rows.append(_edge_row(d, "E2 lineage detection", a[mm], b[mm], lineage=lineage,
+                                      universe_threshold=t0, detection_threshold=thr))
     return _edge_frame(rows)
 
 
@@ -867,7 +1018,7 @@ def design_qc(cells: pd.DataFrame, blocks: pd.DataFrame, meta_ex: dict, dataset:
             rows.append({"dataset": dataset, "stratum": s, "order": order, "step": f"marginals: {name}",
                          "n_cells": int(m.sum()), "source": "cells.parquet"})
         order += 1
-    return pd.DataFrame(rows, columns=["dataset", "stratum", "order", "step", "n_cells", "source"])
+    return pd.DataFrame(rows, columns=QC_COLUMNS)
 
 
 EXTRACT_BLOCK_COLUMNS = ["block_id", "donor_id", "tissue_in_publication", "cell_type", "stratum", "state",
@@ -977,11 +1128,14 @@ def design_states(cells: pd.DataFrame, blocks: pd.DataFrame, xblocks: pd.DataFra
     return out
 
 
+DESIGN_BLOCK_COLUMNS = ["block_id", "donor", "tissue", "cell_type", "state", "stratum", "lineage", "n_candidates",
+                        "n_qc", "n_extracted", "n_in_cap", "n_10X_runs", "eligible", "regime_eligible", "extracted"]
+
+
 def design_blocks(blocks: pd.DataFrame, xblocks: pd.DataFrame | None, dataset: str) -> pd.DataFrame:
     """Every block of candidate cells (extract's block table; without it, the extracted blocks)."""
     b = blocks.rename(columns={"donor_id": "donor", "tissue_in_publication": "tissue"})
-    cols = ["block_id", "donor", "tissue", "cell_type", "state", "stratum", "lineage", "n_candidates", "n_qc",
-            "n_extracted", "n_in_cap", "n_10X_runs", "eligible", "regime_eligible", "extracted"]
+    cols = DESIGN_BLOCK_COLUMNS
     if xblocks is None:
         t = b.copy()
         t["n_candidates"] = pd.NA
@@ -1023,12 +1177,17 @@ def read_extract_block_runs(dataset: str, extract_base: Path | None, blocks: pd.
     return r
 
 
+RUN_COLUMNS = ["block_id", "dataset", "donor", "tissue", "state", "stratum", "n_qc_block", "n_runs", "run", "n_qc",
+               "n_extracted", "n_in_cap"]
+
+
 def design_runs(c: pd.DataFrame, blocks: pd.DataFrame, block_runs: pd.DataFrame | None,
                 dataset: str) -> pd.DataFrame:
-    """Cells per 10X run of every eligible block: ``n_qc`` (QC cells: exact when the block has <=
-    block_cap_sensitivity QC cells, since all are extracted; else from the extract's block_runs table, NA without
-    it), ``n_extracted`` and ``n_in_cap``.  ``n_runs`` counts the runs of the in_cap cells (as ``n_10X_runs``)."""
-    cap_s = int(_shared()["block_cap_sensitivity"])
+    """Cells per 10X run of every eligible block: ``n_qc`` (QC cells: exact when every QC cell of the block is
+    extracted, i.e. the block has <= block_cap_sensitivity QC cells or the dataset is extracted without a cap
+    (``extraction_cap``); else from the extract's block_runs table, NA without it), ``n_extracted`` and
+    ``n_in_cap``.  ``n_runs`` counts the runs of the in_cap cells (as ``n_10X_runs``)."""
+    cap_x = extraction_cap(dataset)
     elb = blocks[blocks["eligible"]].set_index("block_id")
     e = c[c["block_id"].isin(elb.index)].copy()
     e["10X_run"] = e["10X_run"].astype(str)
@@ -1046,7 +1205,7 @@ def design_runs(c: pd.DataFrame, blocks: pd.DataFrame, block_runs: pd.DataFrame 
     for col, src in (("donor", "donor_id"), ("tissue", "tissue_in_publication"), ("state", "state"),
                      ("stratum", "stratum"), ("n_qc_block", "n_qc"), ("n_runs", "n_10X_runs")):
         t[col] = t["block_id"].map(elb[src])
-    known = (t["n_qc_block"] <= cap_s).to_numpy()
+    known = (t["n_qc_block"] <= cap_x).to_numpy() if cap_x is not None else np.ones(len(t), dtype=bool)
     t["n_qc"] = pd.array(np.where(known, t["n_extracted"], 0), dtype="Int64")
     if block_runs is not None:
         got = t["n_qc_extract"].astype("Int64")
@@ -1057,9 +1216,54 @@ def design_runs(c: pd.DataFrame, blocks: pd.DataFrame, block_runs: pd.DataFrame 
         t.loc[~known, "n_qc"] = got[~known]
     else:
         t.loc[~known, "n_qc"] = pd.NA
-    cols = ["block_id", "dataset", "donor", "tissue", "state", "stratum", "n_qc_block", "n_runs", "run", "n_qc",
-            "n_extracted", "n_in_cap"]
-    return t[cols].sort_values(["block_id", "run"], kind="mergesort").reset_index(drop=True)
+    return t[RUN_COLUMNS].sort_values(["block_id", "run"], kind="mergesort").reset_index(drop=True)
+
+
+LADDER_COLUMNS = ["dataset", "block_id", "state", "stratum", "run", "rung_order", "rung", "definition", "n_cells",
+                  "n_cells_block", "share_of_block"]
+
+
+def ladder_rungs() -> list[tuple[str, str]]:
+    """(rung, definition) of the nested run-split ladder of ``shared.extract_cells_by_dataset``, smallest first."""
+    cap, cap_s = int(_shared()["block_cap"]), int(_shared()["block_cap_sensitivity"])
+    return [("in_cap", f"cap_rank < {cap} (block_cap; the comparison with the immune run split)"),
+            (f"cap_rank_lt_{cap_s}", f"cap_rank < {cap_s} (block_cap_sensitivity)"),
+            (f"run_first_{cap_s}", f"the first {cap_s} cells of each 10X run in cap_rank order"),
+            ("all", "every QC cell of the block")]
+
+
+def design_run_ladder(c: pd.DataFrame, blocks: pd.DataFrame, dataset: str) -> pd.DataFrame:
+    """Cells of every eligible block and 10X run on each rung of the run-split ladder (``ladder_rungs``), for a
+    dataset extracted without a cap (every QC cell known); empty (``LADDER_COLUMNS``) for the other datasets.
+
+    The rungs are nested (in_cap within cap_rank < block_cap_sensitivity within the first block_cap_sensitivity
+    cells of each run within all cells: the cells of a run below the sensitivity cap are its lowest cap ranks);
+    ``share_of_block`` is the run's share of the block's cells on that rung.  Labels and cap ranks only.
+    """
+    if extraction_cap(dataset) is not None:
+        return pd.DataFrame(columns=LADDER_COLUMNS)
+    cap, cap_s = int(_shared()["block_cap"]), int(_shared()["block_cap_sensitivity"])
+    elb = blocks[blocks["eligible"]].set_index("block_id")
+    e = c[c["block_id"].isin(elb.index)][["block_id", "10X_run", "cap_rank"]].copy()
+    e["10X_run"] = e["10X_run"].astype(str)
+    e = e.sort_values(["block_id", "10X_run", "cap_rank"], kind="mergesort")
+    pos = e.groupby(["block_id", "10X_run"]).cumcount().to_numpy()
+    rank = e["cap_rank"].to_numpy()
+    masks = [rank < cap, rank < cap_s, pos < cap_s, np.ones(len(e), dtype=bool)]
+    for a, b in zip(masks[:-1], masks[1:]):
+        if (a & ~b).any():
+            raise RuntimeError(f"{dataset}: the run-split ladder is not nested")
+    rows = []
+    for i, ((rung, text), m) in enumerate(zip(ladder_rungs(), masks)):
+        n = e[m].groupby(["block_id", "10X_run"]).size()
+        for (bid, run), v in e.groupby(["block_id", "10X_run"]).size().items():
+            rows.append({"dataset": dataset, "block_id": bid, "state": elb.at[bid, "state"],
+                         "stratum": elb.at[bid, "stratum"], "run": run, "rung_order": i, "rung": rung,
+                         "definition": text, "n_cells": int(n.get((bid, run), 0))})
+    t = pd.DataFrame(rows, columns=LADDER_COLUMNS[:-2])
+    t["n_cells_block"] = t.groupby(["block_id", "rung_order"])["n_cells"].transform("sum").astype(int)
+    t["share_of_block"] = t["n_cells"] / t["n_cells_block"].where(t["n_cells_block"] > 0)
+    return t[LADDER_COLUMNS].sort_values(["block_id", "rung_order", "run"], kind="mergesort").reset_index(drop=True)
 
 
 def _as_bool(s: pd.Series) -> pd.Series:
@@ -1130,12 +1334,24 @@ def design_state_review(cells: pd.DataFrame, blocks: pd.DataFrame, xblocks: pd.D
     return pd.DataFrame(rows, columns=STATE_REVIEW_COLUMNS)
 
 
+DONOR_COLUMNS = ["dataset", "donor", "stratum", "sex", "development_stage", "n_cells", "n_blocks", "n_states",
+                 "n_regime_states", "n_tissues"]
+LIBRARY_COLUMNS = ["dataset", "stratum", "state", "regime_eligible", "n_cells", "lib_decontx_nondom_q25",
+                   "lib_decontx_nondom_median", "lib_decontx_nondom_q75", "nonlibrary_fraction_q25",
+                   "nonlibrary_fraction_median", "nonlibrary_fraction_q75"]
+
+
 def design_tables(cells: pd.DataFrame, blocks: pd.DataFrame, xblocks: pd.DataFrame | None, universe: pd.DataFrame,
                   meta_ex: dict, dataset: str, edge_sets: pd.DataFrame | None = None,
                   block_runs: pd.DataFrame | None = None) -> dict:
-    """This dataset's rows of every design table (outcome-free: labels, cells, donors, libraries, set sizes)."""
+    """This dataset's rows of every design table (outcome-free: labels, cells, donors, libraries, set sizes).
+
+    ``libraries``: per state, quantiles of lib_decontx_nondom (the library of shared.library_genes) and of the
+    non-library fraction 1 - lib_decontx_nondom / lib_decontx_all (the share of the decontX counts outside the
+    library genes: dominant classes and every non-protein-coding source gene), over the analysis cells.
+    """
     c = cells[["block_id", "donor_id", "tissue_in_publication", "cell_type", "stratum", "sex", "development_stage",
-               "10X_run", "in_cap", "block_eligible", "lib_decontx_all", "lib_decontx_nondom"]].copy()
+               "10X_run", "cap_rank", "in_cap", "block_eligible", "lib_decontx_all", "lib_decontx_nondom"]].copy()
     c["state"] = st.cell_states(c["cell_type"])
     ana = c[c["in_cap"].astype(bool) & c["block_eligible"].astype(bool) & c["state"].notna()]
     regime = set(blocks.loc[blocks["regime_eligible"], "state"])
@@ -1149,25 +1365,74 @@ def design_tables(cells: pd.DataFrame, blocks: pd.DataFrame, xblocks: pd.DataFra
                      "n_states": int(d["state"].nunique()),
                      "n_regime_states": int(d.loc[d["state"].isin(regime), "state"].nunique()),
                      "n_tissues": int(d["tissue_in_publication"].nunique())})
-    t_donors = pd.DataFrame(rows)
+    t_donors = pd.DataFrame(rows, columns=DONOR_COLUMNS)
     # libraries
     rows = []
     for (stratum, state), d in ana.groupby(["stratum", "state"], sort=True):
         lib = d["lib_decontx_nondom"].to_numpy(float)
-        dom = 1.0 - lib / d["lib_decontx_all"].to_numpy(float)
+        nonlib = 1.0 - lib / d["lib_decontx_all"].to_numpy(float)
         q = np.quantile(lib, [0.25, 0.5, 0.75])
-        qd = np.quantile(dom, [0.25, 0.5, 0.75])
+        qd = np.quantile(nonlib, [0.25, 0.5, 0.75])
         rows.append({"dataset": dataset, "stratum": stratum, "state": state, "regime_eligible": state in regime,
                      "n_cells": int(len(d)), "lib_decontx_nondom_q25": q[0], "lib_decontx_nondom_median": q[1],
-                     "lib_decontx_nondom_q75": q[2], "dominant_fraction_q25": qd[0],
-                     "dominant_fraction_median": qd[1], "dominant_fraction_q75": qd[2]})
-    t_lib = pd.DataFrame(rows)
+                     "lib_decontx_nondom_q75": q[2], "nonlibrary_fraction_q25": qd[0],
+                     "nonlibrary_fraction_median": qd[1], "nonlibrary_fraction_q75": qd[2]})
+    t_lib = pd.DataFrame(rows, columns=LIBRARY_COLUMNS)
     t_runs = design_runs(c, blocks, block_runs, dataset)
     return {"qc": design_qc(cells, blocks, meta_ex, dataset), "blocks": design_blocks(blocks, xblocks, dataset),
             "states": design_states(cells, blocks, xblocks, meta_ex, dataset),
             "state_review": design_state_review(cells, blocks, xblocks, dataset), "universe": universe,
             "edge_sets": edge_sets if edge_sets is not None else _edge_frame([]),
-            "donors": t_donors, "libraries": t_lib, "runs": t_runs}
+            "donors": t_donors, "libraries": t_lib, "runs": t_runs,
+            "run_ladder": design_run_ladder(c, blocks, dataset)}
+
+
+def broad_class_pooling(cells: pd.DataFrame, blocks: pd.DataFrame) -> dict:
+    """How the broad_cell_class (coarser) state sensitivity pools the per-label capped subsamples, per stratum.
+
+    As in the sensitivity (decision row extract_broad_class_sensitivity), a pooled broad block is donor x tissue x
+    broad_cell_class x stratum over the in_cap cells of every extracted label block: the eligible blocks and the
+    lineage blocks below block_min_cells.  A pooled block counts when its extracted label blocks hold >=
+    block_min_cells QC cells together (the block rule applied to the pooled block).  Its in-cap label mix is
+    compared with the QC-proportional mix over the extracted labels, in which label block b weighs n_qc(b) times
+    the share of b's in_cap cells that fall in the broad block (exact when a label block lies in one broad class);
+    ``tv_*`` summarise the total-variation distance over the pooled blocks with >= 2 labels, ``n_over_block_cap``
+    counts the pooled blocks with more in_cap cells than block_cap.  Labels and cell counts only.  The labels the
+    extraction leaves out (QC cells of blocks below block_min_cells that are not lineage blocks) are in neither
+    mix; the extract's ``design_for_g1.broad_class_coverage`` counts them.
+    """
+    cap, n_min = int(_shared()["block_cap"]), int(_shared()["block_min_cells"])
+    c = cells[cells["in_cap"].astype(bool)]
+    c = c[["block_id", "donor_id", "tissue_in_publication", "broad_cell_class", "cell_type", "stratum"]].astype(str)
+    out = {}
+    nq = blocks.set_index("block_id")["n_qc"]
+    ni = c.groupby("block_id").size()
+    for s in ("3p", "5p"):
+        d = c[c["stratum"] == s]
+        if not len(d):
+            continue
+        g = d.groupby(["donor_id", "tissue_in_publication", "broad_cell_class", "block_id", "cell_type"]).size()
+        g = g.rename("n_in_cap").reset_index()
+        g["w_qc"] = g["block_id"].map(nq).to_numpy(float) * g["n_in_cap"] / g["block_id"].map(ni).to_numpy(float)
+        key = ["donor_id", "tissue_in_publication", "broad_cell_class"]
+        lab = g.groupby(key + ["cell_type"])[["n_in_cap", "w_qc"]].sum().reset_index()
+        tot = lab.groupby(key)[["n_in_cap", "w_qc"]].transform("sum")
+        lab["d"] = (lab["n_in_cap"] / tot["n_in_cap"] - lab["w_qc"] / tot["w_qc"]).abs()
+        per = lab.groupby(key).agg(n_labels=("cell_type", "size"), n_in_cap=("n_in_cap", "sum"), tv=("d", "sum"))
+        bq = g.drop_duplicates("block_id")
+        bq = bq.assign(n_qc=bq["block_id"].map(nq).to_numpy(float)).groupby(key)["n_qc"].sum()
+        per = per[bq.reindex(per.index).to_numpy() >= n_min]
+        if not len(per):
+            continue
+        per["tv"] = per["tv"] / 2
+        multi = per[per["n_labels"] >= 2]
+        tv = multi["tv"].to_numpy(float)
+        out[s] = {"n_broad_blocks": int(len(per)), "n_multi_label": int(len(multi)),
+                  "tv_median": float(np.median(tv)) if len(tv) else None,
+                  "tv_q90": float(np.quantile(tv, 0.9)) if len(tv) else None,
+                  "tv_max": float(tv.max()) if len(tv) else None,
+                  "n_over_block_cap": int((per["n_in_cap"] > cap).sum()), "max_in_cap": int(per["n_in_cap"].max())}
+    return out
 
 
 # ----------------------------------------------------------------------------
@@ -1196,28 +1461,149 @@ def table_violations(p: Path) -> list[str]:
     return out
 
 
-def two_gene_violations(out_dir: Path) -> list[str]:
-    """Signs of a two-gene statistic in stored marginals outputs (empty list if none).
+BLOCK_INDEX_COLUMNS = ["row", "block_id", "donor_id", "tissue_in_publication", "stratum", "state", "cell_type",
+                       "n_qc", "eligible", "n_extracted", "n_in_cap", "n_10X_runs", "lineage", "regime_eligible"]
+STATE_GENE_COLUMNS = (["stratum", "state", "col", "ensembl_id", "symbol", "regime_eligible", "n_blocks", "n_cells",
+                       "n_nonzero"] + list(MOMENT_COLUMNS) + ["n_donors", "n_donors_detected"])
+DATASET_GENE_COLUMNS = ["col", "ensembl_id", "symbol", "feature_name", "gene_class", "is_tf", "universe_excluded_class",
+                        "n_analysis_states", "n_cells", "n_nonzero", "detection", "mean_x", "var_x", "var_x_within",
+                        "depth_slope_x", "mean_counts", "R_hat", "R_hat_total", "n_donors", "n_donors_detected"]
+QC_COLUMNS = ["dataset", "stratum", "order", "step", "n_cells", "source"]
+STATES_COLUMNS = ["dataset", "label", "state", "fate", "n_cells", "n_donors_with_eligible_block", "eligible",
+                  "reason", "n_candidates", "n_label_blocks_eligible", "n_cells_extracted", "n_cells_in_cap",
+                  "n_cells_source"]
+UNIVERSE_COLUMNS = ["dataset", "state", "regime_eligible", "analysis_state", "n_blocks", "n_donors", "n_cells"]
+META_FILE = "marginals_meta.json"
+# top-level keys of a dataset's marginals_meta.json (run_dataset) and the attributes of block_sums.h5
+META_KEYS = ("dataset", "version", "created", "git_head", "git_state", "code_state", "extract_dir",
+             "extract_canonical", "extract_identity", "extract_source", "extract_selection_sha256", "extraction_cap",
+             "extract_block_table", "extract_block_runs", "ig_tr_diagnostic", "tf_by_alternative_id", "broad_class",
+             "n_cells", "n_genes", "n_blocks", "block_sums", "analysis_states", "regime_rule", "block_gene_detection",
+             "j_min_candidates", "reference_pairs", "prespecified_used", "prespecified_used_sha256", "two_gene_check",
+             "wall_s", "peak_rss_mib", "outputs_sha256")
+H5_ATTRS = {"root": ("dataset", "n_blocks", "n_genes", "n_blocks_over_cap", "n_blocks_over_cap_sensitivity",
+                     "blocks_sha256", "genes_sha256", "size_factor_median_raw", "x", "l", "L", "complete"),
+            "group": ("cells",), "array": ("axes",)}
 
-    An HDF5 array may have at most one gene axis (declared ``axes`` in {blocks; blocks,genes}); a table may have
-    at most one gene-identifier kind per row (``table_violations``).
+
+def allowed_outputs(dataset: str | None = None) -> dict:
+    """The allowlist of the outcome-blindness check: {path relative to a dataset's output directory: permitted
+    table columns}, for ``block_sums.h5`` {group: permitted arrays} and the permitted attributes (``H5_ATTRS``:
+    root, group, array; every attribute scalar), and the top-level keys of ``marginals_meta.json``
+    (``META_KEYS``).
+
+    The groups are those of ``dataset`` (``cap_groups``): ``all`` only for a dataset extracted without a cap, and
+    never when ``dataset`` is None (the tables need no dataset).  Every column is a block, state, label,
+    gene-identifier or one-gene (or design) quantity; a file, column, group, array, attribute or meta key outside
+    the list is a violation, so a two-gene statistic cannot be stored under an innocuous one-gene name.
+    ``design/<name>.csv`` also covers the combined ``design_<name>.csv`` of the tables directory.
+    """
+    tl = [tlabel(t) for t in thresholds()]
+    in_u = [f"in_U_{x}" for x in tl]
+    design = {"qc": QC_COLUMNS, "blocks": ["dataset"] + DESIGN_BLOCK_COLUMNS, "states": STATES_COLUMNS,
+              "state_review": STATE_REVIEW_COLUMNS,
+              "universe": UNIVERSE_COLUMNS + [f"n_genes_{x}" for x in tl] + [f"n_tfs_{x}" for x in tl],
+              "edge_sets": EDGE_COLUMNS, "donors": DONOR_COLUMNS, "libraries": LIBRARY_COLUMNS, "runs": RUN_COLUMNS,
+              "run_ladder": LADDER_COLUMNS}
+    if set(design) != set(DESIGN_TABLES):
+        raise RuntimeError("allowed_outputs does not list every design table")
+    groups = cap_groups(dataset)
+    return {"tables": {"blocks.parquet": BLOCK_INDEX_COLUMNS, "genes.parquet": list(ex.GENE_COLUMNS),
+                       "state_genes.parquet": STATE_GENE_COLUMNS + in_u,
+                       "dataset_genes.parquet": DATASET_GENE_COLUMNS + [f"n_states_{x}" for x in tl] + in_u
+                       + ["in_U"],
+                       **{f"design/{k}.csv": v for k, v in design.items()}},
+            "h5": {SUMS_FILE: {g: list(BLOCK_VECTORS + SUM_ARRAYS) for g in sorted(groups)}},
+            "h5_attrs": {k: list(v) for k, v in H5_ATTRS.items()},
+            "meta": {META_FILE: list(META_KEYS)},
+            "other": [META_FILE]}
+
+
+def _columns(p: Path) -> list[str]:
+    return list(pq.read_schema(p).names) if p.suffix == ".parquet" else list(pd.read_csv(p, nrows=0).columns)
+
+
+def column_violations(p: Path, allowed: list[str] | None) -> list[str]:
+    """Columns of the table ``p`` outside ``allowed`` (None: the file itself is not on the allowlist)."""
+    p = Path(p)
+    if allowed is None:
+        return [f"{p.name}: not an output on the allowlist"]
+    extra = [c for c in _columns(p) if c not in set(allowed)]
+    return [f"{p.name}: columns not on the allowlist {extra}"] if extra else []
+
+
+def meta_violations(meta: dict, name: str = META_FILE) -> list[str]:
+    """Top-level keys of a dataset meta outside ``META_KEYS``."""
+    extra = [k for k in meta if k not in set(META_KEYS)]
+    return [f"{name}: keys not on the allowlist {extra}"] if extra else []
+
+
+def _attr_violations(where: str, attrs, allowed) -> list[str]:
+    out = [f"{where}: attribute {k!r} not on the allowlist" for k in attrs if k not in set(allowed)]
+    return out + [f"{where}: attribute {k!r} is not a scalar" for k in attrs if np.ndim(attrs[k]) > 0]
+
+
+def two_gene_violations(out_dir: Path, dataset: str | None = None) -> list[str]:
+    """Signs of a two-gene statistic in the stored marginals outputs of ``dataset`` (default: the ``dataset``
+    attribute of ``block_sums.h5``, else the directory name); empty list if none.
+
+    Structure: an HDF5 array may have at most one gene axis (declared ``axes`` in {blocks; blocks,genes}); a
+    table may have at most one gene-identifier kind per row (``table_violations``).  Allowlist
+    (``allowed_outputs`` of the dataset): every file, table column, HDF5 group, array and attribute (scalars
+    only) and every top-level meta key must be listed; a ``dataset`` attribute that differs from ``dataset`` is a
+    violation.  AppleDouble files (``._*``, file-system metadata on exFAT drives) are skipped.
     """
     out = []
     root = Path(out_dir)
-    for p in sorted(root.rglob("*.h5")):
+    sums = root / SUMS_FILE
+    stored = None
+    if sums.exists():
+        with h5py.File(sums, "r") as h:
+            stored = h.attrs.get("dataset")
+    stored = None if stored is None else str(stored)
+    if dataset is not None and stored is not None and stored != dataset:
+        out.append(f"{SUMS_FILE}: dataset attribute {stored!r} != {dataset!r}")
+    allow = allowed_outputs(dataset or stored or root.name)
+    files = sorted(p for p in root.rglob("*") if p.is_file() and not p.name.startswith("._"))
+    for p in files:
+        rel = p.relative_to(root).as_posix()
+        if rel not in allow["tables"] and rel not in allow["h5"] and rel not in allow["other"]:
+            out.append(f"{rel}: not an output on the allowlist")
+    ha = allow["h5_attrs"]
+    for p in (q for q in files if q.suffix == ".h5"):
+        groups = allow["h5"].get(p.relative_to(root).as_posix(), {})
         with h5py.File(p, "r") as h:
             n_genes = int(h.attrs.get("n_genes", -1))
+            out += _attr_violations(p.name, h.attrs, ha["root"])
 
             def visit(name, obj):
                 if isinstance(obj, h5py.Dataset):
+                    out.extend(_attr_violations(f"{p.name}:{name}", obj.attrs, ha["array"]))
                     axes = str(obj.attrs.get("axes", ""))
                     if axes not in ("blocks", "blocks,genes"):
                         out.append(f"{p.name}:{name}: undeclared axes {axes!r}")
                     if obj.ndim > 2 or (obj.ndim == 2 and n_genes >= 0 and list(obj.shape).count(n_genes) > 1):
                         out.append(f"{p.name}:{name}: shape {obj.shape} has more than one gene axis")
+                    grp, _, arr = name.rpartition("/")
+                    if arr not in groups.get(grp, ()):
+                        out.append(f"{p.name}:{name}: array not on the allowlist")
+                elif isinstance(obj, h5py.Group):
+                    out.extend(_attr_violations(f"{p.name}:{name}", obj.attrs, ha["group"]))
+                    if name not in groups:
+                        out.append(f"{p.name}:{name}: group not on the allowlist")
             h.visititems(visit)
-    for p in sorted(list(root.rglob("*.parquet")) + list(root.rglob("*.csv"))):
+    for p in (q for q in files if q.suffix in (".parquet", ".csv")):
         out += table_violations(p)
+        rel = p.relative_to(root).as_posix()
+        if rel in allow["tables"]:
+            out += column_violations(p, allow["tables"][rel])
+    for p in (q for q in files if q.relative_to(root).as_posix() in allow["meta"]):
+        try:
+            meta = json.loads(p.read_text())
+        except ValueError as e:
+            out.append(f"{p.name}: not JSON ({e})")
+            continue
+        out += meta_violations(meta if isinstance(meta, dict) else {"<not an object>": None}, p.name)
     return out
 
 
@@ -1226,29 +1612,120 @@ def two_gene_violations(out_dir: Path) -> list[str]:
 # ----------------------------------------------------------------------------
 
 
-def _prespecified_used() -> dict:
-    return {k: _shared()[k] for k in PRESPECIFIED_USED}
+def prespecified_used(keys: dict | None = None) -> dict:
+    """The PRESPECIFIED keys of ``keys`` (default ``DATASET_KEYS``) as {"<section>.<key>": value}, and their
+    canonical hash: the staleness key of a dataset's stored outputs (``TABLES_KEYS``: the record of a 'tables'
+    run).  A key of another section or a key not listed never changes the hash."""
+    keys = DATASET_KEYS if keys is None else keys
+    used = {f"{sec}.{k}": common.PRESPECIFIED[sec][k] for sec, ks in keys.items() for k in ks}
+    return {"keys": used, "hash": hashlib.sha256(common.canonical_json(used).encode()).hexdigest()}
+
+
+def extract_identity(dataset: str, extract_base: Path | None, meta_ex: dict | None = None) -> dict:
+    """The timestamp-free identity of the extract a dataset run reads (never the SHA-256 of extract_meta.json,
+    which holds timestamps and timings): the meta's ``identity`` (``extracted.read_identity``: selection, source,
+    cells, genes, count contents, library rule), or, for an extract written before that field, the selection
+    hash and the count files' ``content_sha256`` (from the meta's layers, else from the files' attributes;
+    ``fallback``).  ``block_sums`` checks the attribute of each count file it streams against this identity."""
+    meta_ex = meta_ex if meta_ex is not None else ex.read_meta(dataset, extract_base)
+    ident = meta_ex.get("identity")
+    if isinstance(ident, dict) and ident:
+        return dict(ident)
+    sel = (meta_ex.get("selection") or {}).get("selection_sha256")
+    counts = {}
+    for layer in ex.LAYERS:
+        c = ((meta_ex.get("layers") or {}).get(layer) or {}).get("content_sha256")
+        if c is None:
+            with h5py.File(ex.paths(dataset, extract_base)[layer], "r") as h:
+                c = h.attrs.get("content_sha256")
+        counts[layer] = None if c is None else str(c)
+    return {"selection_sha256": sel, "counts_content_sha256": counts, "fallback": True}
+
+
+def stale_reasons(meta: dict, dataset: str, extract_base: Path | None = None, check_extract: bool = False) -> list[str]:
+    """Why a dataset's stored outputs (its ``marginals_meta.json``) are not current (empty list: they are).
+
+    Always: the module ``VERSION`` and the hash of ``DATASET_KEYS`` (a key outside it, e.g. any cond key other
+    than j_min_rule, or an unlisted key never makes the outputs stale).  With ``check_extract``: the extract at
+    ``extract_base`` (default the canonical one) must still have the recorded identity; an absent extract is not
+    checked, so a release copy without the external data can rebuild the tables.
+    """
+    r = []
+    if str(meta.get("version")) != VERSION:
+        r.append(f"module version {meta.get('version')!r} != {VERSION!r}")
+    if meta.get("prespecified_used_sha256") != prespecified_used()["hash"]:
+        r.append("PRESPECIFIED keys read by the dataset run changed since the run")
+    if check_extract and ex.paths(dataset, extract_base)["meta"].exists():
+        try:
+            now = extract_identity(dataset, extract_base)
+        except (OSError, ValueError) as e:
+            r.append(f"extract identity cannot be read ({e})")
+        else:
+            if common.canonical_json(now) != common.canonical_json(meta.get("extract_identity")):
+                r.append("the extract changed since the run (identity differs)")
+    return r
 
 
 def check_block_counts(blocks: pd.DataFrame, dataset: str) -> None:
-    """Every block has min(n_qc, block_cap_sensitivity) extracted and min(n_qc, block_cap) in_cap cells (the
-    extract keeps every QC cell below the sensitivity cap), so per-run QC counts of uncapped blocks are exact."""
+    """Every block has min(n_qc, block_cap_sensitivity) extracted cells, or all n_qc for a dataset extracted
+    without a cap (``extraction_cap``), and min(n_qc, block_cap) in_cap cells; so the per-run QC counts of a block
+    whose QC cells are all extracted are exact."""
     sh = _shared()
     n = blocks["n_qc"].to_numpy()
-    bad = blocks.loc[(blocks["n_extracted"].to_numpy() != np.minimum(n, sh["block_cap_sensitivity"]))
+    cap_x = extraction_cap(dataset)
+    n_ext = n if cap_x is None else np.minimum(n, cap_x)
+    bad = blocks.loc[(blocks["n_extracted"].to_numpy() != n_ext)
                      | (blocks["n_in_cap"].to_numpy() != np.minimum(n, sh["block_cap"])), "block_id"]
     if len(bad):
         raise ValueError(f"{dataset}: blocks whose extracted / in_cap cells differ from the caps of n_qc: "
                          f"{bad.tolist()[:5]}")
 
 
+def _same_path(a: Path, b: Path) -> bool:
+    try:
+        return Path(a).resolve() == Path(b).resolve()
+    except OSError:
+        return False
+
+
+def tf_by_alternative_id(genes: pd.DataFrame, meta_ex: dict, tfs: frozenset | None = None) -> list[dict]:
+    """The genes that are Lambert TFs only by the consortium ensembl_id column: ``is_tf`` (the extract's flag,
+    true when the var index or the ensembl_id column is in the list) while the var index (the gene's
+    ``ensembl_id`` here) is not in ``tfs`` (default ``common.lambert_tfs()``, a reference input).
+
+    The test covers every gene of the extract, so it does not depend on the extract meta's
+    ``genes.index_differs_from_ensembl_id_column``, which lists at most 20 differing source genes; that list only
+    supplies the alternative id (``ensembl_id``, empty when the gene is not listed; ``listed`` says which).  A
+    listed alternative id outside ``tfs``, or a var index in ``tfs`` without ``is_tf``, contradicts the extract's
+    rule and raises."""
+    tfs = common.lambert_tfs() if tfs is None else tfs
+    diff = ((meta_ex.get("genes") or {}).get("index_differs_from_ensembl_id_column")) or []
+    alt = {str(d.get("index", "")): str(d.get("ensembl_id", "")) for d in diff}
+    idx = genes["ensembl_id"].astype(str)
+    in_list = idx.isin(tfs).to_numpy()
+    is_tf = genes["is_tf"].astype(bool).to_numpy()
+    if (in_list & ~is_tf).any():
+        raise ValueError(f"is_tf is false for Lambert TFs: {sorted(idx[in_list & ~is_tf])[:5]}")
+    out = []
+    for i, sym in zip(idx[is_tf & ~in_list], genes["symbol"].astype(str)[is_tf & ~in_list]):
+        a = alt.get(i, "")
+        if a and a not in tfs:
+            raise ValueError(f"{i}: is_tf, but neither its var index nor its ensembl_id column id {a} is a Lambert TF")
+        out.append({"symbol": sym, "index": i, "ensembl_id": a, "listed": bool(a)})
+    return sorted(out, key=lambda r: r["symbol"])
+
+
 def run_dataset(dataset: str, extract_root: Path | None = None, out: Path | None = None,
                 nnz_per_chunk: int = NNZ_PER_CHUNK, ref_pairs: pd.DataFrame | None = None) -> dict:
     """Block sums, gene tables and design rows of one dataset; returns its meta.
 
-    ``ref_pairs`` (``reference_pairs`` format) replaces the CollecTRI pairs of the edge-set sizes (tests).
+    ``ref_pairs`` (``reference_pairs`` format) replaces the CollecTRI pairs of the edge-set sizes (tests).  The
+    meta's ``git_state`` and ``code_state`` (``common.stage_code_state``) are taken before anything is written;
+    neither enters a staleness key or a compared output.
     """
     t0 = time.time()
+    git = common.git_state()
+    code = common.stage_code_state()
     base = _extract_base(dataset, extract_root)
     pe = ex.paths(dataset, base)
     for k in ("cells", "genes", "decontx", "raw", "meta"):
@@ -1269,38 +1746,45 @@ def run_dataset(dataset: str, extract_root: Path | None = None, out: Path | None
     ref_source = "supplied by the caller"
     if ref_pairs is None:
         ref_pairs, ref_source = reference_pairs(), "CollecTRI non-complex pairs (inputs.load_collectri)"
+    ident = extract_identity(dataset, base, meta_ex)
     po = paths(dataset, out)
     common.ensure_dir(po["dir"])
     n_rows = len(blocks) + int((blocks["n_extracted"] > blocks["n_in_cap"]).sum())
     est_gb = 2 * len(blocks) * len(genes) * (7 * 8 + 2 * 4) / 2**30
     common.check_free_space(po["dir"], MIN_FREE_GB + est_gb)
-    _say(f"{dataset}: {len(cells)} cells, {len(blocks)} blocks ({n_rows} accumulator rows), {len(genes)} genes "
+    _say(f"{dataset}: {len(cells)} cells, {len(blocks)} blocks (>= {n_rows} accumulator rows), {len(genes)} genes "
          f"(<= {est_gb:.2f} GiB of sums)")
-    attrs = block_sums(dataset, cells, genes, blocks, cell_block, base, po["sums"], nnz_per_chunk)
+    attrs = block_sums(dataset, cells, genes, blocks, cell_block, base, po["sums"], nnz_per_chunk,
+                       ident.get("counts_content_sha256"))
     eligibility = st.regime_eligibility(blocks, dataset)
     sg, dg, uni = gene_tables(po["sums"], blocks, genes, dataset, eligibility)
     edges = edge_set_rows(po["sums"], blocks, genes, dataset, eligibility, dg, ref_pairs)
     _write_parquet(blocks, po["blocks"])
-    _write_parquet(genes.reset_index(drop=True), po["genes"])
+    _write_parquet(genes[ex.GENE_COLUMNS].reset_index(drop=True), po["genes"])
     _write_parquet(sg, po["state_genes"])
     _write_parquet(dg, po["dataset_genes"])
     design = design_tables(cells, blocks, xblocks, uni, meta_ex, dataset, edges, block_runs)
     for name, df in design.items():
         _write_csv(df, po["design"] / f"{name}.csv")
-    viol = two_gene_violations(po["dir"])
+    viol = two_gene_violations(po["dir"], dataset)
     if viol:
         raise RuntimeError(f"{dataset}: outcome-blindness check failed: {viol}")
     files = {p.relative_to(po["dir"]).as_posix(): common.sha256_file(p)
              for p in sorted(po["dir"].rglob("*")) if p.is_file() and p.name != po["meta"].name}
     source = {k: v for k, v in (meta_ex.get("source") or {}).items() if k != "path"}
-    meta = {"dataset": dataset, "created": dt.datetime.now().isoformat(timespec="seconds"),
-            "git_head": common.git_head(), "extract_dir": display_path(pe["dir"]),
-            "extract_meta_sha256": common.sha256_file(pe["meta"]),
-            "extract_source": source,
+    used = prespecified_used()
+    meta = {"dataset": dataset, "version": VERSION, "created": dt.datetime.now().isoformat(timespec="seconds"),
+            "git_head": git["git_head"], "git_state": git, "code_state": code, "extract_dir": display_path(pe["dir"]),
+            "extract_canonical": _same_path(pe["dir"], ex.extract_dir(dataset)),
+            "extract_identity": ident, "extract_source": source,
             "extract_selection_sha256": (meta_ex.get("selection") or {}).get("selection_sha256"),
+            "extraction_cap": extraction_cap(dataset),
             "extract_block_table": xblocks is not None,
             "extract_block_runs": block_runs is not None,
             "ig_tr_diagnostic": meta_ex.get("ig_tr_diagnostic"),
+            "tf_by_alternative_id": tf_by_alternative_id(genes, meta_ex),
+            "broad_class": {"coverage": (meta_ex.get("design_for_g1") or {}).get("broad_class_coverage"),
+                            "pooling": broad_class_pooling(cells, blocks)},
             "n_cells": int(len(cells)), "n_genes": int(len(genes)), "n_blocks": int(len(blocks)),
             "block_sums": {k: v for k, v in attrs.items() if k not in ("x", "l", "L")},
             "analysis_states": analysis_states(eligibility, dataset),
@@ -1309,11 +1793,12 @@ def run_dataset(dataset: str, extract_root: Path | None = None, out: Path | None
             "j_min_candidates": list(J_MIN_CANDIDATES),
             "reference_pairs": {"source": ref_source, "n_pairs": int(len(ref_pairs)),
                                 "sha256": _hash_list(ref_pairs["tf_symbol"] + "|" + ref_pairs["target_symbol"])},
-            "prespecified_used": _prespecified_used(),
-            "prespecified_used_sha256": hashlib.sha256(common.canonical_json(_prespecified_used()).encode())
-            .hexdigest(),
+            "prespecified_used": used["keys"], "prespecified_used_sha256": used["hash"],
             "two_gene_check": "passed", "wall_s": round(time.time() - t0, 2),
             "peak_rss_mib": round(_peak_rss_mib(), 1), "outputs_sha256": files}
+    viol = meta_violations(meta)
+    if viol:
+        raise RuntimeError(f"{dataset}: outcome-blindness check failed: {viol}")
     common.write_json(meta, po["meta"])
     _say(f"{dataset}: done in {meta['wall_s']:.1f} s (peak RSS {meta['peak_rss_mib']:.0f} MiB)")
     return meta
@@ -1328,7 +1813,7 @@ def _sort_table(name: str, df: pd.DataFrame) -> pd.DataFrame:
     keys = {"qc": ["dataset", "order"], "blocks": ["dataset", "block_id"], "states": ["dataset", "label"],
             "state_review": ["dataset", "stratum", "state"], "universe": ["dataset"], "edge_sets": ["dataset"],
             "donors": ["dataset", "donor", "stratum"], "libraries": ["dataset", "stratum", "state"],
-            "runs": ["dataset", "block_id", "run"]}[name]
+            "runs": ["dataset", "block_id", "run"], "run_ladder": ["dataset", "block_id", "rung_order", "run"]}[name]
     return df.sort_values(keys, kind="mergesort").reset_index(drop=True)
 
 
@@ -1336,35 +1821,143 @@ def stored_datasets(out: Path | None = None) -> list[str]:
     return [d for d in DATASETS + SMOKE_DATASETS if (paths(d, out)["design"] / "blocks.csv").exists()]
 
 
+def _text(v) -> str:
+    """A stored value as text ('' when blank; an integral float without '.0')."""
+    if v is None or v is pd.NA or (isinstance(v, float) and np.isnan(v)):
+        return ""
+    if isinstance(v, (float, np.floating)) and float(v).is_integer():
+        return str(int(v))
+    return str(v)
+
+
+def _lineage_extract_identity(dataset: str) -> dict | None:
+    """``pseudotime.extract_identity`` of the canonical extract of ``dataset`` (its meta and the content hashes of
+    the cell and gene columns the pseudotime stage reads; no count is read), None when that extract is absent (a
+    release copy without the external data) and {} when it cannot be read."""
+    from ..leadlag import pseudotime as ptime
+    if not ex.paths(dataset)["meta"].exists():
+        return None
+    try:
+        return ptime.extract_identity(dataset)
+    except (OSError, ValueError) as e:
+        _say(f"WARNING: the {dataset} extract identity cannot be read ({e}); its lineages are marked stale")
+        return {}
+
+
+def pseudotime_stale(lt: pd.DataFrame | None) -> dict:
+    """{lineage: [field, ...]} for the rows of pseudotime's ``design_lineages.csv`` that are not current, by the
+    checks of ``pseudotime.diagnostics_problems``: ``version`` against ``pseudotime.VERSION``,
+    ``prespecified_<section>_sha256`` against ``pseudotime.prespecified_hashes()`` and, for a row made from the
+    canonical extract of its dataset while that extract is present, ``extract_<key>`` against
+    ``pseudotime.extract_identity`` (``EXTRACT_ID_KEYS``); a missing column or value differs, and a lineage that
+    PRESPECIFIED does not name is stale by ``lineage``.  Empty: every row is current (or there is no table).
+
+    Nothing is refused: in a full rerun the driver runs ``marginals all`` (and its ``tables``) before the pseudotime
+    stage, so the G1 summary marks a stale row (sections 5, 7 and 11) and the run record lists it."""
+    from ..leadlag import pseudotime as ptime
+    if lt is None or not len(lt) or "lineage" not in lt.columns:
+        return {}
+    lins = common.PRESPECIFIED["leadlag"]["lineages"]
+    want = {"version": ptime.VERSION} | {f"prespecified_{s}_sha256": h for s, h in ptime.prespecified_hashes().items()}
+    idents, out = {}, {}
+    for _, r in lt.iterrows():
+        lin = _text(r["lineage"])
+        diff = [c for c, v in want.items() if _text(r.get(c)) != v]
+        if lin not in lins:
+            diff.insert(0, "lineage")
+        elif _flag(r, "extract_canonical"):
+            ds = lins[lin]["dataset"]
+            if ds not in idents:
+                idents[ds] = _lineage_extract_identity(ds)
+            if idents[ds] is not None:
+                diff += [f"extract_{k}" for k in ptime.EXTRACT_ID_KEYS
+                         if _text(r.get(f"extract_{k}")) != _text(idents[ds].get(k))]
+        if diff:
+            out[lin] = diff
+    return out
+
+
+def _lineage_id_columns() -> list[str]:
+    """The columns of ``design_lineages.csv`` that ``pseudotime_stale`` compares."""
+    from ..leadlag import pseudotime as ptime
+    return (["version"] + [f"prespecified_{s}_sha256" for s in ptime.prespecified_hashes()]
+            + [f"extract_{k}" for k in ptime.EXTRACT_ID_KEYS])
+
+
 def read_pseudotime(pseudotime_dir: Path | None = None, lineages_table: Path | None = None,
                     tables_dir: Path | None = None) -> dict:
     """Outputs of ``sagmb.leadlag.pseudotime`` that the G1 summary shows, where present: ``design_lineages.csv``
-    and, per lineage, ``tissue_state_counts.csv``, ``donors.csv`` and the path of ``gene_split.csv``."""
+    and, per lineage, ``tissue_state_counts.csv``, ``donors.csv`` and the path of ``gene_split.csv``; ``stale``:
+    the rows of the lineage table that are not current (``pseudotime_stale``); ``gene_split_unusable``: the gene
+    splits without the integer columns the E2 counts read (an earlier pseudotime version; no E2 rows);
+    ``gene_split_unchecked``: lineages with a gene split but no row in the lineage table."""
     pdir = Path(pseudotime_dir) if pseudotime_dir is not None else common.OUT / "pseudotime"
     lt = Path(lineages_table) if lineages_table is not None else \
         Path(tables_dir if tables_dir is not None else common.TABLES) / "design_lineages.csv"
     pt = {"dir": pdir, "display": display_path(pdir), "lineages_display": display_path(lt), "lineages": None,
-          "tissue_state_counts": {}, "donors": {}, "gene_split": {}}
+          "tissue_state_counts": {}, "donors": {}, "gene_split": {}, "gene_split_unusable": {}}
     if lt.exists():
-        pt["lineages"] = pd.read_csv(lt, keep_default_na=False, na_values=[""])
+        # identity columns as text, so a hash or version is compared as written
+        pt["lineages"] = pd.read_csv(lt, keep_default_na=False, na_values=[""],
+                                     dtype={c: str for c in _lineage_id_columns()})
     for lin in common.PRESPECIFIED["leadlag"]["lineages"]:
         d = pdir / lin
         for key in ("tissue_state_counts", "donors"):
             if (d / f"{key}.csv").exists():
                 pt[key][lin] = pd.read_csv(d / f"{key}.csv", keep_default_na=False, na_values=[""])
         if (d / "gene_split.csv").exists():
-            pt["gene_split"][lin] = d / "gene_split.csv"
+            miss = [c for c in GENE_SPLIT_READ if c not in _columns(d / "gene_split.csv")]
+            if miss:
+                pt["gene_split_unusable"][lin] = f"gene_split.csv without the integer columns {', '.join(miss)}"
+            else:
+                pt["gene_split"][lin] = d / "gene_split.csv"
+    tab = pt["lineages"]
+    pt["stale"] = pseudotime_stale(tab)
+    listed = set(tab["lineage"].astype(str)) if tab is not None and "lineage" in tab.columns else set()
+    pt["gene_split_unchecked"] = sorted(set(pt["gene_split"]) - listed)
     return pt
 
 
 def write_tables(datasets: list[str], out: Path | None = None, tables_dir: Path | None = None,
                  reports_dir: Path | None = None, pseudotime_dir: Path | None = None,
-                 lineages_table: Path | None = None, ref_pairs: pd.DataFrame | None = None) -> dict:
+                 lineages_table: Path | None = None, ref_pairs: pd.DataFrame | None = None,
+                 extract_root: Path | None = None) -> dict:
     """Combine the per-dataset design rows into ``design_*.csv`` (plus the E2 counts from pseudotime's gene split)
-    and write the G1 summary; returns the paths."""
+    and write the G1 summary and its run record; returns the paths.
+
+    Refuses (RuntimeError, nothing written) when a dataset's stored outputs have no meta or are stale
+    (``stale_reasons``); the extract identity is checked against ``extract_root`` when given, else against the
+    canonical extract when the outputs were made from it.  The combined tables are checked against the allowlist
+    in a staging directory and moved into ``tables_dir`` only when every one passes (a violation also writes
+    nothing).  The run record's ``git_state`` and ``code_state`` (``common.stage_code_state``: inside a
+    ``reproduce_all`` run the driver's code state, which ``git_state`` cannot give there) are taken before anything
+    is written, so they describe the code and not the stage's own outputs in the tracked tables directory.  Stale
+    pseudotime outputs are not refused but marked (``pseudotime_stale``): in the summary, by a printed warning and
+    under ``pseudotime_stale`` in the run record.
+    """
+    git = common.git_state()
+    code = common.stage_code_state()
     td = Path(tables_dir) if tables_dir is not None else common.TABLES
     rd = Path(reports_dir) if reports_dir is not None else common.REPORTS
+    metas, problems = {}, []
+    for d in datasets:
+        mp = paths(d, out)["meta"]
+        if not mp.exists():
+            problems.append(f"{d}: no {mp.name}")
+            continue
+        metas[d] = json.loads(mp.read_text())
+        base = _extract_base(d, extract_root)
+        check = extract_root is not None or bool(metas[d].get("extract_canonical"))
+        problems += [f"{d}: {x}" for x in stale_reasons(metas[d], d, base, check_extract=check)]
+    if problems:
+        raise RuntimeError("refusing to write the design tables: " + "; ".join(problems)
+                           + f" (rerun python -m sagmb.data.marginals <dataset>)")
     pt = read_pseudotime(pseudotime_dir, lineages_table, td)
+    if pt["stale"]:
+        _say("WARNING: stale pseudotime outputs (marked in the G1 summary; rerun the pseudotime stage, then "
+             "'tables'): " + "; ".join(f"{k} ({', '.join(v)})" for k, v in pt["stale"].items()))
+    for lin, why in sorted(pt["gene_split_unusable"].items()):
+        _say(f"WARNING: no E2 counts for {lin}: {why} (an earlier pseudotime version)")
     tabs = {}
     for name in DESIGN_TABLES:
         parts = []
@@ -1376,21 +1969,41 @@ def write_tables(datasets: list[str], out: Path | None = None, tables_dir: Path 
         if name == "edge_sets":
             e2 = e2_rows(datasets, out, pt, ref_pairs)
             parts = [_edge_frame(x.to_dict("records")) for x in parts + ([e2] if len(e2) else [])]
+        parts = [x for x in parts if len(x)] or parts[:1]
         df = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
         tabs[name] = _sort_table(name, df) if len(df) else df
-    written = {}
-    for name, df in tabs.items():
-        p = td / f"design_{name}.csv"
-        _write_csv(df, p)
-        written[name] = p
-    viol = [v for p in written.values() for v in table_violations(p)]
-    if viol:
-        raise RuntimeError(f"outcome-blindness check of the design tables failed: {viol}")
+    allow = allowed_outputs()["tables"]
+    common.ensure_dir(td)
+    with tempfile.TemporaryDirectory(prefix=".design_staging_", dir=td) as tmp:
+        staged = {}
+        for name, df in tabs.items():
+            staged[name] = Path(tmp) / f"design_{name}.csv"
+            _write_csv(df, staged[name])
+        viol = [v for n, p in staged.items()
+                for v in table_violations(p) + column_violations(p, allow[f"design/{n}.csv"])]
+        if viol:
+            raise RuntimeError(f"outcome-blindness check of the design tables failed: {viol}")
+        written = {}
+        for name, p in staged.items():
+            written[name] = td / p.name
+            os.replace(p, written[name])
     rep = rd / REPORT_NAME
     common.ensure_dir(rd)
-    metas = {d: json.loads(paths(d, out)["meta"].read_text()) for d in datasets if paths(d, out)["meta"].exists()}
     rep.write_text(g1_summary(tabs, datasets, td, metas, pt))
     written["report"] = rep
+    used = prespecified_used(TABLES_KEYS)
+    run = {"created": dt.datetime.now().isoformat(timespec="seconds"), "version": VERSION,
+           "git_state": git, "code_state": code, "report": display_path(rep),
+           "report_sha256": common.sha256_file(rep), "tables_dir": display_path(td), "pseudotime": pt["display"],
+           "lineages_table": pt["lineages_display"], "pseudotime_stale": pt["stale"],
+           "pseudotime_gene_split_unusable": pt["gene_split_unusable"],
+           "pseudotime_gene_split_unchecked": pt["gene_split_unchecked"],
+           "prespecified_used": used["keys"], "prespecified_used_sha256": used["hash"],
+           "datasets": {d: {k: m.get(k) for k in ("created", "git_head", "git_state", "code_state",
+                                                  "prespecified_used_sha256", "extract_identity", "extract_dir")}
+                        for d, m in metas.items()}}
+    common.write_json(run, rd / REPORT_RUN_NAME)
+    written["report_run"] = rd / REPORT_RUN_NAME
     return written
 
 
@@ -1439,15 +2052,279 @@ def _lineage_cells(blocks: pd.DataFrame) -> pd.DataFrame:
                                        "n_tissues", "n_eligible_blocks"])
 
 
-def _report_date(metas: dict) -> str:
-    days = sorted(str((m or {}).get("created", ""))[:10] for m in metas.values() if (m or {}).get("created"))
-    return f"(marginals runs of {days[-1]})" if days else "(no marginals run date recorded)"
+def _fmt_median(v: pd.Series) -> str:
+    """The median of counts as text: an integer, or one decimal when it is the mean of two middle values."""
+    if not len(v):
+        return ""
+    m = float(pd.Series(v).astype(float).median())
+    return f"{m:,.0f}" if m.is_integer() else f"{m:,.1f}"
+
+
+def _pct(a: int, b: int) -> str:
+    return f"{100.0 * a / b:.2f}%" if b else "n/a"
+
+
+def _broad_class_lines(dataset: str, bc: dict) -> list[str]:
+    """The broad_cell_class sensitivity sentences of one dataset from its meta (``broad_class``: the extract's
+    coverage counts and ``broad_class_pooling``)."""
+    cov, pool = bc.get("coverage") or {}, bc.get("pooling") or {}
+    n_min, cap = cov.get("block_min_cells", _shared()["block_min_cells"]), _shared()["block_cap"]
+    out = []
+    for s in ("3p", "5p"):
+        c, q = cov.get(s), pool.get(s)
+        if not c and not q:
+            continue
+        txt = f"Broad-class sensitivity ({dataset}, {s}): "
+        if c:
+            miss, qc = int(c["of_which_not_in_extraction_set"]), int(c["qc_cells_in_eligible_broad_blocks"])
+            txt += (f"{miss:,} of the {qc:,} QC cells ({_pct(miss, qc)}) of eligible broad-class blocks (donor x "
+                    f"tissue x broad_cell_class with >= {n_min} QC cells; {int(c['broad_blocks_eligible']):,} blocks) "
+                    f"are absent from the coarser sensitivity because they belong to source-label blocks with fewer "
+                    f"than {n_min} cells. ")
+        if q:
+            txt += (f"The coarser blocks pool the per-label capped subsamples, so they are neither capped at {cap} "
+                    f"nor proportional to the broad class's label mix: of the {q['n_broad_blocks']:,} pooled blocks "
+                    f"(in_cap cells of every extracted label block, lineage blocks below {n_min} cells included; "
+                    f"pooled blocks whose label blocks hold >= {n_min} QC cells), {q['n_over_block_cap']:,} hold "
+                    f"more than {cap} in_cap cells (max {q['max_in_cap']:,})")
+            if q.get("n_multi_label"):
+                txt += (f", and the {q['n_multi_label']:,} with >= 2 labels differ from the QC-proportional label "
+                        f"mix by a total-variation distance of median {q['tv_median']:.2f} (90th percentile "
+                        f"{q['tv_q90']:.2f}, max {q['tv_max']:.2f})")
+            txt += "."
+        out.append(txt.rstrip() + "\n")
+    return out
+
+
+def _donors_by_state(bl: pd.DataFrame, dataset: str, stratum: str) -> pd.Series:
+    """Donors with an eligible block of each state (stratum ``stratum``), most first."""
+    b = bl[(bl["dataset"] == dataset) & (bl["stratum"] == stratum) & bl["state"].notna() & _as_bool(bl["eligible"])]
+    n = b.groupby("state")["donor"].nunique()
+    return n.sort_index().sort_values(ascending=False, kind="mergesort")
+
+
+def _j_min_reach(bl: pd.DataFrame, dataset: str) -> list[str]:
+    """Which analysis states can reach each J_min candidate (donors with an eligible 3p block >= J)."""
+    reg = set(bl.loc[(bl["dataset"] == dataset) & _as_bool(bl["regime_eligible"]), "state"].dropna())
+    n = _donors_by_state(bl, dataset, st.ELIGIBILITY_STRATUM)
+    n = n[n.index.isin(reg)]
+    out = [f"States that can reach each J_min candidate ({dataset}; analysis states by donors with an eligible 3p "
+           "block; an E1 edge needs >= 2 such states):"]
+    for J in J_MIN_CANDIDATES:
+        ok = n[n >= J]
+        if len(ok) == len(n):
+            out.append(f"- J_min = {J}: all {len(n)} analysis states.")
+        else:
+            out.append(f"- J_min = {J}: {len(ok)} of {len(n)} analysis states"
+                       + (": " + ", ".join(f"{k} ({int(v)})" for k, v in ok.items()) if len(ok) else "") + ".")
+    return out
+
+
+def _label_fates_text(sts: pd.DataFrame, labels) -> str:
+    parts = []
+    for lab in labels:
+        f = sts[sts["label"] == lab]
+        if not len(f):
+            parts.append(f"{lab} (not in the data)")
+            continue
+        parts.append(f"{lab} (" + "; ".join(f"{r.dataset}: {r.fate}, {int(r.n_cells):,} QC cells"
+                                            for r in f.itertuples()) + ")")
+    return "; ".join(parts)
+
+
+def _generic_text(sts: pd.DataFrame, bl: pd.DataFrame, labels, datasets: list[str]) -> str:
+    """Generic labels dropped by definition: their QC cells and, per dataset with a regime rule, the donors with an
+    eligible 3p block of the label and whether the label would pass the rule as a state of its own."""
+    parts = []
+    for lab in labels:
+        f = sts[(sts["label"] == lab) & (sts["fate"] == "dropped_generic")]
+        if not len(f):
+            parts.append(f"{lab} (not in the data)")
+            continue
+        bits = []
+        for r in f.itertuples():
+            rule = st.regime_rule(r.dataset) if r.dataset in datasets else None
+            b = bl[(bl["dataset"] == r.dataset) & (bl["cell_type"] == lab) & (bl["stratum"] == st.ELIGIBILITY_STRATUM)
+                   & _as_bool(bl["eligible"])]
+            t = f"{r.dataset}: {int(r.n_cells):,} QC cells, {b['donor'].nunique()} donors with an eligible 3p block"
+            if rule is not None:
+                t += (" (would pass" if b["donor"].nunique() >= rule["min_donors"] else " (would not pass") + \
+                     f" the regime rule '{rule['text']}' as a state)"
+            bits.append(t)
+        parts.append(f"{lab} (" + "; ".join(bits) + ")")
+    return "; ".join(parts)
+
+
+def _ladder_text(ladder: pd.DataFrame | None, dataset: str) -> str:
+    if ladder is None or not len(ladder):
+        return ""
+    lad = ladder[ladder["dataset"] == dataset]
+    if not len(lad):
+        return ""
+    tot = lad.groupby(["rung_order", "rung"])["n_cells"].sum().reset_index().sort_values("rung_order")
+    return "; run-split ladder: " + ", ".join(f"{r.rung} {int(r.n_cells):,}" for r in tot.itertuples())
+
+
+def _five_prime_lines(bl: pd.DataFrame, datasets: list[str]) -> list[str]:
+    """The 5' stratum: descriptive only, restricted to the 3'-regime-eligible states; donors with 5' cells and the
+    most donors with an eligible 5' block of one 3'-regime-eligible state, against the regime rule (a state that
+    is not eligible in 3' never enters, whatever its 5' donors); a dataset without a regime rule counts every
+    state."""
+    out = []
+    for d in datasets:
+        b5 = bl[(bl["dataset"] == d) & (bl["stratum"] == "5p") & (bl["n_qc"].astype(float) > 0)]
+        if not len(b5):
+            continue
+        rule = st.regime_rule(d)
+        n = _donors_by_state(bl, d, "5p")
+        if rule is not None:
+            n = n[n.index.isin(set(bl.loc[(bl["dataset"] == d) & _as_bool(bl["regime_eligible"]), "state"].dropna()))]
+        top = int(n.iloc[0]) if len(n) else 0
+        states = ", ".join(k for k, v in n.items() if int(v) == top) if top else "none"
+        t = (f"- **5' stratum ({d}).** {_shared()['assay_sensitivity']}: descriptive only"
+             + (", restricted to the 3'-regime-eligible states" if rule is not None else "")
+             + f". {b5['donor'].nunique()} donors have 5' QC cells; at most {top} donors have an eligible 5' block of "
+             + ("one of these states" if rule is not None else "one state") + f" ({states})")
+        if rule is not None:
+            t += (", so no regime is eligible in 5' alone" if top < rule["min_donors"] else
+                  ", which would meet the regime rule, but 5' stays descriptive") + f" (rule: '{rule['text']}')"
+        out.append(t + ".")
+    return out or ["- **5' stratum.** No 5' blocks in these datasets."]
+
+
+# Section 7: the gate-G1 quantities of pseudotime's design_lineages.csv (root rule A5 = D5, B4 half placebos = D6,
+# ordering libraries = D7, two-group placebo = D9), one table per topic with one column per lineage; a column the
+# table lacks is left out and a topic without any of its columns is skipped.  The flags are read as stored (the
+# thresholds are pseudotime's, from the PRESPECIFIED keys named in each title).
+PSEUDOTIME_G1_TABLES = (
+    ("Root rule A5 and the full-data ordering (leadlag.dpt.root, leadlag.gap_flag; flagged runs are kept)",
+     ["root_state", "terminal_state", "n_root_state", "n_root_extreme", "root_dc1_auc", "root_auc_flag",
+      "root_dc1_rank", "root_share_beyond", "n_components", "components_flag", "n_nonfinite", "gap", "gap_flag",
+      "plasmode_dc1_auc", "plasmode_auc_flag"]),
+    ("Ordering libraries (leadlag.ordering_library): lib_O and lib_O2 (cells with a library <= 0 are excluded from "
+     "that ordering), the E-gene share of lib_decontx_nondom, and the Spearman of each sensitivity ordering (lib_nonE, "
+     "the shared library lib_decontx_nondom, all tissues) and of the plasmode with the primary u; O and O2 genes of a "
+     "dominant class (ig) stay ordering features but are outside lib_O and lib_O2 (n_O_outside_library, "
+     "n_O2_outside_library)",
+     ["n_lib_O_excluded", "lib_O_min", "lib_O_q05", "lib_O_median", "n_lib_O2_excluded", "lib_O2_min", "lib_O2_q05",
+      "lib_O2_median", "lib_E_share_median", "lib_E_share_q90", "lib_nonE_spearman", "shared_lib_spearman",
+      "sensitivity_spearman", "plasmode_spearman", "n_hvg", "n_hvg_plasmode", "hvg_all_of_O2", "n_O_outside_library",
+      "n_O2_outside_library"]),
+    ("Placebo orderings (leadlag.placebo_orderings): Spearman with the primary u of the random projections (median "
+     "|rho|), the library-size rank and the two-group orderings; the full-data B4 identity (minimum Spearman of the "
+     "B4 construction with the stored projection placebo, largest relative score error); B4 stability in the halves "
+     "(Spearman of each half's placebo with the full-data placebo on the half's cells)",
+     ["proj_placebo_abs_spearman_median", "libsize_placebo_spearman", "n_two_group", "two_group_spearman_median",
+      "b4_full_spearman_min", "b4_full_max_rel_error", "donor_half_proj_placebo_spearman_median",
+      "donor_half_proj_placebo_spearman_min", "donor_half_libsize_placebo_spearman_median",
+      "cell_half_proj_placebo_spearman_median", "cell_half_proj_placebo_spearman_min"]),
+    ("Half-samples (leadlag.half_samples, leadlag.donor_rule, leadlag.half_state_min): Spearman of each half's u "
+     "with the full-data u, Kish effective donors, and the halves flagged for a small state, for the DC1 AUC of the "
+     "half's own A5 root or for a disconnected kNN graph (all kept)",
+     ["n_donors_rule", "donor_rule_pass", "fallback", "donor_halves_design", "donor_halves_done",
+      "donor_half_spearman_min", "donor_half_spearman_median", "donor_half_kish_min", "donor_half_kish_median",
+      "donor_halves_state_flagged", "donor_halves_auc_flagged", "donor_halves_components_flagged",
+      "cell_halves_done", "cell_half_spearman_min", "cell_half_spearman_median", "cell_halves_state_flagged",
+      "cell_halves_auc_flagged", "cell_halves_components_flagged"]),
+)
+
+
+def _by_lineage(lt: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
+    """``cols`` of the lineage table, one row per field and one column per lineage."""
+    return lt.set_index("lineage")[cols].T.reset_index().rename(columns={"index": "field"})
+
+
+def _count(v) -> int:
+    """A stored count, 0 when blank."""
+    v = pd.to_numeric(pd.Series([v]), errors="coerce").iloc[0]
+    return 0 if pd.isna(v) else int(v)
+
+
+def _flag(r: pd.Series, col: str) -> bool:
+    return col in r.index and bool(_as_bool(pd.Series([r[col]])).iloc[0])
+
+
+def _pseudotime_flags(r: pd.Series) -> list[str]:
+    """The flags of one lineage row of design_lineages.csv as phrases (empty: nothing flagged)."""
+    out = []
+    if _flag(r, "root_auc_flag"):
+        out.append(f"full-data DC1 AUC {_fmt(r['root_dc1_auc'])} flagged by leadlag.dpt.root (an orientation caveat)")
+    if _flag(r, "components_flag"):
+        out.append(f"full-data kNN graph with {_fmt(r.get('n_components'))} connected components")
+    if _count(r.get("n_nonfinite")):
+        out.append(f"{_fmt(r['n_nonfinite'])} cells with non-finite DPT excluded")
+    if _flag(r, "gap_flag"):
+        out.append(f"gap {_fmt(r['gap'])} flagged by leadlag.gap_flag")
+    if _flag(r, "plasmode_auc_flag"):
+        out.append(f"plasmode DC1 AUC {_fmt(r['plasmode_dc1_auc'])} flagged")
+    for lib, text in (("O", "the O ordering"), ("O2", "the plasmode ordering")):
+        if _count(r.get(f"n_lib_{lib}_excluded")):
+            out.append(f"{_fmt(r[f'n_lib_{lib}_excluded'])} cells with lib_{lib} <= 0 excluded from {text}")
+    if str(r.get("donor_rule_pass", "")) not in ("", "nan", "None") and not _flag(r, "donor_rule_pass"):
+        why = [f"{_fmt(r['n_donors_rule'])} donors meet it"] if _fmt(r.get("n_donors_rule")) else []
+        why += [f"fallback: {r['fallback']}"] if _fmt(r.get("fallback")) not in ("", "nan") else []
+        out.append("donor rule not met" + (f" ({'; '.join(why)})" if why else ""))
+    for kind in ("donor", "cell"):
+        done = _count(r.get(f"{kind}_halves_done"))
+        for col, text in (("auc_flagged", "AUC-flagged"), ("components_flagged", "with a disconnected kNN graph")):
+            k = _count(r.get(f"{kind}_halves_{col}"))
+            if k:
+                out.append(f"{k:,} of {done:,} {kind} halves {text}")
+        k = _count(r.get(f"{kind}_halves_state_flagged"))
+        if k:
+            n = _count(r.get("donor_halves_design")) if kind == "donor" else done
+            out.append(f"{k:,} of {n:,} {kind} halves with a state below leadlag.half_state_min"
+                       + (" (whole design)" if kind == "donor" else ""))
+    return out
+
+
+def _stale_text(stale: dict) -> str:
+    """'B_plasma (version, prespecified_leadlag_sha256); mono_macro (...)' (``pseudotime_stale``, table order)."""
+    return "; ".join(f"{lin} ({', '.join(fields)})" for lin, fields in stale.items())
+
+
+def _e2_lineage_label(lineage: str, pt: dict) -> str:
+    """The lineage of an E2 row as the summary shows it: marked when its pseudotime run is stale or unchecked."""
+    if lineage in (pt.get("stale") or {}):
+        return f"{lineage} (STALE)"
+    return f"{lineage} (not checked)" if lineage in (pt.get("gene_split_unchecked") or ()) else lineage
+
+
+def _e2_flag_lines(lineages: list[str], pt: dict) -> list[str]:
+    """Why E2 rows are marked (``_e2_lineage_label``); empty when none is."""
+    stale = [x for x in lineages if x in (pt.get("stale") or {})]
+    unchecked = [x for x in lineages if x not in stale and x in (pt.get("gene_split_unchecked") or ())]
+    out = []
+    if stale:
+        out.append(f"**STALE** E2 rows ({', '.join(stale)}): from the gene split of a pseudotime run that is not "
+                   "current (section 7); rerun the pseudotime stage, then `python -m sagmb.data.marginals tables`.\n")
+    if unchecked:
+        out.append(f"E2 rows not checked ({', '.join(unchecked)}): the lineage has a gene split but no row in "
+                   f"`{pt.get('lineages_display', 'design_lineages.csv')}`, so the currency of its pseudotime run is "
+                   "unknown.\n")
+    return out
+
+
+def _pseudotime_lines(lt: pd.DataFrame) -> list[str]:
+    """The G1 tables of section 7 (``PSEUDOTIME_G1_TABLES``) and the flags of each lineage."""
+    out = []
+    for title, cols in PSEUDOTIME_G1_TABLES:
+        have = [c for c in cols if c in lt.columns]
+        if have:
+            out += [f"{title}:\n", _md(_by_lineage(lt, have))]
+    if out:
+        out.append("Flags of the pseudotime stage (read from the table; every flagged run is kept):")
+        out += [f"- **{r['lineage']}**: " + ("; ".join(_pseudotime_flags(r)) or "nothing flagged") + "."
+                for _, r in lt.iterrows()]
+        out.append("")
+    return out
 
 
 def g1_summary(tabs: dict, datasets: list[str], tables_dir: Path, metas: dict | None = None,
                pt: dict | None = None) -> str:
     """The G1 design summary (markdown); every number is read from ``tabs``, the dataset metas and the pseudotime
-    outputs ``pt`` (``read_pseudotime``).  Paths are machine-neutral and the date is that of the runs."""
+    outputs ``pt`` (``read_pseudotime``).  Paths are machine-neutral and no run-specific value (date, git head,
+    timing) enters, so the same inputs give the same bytes; the run is recorded in ``REPORT_RUN_NAME``."""
     sh = _shared()
     metas = metas or {}
     pt = pt or {"display": "(not given)", "lineages": None, "tissue_state_counts": {}, "donors": {},
@@ -1456,14 +2333,17 @@ def g1_summary(tabs: dict, datasets: list[str], tables_dir: Path, metas: dict | 
     L = []
     w = L.append
     w("# G1 design summary (stage S1, outcome-blind)\n")
-    w(f"Generated by `python -m sagmb.data.marginals tables` {_report_date(metas)} from the design tables in "
+    w(f"Generated by `python -m sagmb.data.marginals tables` from the design tables in "
       f"`{display_path(tables_dir)}` (`design_*.csv`) and the pseudotime outputs in `{pt['display']}` (section 7). "
       "Every number below is read from those files; thresholds are quoted from PRESPECIFIED or the module constants. "
       "Only marginal and design quantities exist at this stage: no statistic involving two genes of the data was "
       "computed (the edge-set sizes of section 5 combine the reference with one-gene indicators).\n")
+    uncapped = [d for d in datasets if extraction_cap(d) is None]
     w(f"Datasets: {', '.join(datasets)}. Block = {sh['block']} (stratum separate), eligible with >= "
       f"{sh['block_min_cells']} QC cells; analysis cap {sh['block_cap']} cells per block, cap sensitivity "
-      f"{sh['block_cap_sensitivity']}.\n")
+      f"{sh['block_cap_sensitivity']}"
+      + (f"; {', '.join(uncapped)}: every QC cell of the eligible blocks is extracted "
+         "(shared.extract_cells_by_dataset), with the caps as nested subsets" if uncapped else "") + ".\n")
     qc, bl, sts, uni = tabs["qc"], tabs["blocks"], tabs["states"], tabs["universe"]
     don, lib, runs = tabs["donors"], tabs["libraries"], tabs["runs"]
     es, sr = tabs["edge_sets"], tabs["state_review"]
@@ -1494,7 +2374,7 @@ def g1_summary(tabs: dict, datasets: list[str], tables_dir: Path, metas: dict | 
         n_reg = int(tab["regime_eligible"].sum())
         donors_reg = el.loc[_as_bool(el["regime_eligible"]), "donor"].nunique()
         w(f"{n_reg} regime-eligible states; {donors_reg} donors have an eligible 3p block of a regime-eligible "
-          f"state; {el['donor'].nunique()} donors have any eligible 3p block.\n")
+          f"state; {el['donor'].nunique()} donors have an eligible 3p block with a state.\n")
         w(_md(tab, ["state", "regime_eligible", "n_donors_with_eligible_block", "n_eligible_blocks",
                     "n_cells_in_cap"]))
         dd = don[(don["dataset"] == d)]
@@ -1511,7 +2391,7 @@ def g1_summary(tabs: dict, datasets: list[str], tables_dir: Path, metas: dict | 
         rows.append({"dataset": d, "stratum": s, "blocks": len(b), "eligible_blocks": len(e),
                      "extracted_blocks": int(_as_bool(b["extracted"]).sum()),
                      "eligible_blocks_without_state": int(e["state"].isna().sum()),
-                     "median_n_qc_eligible": float(e["n_qc"].median()) if len(e) else np.nan,
+                     "median_n_qc_eligible": _fmt_median(e["n_qc"]),
                      f"eligible_blocks_over_cap_{sh['block_cap']}": int((e["n_qc"] > sh["block_cap"]).sum()),
                      f"eligible_blocks_over_cap_{sh['block_cap_sensitivity']}":
                          int((e["n_qc"] > sh["block_cap_sensitivity"]).sum()),
@@ -1519,15 +2399,27 @@ def g1_summary(tabs: dict, datasets: list[str], tables_dir: Path, metas: dict | 
                      "in_cap_eligible_blocks": ie, "in_cap_share_of_qc": ie / qe if qe else np.nan,
                      "cells_extracted": int(b["n_extracted"].sum()), "cells_in_cap": int(b["n_in_cap"].sum())})
     w(_md(pd.DataFrame(rows)))
+    for d in datasets:
+        bc = ((metas.get(d) or {}).get("broad_class")) or {}
+        for line in _broad_class_lines(d, bc):
+            w(line)
 
     w("## 4. Gene universe\n")
     w(f"U_k = protein-coding genes outside the classes {sh['universe_excluded_classes']} detected (decontX count > 0) "
       f"in >= {ths[0]:g} of state k's in_cap 3p cells of eligible blocks (sensitivities "
       f"{', '.join(f'{t:g}' for t in ths[1:])}); U = union over the analysis states (regime-eligible states; for "
-      "a dataset without a regime rule, every state with an eligible block). n_tfs = Lambert TFs in the set.\n")
+      "a dataset without a regime rule, every state with an eligible block). n_tfs = Lambert TFs in the set "
+      "(the extract's is_tf, matched by the var index or by the consortium ensembl_id column).\n")
     ucols = ["dataset", "state", "regime_eligible", "analysis_state", "n_donors", "n_cells"] + \
         [f"n_genes_{tlabel(t)}" for t in ths] + [f"n_tfs_{tlabel(t)}" for t in ths]
     w(_md(uni, ucols))
+    for d in datasets:
+        alt = (metas.get(d) or {}).get("tf_by_alternative_id") or []
+        if alt:
+            w(f"{d}: " + "; ".join(f"{r['symbol']} ({r['index']}) is a TF of the Lambert list only by its "
+                                   + (f"ensembl_id-column id {r['ensembl_id']}" if r.get("ensembl_id") else
+                                      "ensembl_id-column id (not among the ids the extract meta lists)")
+                                   for r in alt) + ".\n")
 
     w("## 5. Edge-set sizes\n")
     w(f"Reference pairs counted with one-gene quantities only (no statistic of two genes). Block detection: >= "
@@ -1557,11 +2449,23 @@ def g1_summary(tabs: dict, datasets: list[str], tables_dir: Path, metas: dict | 
                 tab[f"E1_edge_states_J{int(J)}"] = pv[J].to_numpy()
             w("E1 edge-states per analysis state:\n")
             w(_md(tab))
+        if _role(d) == "primary":
+            for line in _j_min_reach(bl, d):
+                w(line)
+            w("")
         e2 = e[e["edge_set"] == "E2 lineage detection"]
         if len(e2):
             w("E2 lineage-detection counts (before the R2_t screen):\n")
-            w(_md(e2, ["lineage", "detection_threshold", "n_pairs", "n_tfs", "n_targets"]))
-    if not len(es) or not (es["edge_set"] == "E2 lineage detection").any():
+            w(_md(e2.assign(lineage=[_e2_lineage_label(x, pt) for x in e2["lineage"]]),
+                  ["lineage", "detection_threshold", "n_pairs", "n_tfs", "n_targets"]))
+            for line in _e2_flag_lines(sorted(set(e2["lineage"])), pt):
+                w(line)
+    unusable = pt.get("gene_split_unusable") or {}
+    if unusable:
+        w("E2 lineage-detection counts not computed for " + "; ".join(f"{k} ({v})" for k, v in sorted(unusable.items()))
+          + ": an earlier pseudotime version; rerun the pseudotime stage, then `python -m sagmb.data.marginals "
+          "tables`.\n")
+    elif not len(es) or not (es["edge_set"] == "E2 lineage detection").any():
         w("E2 lineage-detection counts: no pseudotime gene split found in "
           f"`{pt['display']}`; rerun `python -m sagmb.data.marginals tables` after the pseudotime stage.\n")
 
@@ -1571,7 +2475,7 @@ def g1_summary(tabs: dict, datasets: list[str], tables_dir: Path, metas: dict | 
       f"source-label blocks and the units whose pooled in_cap cells exceed block_cap ({sh['block_cap']}; source "
       "labels merged into one state keep their own blocks and caps). Lexical parents are kept labels whose words "
       "occur, in order, in the state's name: a proxy for the Cell Ontology parent, which the extract does not "
-      "carry (it misses, e.g., regulatory T cell under CD4-positive, alpha-beta T cell).\n")
+      "carry (it misses the nestings that the names do not show).\n")
     nested_all = []
     for d in datasets:
         r = sr[sr["dataset"] == d] if len(sr) else sr
@@ -1606,6 +2510,13 @@ def g1_summary(tabs: dict, datasets: list[str], tables_dir: Path, metas: dict | 
                          "parents_regime_eligible"]))
 
     w("## 7. Lineages (pseudotime)\n")
+    stale = pt.get("stale") or {}
+    if stale:
+        w(f"**STALE**: the stored pseudotime outputs of {_stale_text(stale)} differ from the current pseudotime "
+          "module version, the hashes of the PRESPECIFIED keys the stage reads or the extract it read (the fields "
+          "named are columns of the lineage table); the quantities below, the flags in section 11 and the E2 rows "
+          "of these lineages in section 5 are those of the stored run. Rerun the pseudotime stage, then "
+          "`python -m sagmb.data.marginals tables`.\n")
     ll = common.PRESPECIFIED["leadlag"]
     w(f"Lineage cells: {ll['lineage_cells']}. Tissue rule: {ll['lineage_tissue_rule']} (applied by "
       "`sagmb.leadlag.pseudotime`). Lineage-state cells of the block table (3p, in_cap, any block size; before the "
@@ -1613,8 +2524,16 @@ def g1_summary(tabs: dict, datasets: list[str], tables_dir: Path, metas: dict | 
     w(_md(_lineage_cells(bl)))
     lt = pt.get("lineages")
     if lt is not None and len(lt):
-        w(f"Design quantities of the pseudotime stage (`{pt['lineages_display']}`; one column per lineage):\n")
-        w(_md(lt.set_index("lineage").T.reset_index().rename(columns={"index": "field"})))
+        w(f"Gate-G1 quantities of the pseudotime stage (`{pt['lineages_display']}`; one column per lineage):\n")
+        for line in _pseudotime_lines(lt):
+            w(line)
+        w(f"Every column of `{pt['lineages_display']}` (one column per lineage):\n")
+        w(_md(_by_lineage(lt, [c for c in lt.columns if c != "lineage"])))
+    listed = set(lt["lineage"].astype(str)) if lt is not None and len(lt) and "lineage" in lt.columns else set()
+    unlisted = sorted((set(pt.get("tissue_state_counts", {})) | set(pt.get("donors", {}))) - listed)
+    if unlisted:
+        w(f"Lineage files of {', '.join(unlisted)} are shown without a row in "
+          f"`{pt.get('lineages_display', 'design_lineages.csv')}`, so their currency is not checked.\n")
     for lin, tsc in sorted(pt.get("tissue_state_counts", {}).items()):
         w(f"**{lin}**: cells per tissue and state (`{pt['display']}/{lin}/tissue_state_counts.csv`).\n")
         w(_md(tsc))
@@ -1643,24 +2562,29 @@ def g1_summary(tabs: dict, datasets: list[str], tables_dir: Path, metas: dict | 
         w(_md(inel.head(25), ["dataset", "label", "state", "n_cells", "n_donors_with_eligible_block", "reason"]))
 
     w("## 9. Library composition\n")
-    w("lib = decontX library over non-dominant genes; dominant fraction = 1 - lib_decontx_nondom / lib_decontx_all "
-      "(Ig, haemoglobin, MT, RP genes over all source genes), in_cap cells of eligible blocks.\n")
+    w("lib = lib_decontx_nondom, the decontX library of shared.library_genes (the kept protein-coding genes "
+      "outside the dominant classes Ig, haemoglobin, MT and RP); non-library fraction = 1 - lib_decontx_nondom / "
+      "lib_decontx_all, the share of the counts over all source genes that lies outside the library genes "
+      "(dominant classes and every non-protein-coding gene); in_cap cells of eligible blocks.\n")
     for d, m in metas.items():
         ig = (m or {}).get("ig_tr_diagnostic") or {}
         if "n_ig_tr_biotype" in ig:
             w(f"{d}: {ig['n_not_caught']} of {ig['n_ig_tr_biotype']} IG_*/TR_* biotype source genes are not "
-              "classed as dominant by the regex (diagnostic only; they stay in the non-dominant library).\n")
+              "classed as dominant by the regex (diagnostic only; none is protein-coding, so none is a library "
+              "gene).\n")
     if len(lib):
-        lb = lib.sort_values(["dataset", "stratum", "dominant_fraction_median"], ascending=[True, True, False])
+        lb = lib.sort_values(["dataset", "stratum", "nonlibrary_fraction_median"], ascending=[True, True, False])
         w(_md(lb, ["dataset", "stratum", "state", "regime_eligible", "n_cells", "lib_decontx_nondom_q25",
-                   "lib_decontx_nondom_median", "lib_decontx_nondom_q75", "dominant_fraction_q25",
-                   "dominant_fraction_median", "dominant_fraction_q75"]))
+                   "lib_decontx_nondom_median", "lib_decontx_nondom_q75", "nonlibrary_fraction_q25",
+                   "nonlibrary_fraction_median", "nonlibrary_fraction_q75"]))
 
     w("## 10. 10X runs and the cap\n")
-    w(f"Per eligible block and 10X run: n_qc = QC cells of the run (exact for blocks with <= "
-      f"{sh['block_cap_sensitivity']} QC cells, every one of which is extracted; for larger blocks from the "
-      f"extract's block_runs table, blank without it), n_extracted (cap {sh['block_cap_sensitivity']}) and "
-      f"n_in_cap (cap {sh['block_cap']}); shares are within the block.\n")
+    w(f"Per eligible block and 10X run: n_qc = QC cells of the run (exact when every QC cell of the block is "
+      f"extracted: blocks with <= {sh['block_cap_sensitivity']} QC cells, and every block of a dataset extracted "
+      "without a cap; for larger blocks from the extract's block_runs table, blank without it), n_extracted (cap "
+      f"{sh['block_cap_sensitivity']}, none for a dataset extracted without a cap) and n_in_cap (cap "
+      f"{sh['block_cap']}); shares are within the block.\n")
+    ladder = tabs.get("run_ladder")
     for d in datasets:
         r = runs[runs["dataset"] == d] if len(runs) else runs
         if not len(r):
@@ -1668,35 +2592,49 @@ def g1_summary(tabs: dict, datasets: list[str], tables_dir: Path, metas: dict | 
         per = r.groupby("block_id").agg(n_runs=("n_runs", "first"), n_in_cap=("n_in_cap", "sum"))
         w(f"**{d}**: {len(per)} eligible blocks; {int((per['n_runs'] >= 2).sum())} with >= 2 10X runs among the "
           f"in_cap cells; {int(r['n_qc'].isna().sum())} block-runs without a QC count.\n")
-        if d == "kidney" or len(r) <= 30:
+        if _role(d) == "run_split_placebo" or len(r) <= 30:
             rr = r.copy()
             tot_cap = rr.groupby("block_id")["n_in_cap"].transform("sum")
             rr["share_qc"] = rr["n_qc"].astype(float) / rr["n_qc_block"].astype(float)
             rr["share_in_cap"] = rr["n_in_cap"] / tot_cap.where(tot_cap > 0)
             w(_md(rr, ["block_id", "state", "stratum", "n_qc_block", "run", "n_qc", "share_qc", "n_extracted",
                        "n_in_cap", "share_in_cap"]))
+        lad = ladder[ladder["dataset"] == d] if ladder is not None and len(ladder) else None
+        if lad is not None and len(lad):
+            w(f"Run-split ladder ({d}; shared.extract_cells_by_dataset): cells per 10X run on each nested rung; "
+              "the in_cap rung is the comparison with the immune run split; no segment labels exist, so a run "
+              "difference may be compositional.\n")
+            w(_md(lad, ["block_id", "state", "rung", "definition", "run", "n_cells", "n_cells_block",
+                        "share_of_block"]))
 
-    w("## 11. Open decisions at G1\n")
+    w("## 11. Decisions at G1\n")
+    w("The choices below were made at gate G1 on the design quantities of the full S1 run; PRESPECIFIED and the "
+      "decision log hold them, and the numbers are those of this run.\n")
+    if stale:
+        w(f"- **STALE pseudotime outputs.** {_stale_text(stale)}: not current (section 7); the lineage tissues, the "
+          "pseudotime flags and the E2 rows of these lineages are those of the stored run.")
     sm = sh["state_map"]
     merged = sts[sts["fate"] == "merged"]
-    w("- **State map review.** Merges applied: " + "; ".join(f"{k} -> {v}" for k, v in sm["merge"].items()) +
-      ". Cells per merged label are in section 8. Approve, change, or add merges.")
+    w("- **State map** (shared.state_definition). Merges made: only "
+      + "; ".join(f"{k} -> {v}" for k, v in sm["merge"].items()) + ". Cells per merged label are in section 8.")
     if len(merged):
         w(f"  Merged labels present: {merged['label'].nunique()} ({int(merged['n_cells'].sum()):,} cells).")
+    w("  Kept as their own states although nested in a kept parent: " + _label_fates_text(sts, G1_SEPARATE_LABELS)
+      + ".")
+    w("  Dropped by definition although populous: " + _generic_text(sts, bl, G1_GENERIC_BY_DEFINITION, datasets)
+      + ".")
     if len(sr):
         a = sr[_as_bool(sr["analysis_state"])]
-        w(f"- **Source-label blocks.** {int((a['n_source_labels'].astype(int) >= 2).sum())} analysis states pool >= 2 "
-          f"source labels; {int(a['n_units_multi_label'].astype(int).sum())} of their donor x tissue units have >= 2 "
-          f"source-label blocks and {int(a['n_units_over_cap'].astype(int).sum())} exceed block_cap pooled "
-          "(section 6). Choose block = donor x tissue x state with one cap, or source-label blocks nested in the "
-          "state.")
+        w(f"- **Source-label blocks** (shared.block kept). {int((a['n_source_labels'].astype(int) >= 2).sum())} "
+          f"analysis states pool >= 2 source labels; {int(a['n_units_multi_label'].astype(int).sum())} of their "
+          f"donor x tissue units have >= 2 source-label blocks and {int(a['n_units_over_cap'].astype(int).sum())} "
+          "exceed block_cap pooled (section 6); a unit combines its label blocks (cond.unit_statistic).")
         nest = pd.concat(nested_all) if nested_all else sr.iloc[0:0]
         w(f"- **Nested kept labels.** {len(nest)} kept labels are nested by name in another kept label (section 6; "
-          "lexical proxy). Merge, keep, or check against the Cell Ontology.")
+          "lexical proxy); they stay their own states.")
     gen = sts[sts["fate"] == "dropped_generic"]
     w("- **Generic labels.** Dropped: " + ", ".join(sm["generic_dropped"]) +
-      f". Present in the data: {gen['label'].nunique()} labels, {int(gen['n_cells'].sum()):,} cells "
-      "(section 8). Decide whether any should be kept as a state or re-annotated (free_annotation).")
+      f". Present in the data: {gen['label'].nunique()} labels, {int(gen['n_cells'].sum()):,} cells (section 8).")
     exc = sts[sts["fate"] == "excluded_anucleate"]
     w(f"- **Excluded states** ({', '.join(sh['excluded_states'])}): {int(exc['n_cells'].sum()):,} cells.")
     for d in datasets:
@@ -1709,16 +2647,24 @@ def g1_summary(tabs: dict, datasets: list[str], tables_dir: Path, metas: dict | 
     if lt is not None and len(lt) and "tissues_kept" in lt.columns:
         w("- **Lineage tissues.** Tissues kept by the lineage tissue rule (pseudotime): " +
           "; ".join(f"{r.lineage}: {r.tissues_kept}" for r in lt.itertuples()) + ".")
+    if lt is not None and len(lt) and any(c in lt.columns for _, cols in PSEUDOTIME_G1_TABLES for c in cols):
+        w("- **Pseudotime (A5 root, ordering libraries, two-group and B4 placebos).** Flags of the stored "
+          "pseudotime run (section 7): " + "; ".join(f"{r['lineage']}: " + (", ".join(_pseudotime_flags(r)) or "none")
+                                            for _, r in lt.iterrows()) + ".")
     for d in datasets:
         b = bl[(bl["dataset"] == d) & _as_bool(bl["eligible"])]
         if _role(d) == "run_split_placebo" and len(b):
-            w(f"- **Cap ({d}).** {int(b['n_qc'].sum()):,} QC cells in eligible blocks, {int(b['n_extracted'].sum()):,} "
-              f"extracted, {int(b['n_in_cap'].sum()):,} in the analysis cap (sections 3 and 10).")
-    w(f"- **Universe threshold.** Sizes at each detection threshold are in section 4; confirm the primary "
-      f"threshold {ths[0]:g}.")
-    w(f"- **Edge sets.** J_min is set at F2 from {list(J_MIN_CANDIDATES)} (section 5); the E2 detection thresholds "
-      f"{list(E2_LINEAGE_DETECTION)} are PRESPECIFIED leadlag.evaluability_screen.")
-    w("- **5' stratum.** Reported separately; confirm it stays a sensitivity stratum (sections 1-3).")
+            cap_text = ("all extracted (shared.extract_cells_by_dataset)" if extraction_cap(d) is None
+                        else f"{int(b['n_extracted'].sum()):,} extracted")
+            w(f"- **Cap ({d}).** {int(b['n_qc'].sum()):,} QC cells in eligible blocks, {cap_text}, "
+              f"{int(b['n_in_cap'].sum()):,} in the analysis cap" + _ladder_text(ladder, d)
+              + " (sections 3 and 10).")
+    w(f"- **Universe threshold.** {ths[0]:g} (sizes at each detection threshold in section 4).")
+    w(f"- **Edge sets.** J_min is set at F2 from {list(J_MIN_CANDIDATES)} by cond.j_min_rule (section 5 lists the "
+      f"states that can reach each candidate); the E2 detection thresholds {list(E2_LINEAGE_DETECTION)} are "
+      "PRESPECIFIED leadlag.evaluability_screen.")
+    for line in _five_prime_lines(bl, datasets):
+        w(line)
     w("")
     return "\n".join(L) + "\n"
 
@@ -1776,13 +2722,14 @@ def main(argv=None) -> int:
     _limit_threads()
     if a.cmd == "check":
         ds = a.datasets or stored_datasets(a.out)
-        bad = {d: two_gene_violations(paths(d, a.out)["dir"]) for d in ds}
+        bad = {d: two_gene_violations(paths(d, a.out)["dir"], d) for d in ds}
         for d, v in bad.items():
             print(f"{d}: {'ok' if not v else v}")
         return 1 if any(bad.values()) else 0
     if a.cmd == "tables":
         ds = a.datasets or ([d for d in DATASETS if d in stored_datasets(a.out)] if a.allow_missing else list(DATASETS))
-        w = write_tables(ds, a.out, a.tables_dir, a.reports_dir, a.pseudotime_dir, a.lineages_table)
+        w = write_tables(ds, a.out, a.tables_dir, a.reports_dir, a.pseudotime_dir, a.lineages_table,
+                         extract_root=a.extract_root)
         for k, p in w.items():
             _say(f"wrote {k}: {display_path(p)}")
         return 0
@@ -1801,7 +2748,8 @@ def main(argv=None) -> int:
     for d in todo:
         run_dataset(d, a.extract_root, a.out, a.nnz_per_chunk)
     if a.cmd == "all":
-        w = write_tables(todo, a.out, a.tables_dir, a.reports_dir, a.pseudotime_dir, a.lineages_table)
+        w = write_tables(todo, a.out, a.tables_dir, a.reports_dir, a.pseudotime_dir, a.lineages_table,
+                         extract_root=a.extract_root)
         for k, p in w.items():
             _say(f"wrote {k}: {display_path(p)}")
     return 0

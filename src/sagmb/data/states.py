@@ -1,7 +1,9 @@
 """Cell states of the SAGMB analysis: the state map, regime eligibility and the fate of every source label.
 
 A *state* (regime) is a ``cell_type`` label after PRESPECIFIED ``shared.state_map`` and ``shared.excluded_states``
-(``shared.state_definition``):
+(``shared.state_definition``, reviewed at gate G1: only the naive and activated CD4-positive and CD8-positive
+alpha-beta T cell labels are merged into their parents; every other kept label, including tissue-resident
+macrophage, colon macrophage and microglial cell, is its own state; generic labels are dropped by definition):
 
 * a label in ``excluded_states`` (anucleate: erythrocyte, platelet) has no state (``excluded_anucleate``);
 * a label in ``state_map.generic_dropped`` has no state (``dropped_generic``);
@@ -18,8 +20,8 @@ Only labels and design counts enter; no expression value is read.
 
 ``lexical_parents`` flags kept labels nested by name in another kept label (the words of the parent occur, in
 order, among the child's words: "tissue-resident macrophage" in "macrophage").  It is a proxy for the Cell Ontology
-is_a parent, which the extract does not carry; it misses nestings that the names do not show ("regulatory T cell"
-under "CD4-positive, alpha-beta T cell") and is shown at G1 for the author's review of the state map.
+is_a parent, which the extract does not carry; it misses the nestings that the names do not show, and it was shown
+at G1 for the author's review of the state map (which kept the nested labels as their own states).
 
     PYTHONPATH=src python -m sagmb.data.states map          # the state map and exclusions as a table
     PYTHONPATH=src python -m sagmb.data.states rules        # the parsed regime-eligibility rules

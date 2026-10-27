@@ -12,8 +12,18 @@ Running
 Each command of a stage runs as ``python -m sagmb.<module> ...`` in a fresh subprocess, one at a time, with
 cwd = the repository root, ``PYTHONPATH`` = ``repo/src`` and the thread caps of ``common.thread_env``.
 The children also get ``SAGMB_OUT``, ``SAGMB_OUT_EXT``, ``SAGMB_RUN_ID``, with ``--post-hoc``
-``SAGMB_POST_HOC``, and ``SAGMB_FORCE_BUSY=1`` (``--force-busy``) or ``SAGMB_WAIT_BUSY=<MIN>`` (``--wait-busy``)
-for stages that check the load guard again inside the stage.  The run stops at the first failed or refused stage.
+``SAGMB_POST_HOC``, ``SAGMB_FORCE_BUSY=1`` (``--force-busy``) or ``SAGMB_WAIT_BUSY=<MIN>`` (``--wait-busy``)
+for stages that check the load guard again inside the stage, ``SAGMB_ALLOW_DIRTY=1`` with ``--allow-dirty``, and
+the dirty guard's state at the start of the stage run (``git_env``: ``SAGMB_GIT_HEAD``, ``SAGMB_GIT_DIRTY_CODE``,
+``SAGMB_GIT_CODE_SHA256``), which ``stage_git_state`` returns to a stage that records the code it ran.  The run
+stops at the first failed or refused stage.
+
+``--stage-args STAGE=ARGS`` (repeatable) appends ARGS (split as a shell would) to every command of a selected
+stage, e.g. ``pseudotime=--restart-halves`` to discard stored half-samples of another protocol, or
+``extract=--force`` to re-extract complete layers in a repeat check.  The commands column of the timing rows and
+the logs show the extended commands.  The machine-load options are the pipeline's own and are refused there, also
+abbreviated: a prefix that the stage's argparse would expand to one (``--force`` for a stage without a
+``--force`` option) is refused (``stage_owned_option``).
 
 ``--trace-inputs`` runs each command through a small bootstrap (``python -c TRACE_BOOTSTRAP <trace file>
 <module> <args>``) that installs a ``sys.addaudithook`` hook and then runs the module with ``runpy`` as
@@ -31,26 +41,50 @@ Guards
 * Before a heavy stage: ``common.machine_status()`` (1-minute load <= 8, free memory >= 8 GiB).  A busy
   machine refuses the stage (exit 75), or with ``--wait-busy MIN`` is polled every ``--busy-poll`` seconds
   for up to MIN minutes; ``--force-busy`` skips the guard (recorded in the timing row).
+* Dirty guard: a heavy stage runs only on committed code.  ``git_record`` reads the git state at the start of
+  every stage run (after the other guards); the stage is refused (exit 3) when the working tree differs from
+  the head in a file that counts as code (``code_changes``: any changed, deleted or untracked, not ignored file
+  except those under ``data/sagmb/tables``, the requirements lock and the declared outputs of the registry
+  inside the repository, which the pipeline itself writes).  The same test runs before anything else when the
+  selection holds a heavy stage, so a dirty tree is refused before a light stage has run.  ``--allow-dirty`` or
+  ``SAGMB_ALLOW_DIRTY=1`` overrides it (recorded in the timing row, the changed files listed in ``run.log``, the
+  code that ran identified by the head and ``code_sha256``).  Outside a git checkout (a release copy) the state
+  is unknown, recorded empty, and nothing is refused.
 
 Records
 -------
 * ``data/sagmb/tables/pipeline_stage_timings.csv``: one appended row per executed stage run (run id, stage,
   mode, start, wall time, peak RSS = the largest ``ru_maxrss`` that ``os.wait4`` reports for the stage's
-  command processes, CPU time, exit code, 1-minute load at the start).  ``--no-record`` skips it.
+  command processes, CPU time, exit code, 1-minute load at the start, and the code at the start of the stage:
+  ``git_head`` (12 characters) and the dirty guard's ``dirty_code``, ``code_sha256`` (a SHA-256 over the paths
+  and content of the uncommitted code files, empty on committed code) and ``allow_dirty``).  The whole-tree state of
+  ``common.git_state()`` (dirty flag, digest of ``git status --porcelain``) is not a column: inside a recorded
+  run it always lists the driver's own records (the committed pipeline_environment.json is rewritten before the
+  first stage, the timing table after each), whatever the code.  A table with the header of
+  ``OLD_TIMING_COLUMNS`` (written before the git state columns) is migrated in place at the next append: the
+  new columns are empty in its rows, every old value is kept.  ``--no-record`` skips the table.
 * ``data/sagmb/tables/pipeline_environment.json`` (``--write-environment``; also at the start of every
-  recorded run): Python version and environment (kind, name, interpreter path relative to the environment
-  prefix), platform, hardware, BLAS and thread settings, imported distributions.  The file is committed, so it
-  holds no absolute path of the machine: the environment prefix and the home directory are written as
-  ``<prefix>`` and ``~`` wherever they would appear.
+  recorded run, and rewritten at the start of every stage run): Python version and environment (kind, name,
+  interpreter path relative to the environment prefix), platform, hardware, BLAS and thread settings, imported
+  distributions, ``written`` (the time of the last write), the git state when the record is built (``git_*``:
+  ``git_record``; a run builds it once, at the driver start, before it has written anything), and for a run
+  ``run.stages``: the head (full) and the dirty guard's state at the start of every stage run.  The file is
+  committed, so it holds no absolute path of the machine: the environment prefix and the home directory are
+  written as ``<prefix>`` and ``~`` wherever they would appear.
 * Logs: ``<common.OUT>/pipeline/logs/<run id>/<stage>.log`` and ``run.log``; with ``--repeat-check`` each
-  selected stage runs twice and the sha256 of its declared outputs are compared (``repeat_check.csv``; a
-  difference makes the run fail; the run-specific tables of ``stages.RUN_SPECIFIC_TABLES`` are never compared).
+  selected stage runs twice and the identities of its declared outputs are compared (``repeat_check.csv``; a
+  difference makes the run fail; the run-specific tables of ``stages.RUN_SPECIFIC_TABLES`` and file-system
+  debris (``stages.is_junk``) are never compared).  The identity of a file is the SHA-256 of its bytes; that of
+  an HDF5 file (``.h5``, ``.hdf5``) is ``h5_content_sha256``, a hash of its datasets and attributes, because its
+  bytes depend on chunking, compression and the write history (``--target-nnz``, resumed passes).  A stage
+  that reuses complete outputs (extract) compares them with themselves unless it is told to recompute them
+  (``--stage-args extract=--force``).
 * ``data/sagmb/tables/MANIFEST.sha256`` (``--write-manifest`` / ``--check-manifest``): sha256 of
   ``data/sagmb/tables/*.csv``, ``configs/sagmb/*.json``, ``data/sagmb/inputs/inputs_manifest.json`` and
   ``paper/sagmb/numbers.tex``, paths relative to the repository root (``shasum -a 256 -c`` works from there).
-  Lock and temporary files and the run-specific tables of ``stages.RUN_SPECIFIC_TABLES`` (the list
-  ``sagmb.release_check`` uses) are left out, so ``--check-manifest`` after a rerun or a release check tests
-  that the tables and the prose numbers were reproduced; ``numbers.tex`` must therefore hold no run-dependent
+  Lock and temporary files, file-system debris and the run-specific tables of ``stages.RUN_SPECIFIC_TABLES``
+  (the lists ``sagmb.release_check`` uses) are left out, so ``--check-manifest`` after a rerun or a release
+  check tests that the tables and the prose numbers were reproduced; ``numbers.tex`` must hold no run-dependent
   macro (a pipeline wall time, say).  The check is stricter than ``shasum -c``: a path listed twice, a path not
   in normal form (``a/./b``, ``a//b``), an absolute path, a path outside the repository root (also through a
   symbolic link), a listed file the manifest does not cover and a covered file that is not listed are all
@@ -59,13 +93,16 @@ Records
   ``src/sagmb`` and ``tests/sagmb``.
 
 Exit codes: 0 ok; 1 a stage failed, a freeze guard refused or a repeat check differed; 2 refused selection
-(unknown or planned stage, missing module); 75 a heavy stage refused because the machine stayed busy.
+(unknown or planned stage, missing module, malformed ``--stage-args``); 3 a heavy stage refused on a working tree
+with uncommitted code; 75 a heavy stage refused because the machine stayed busy.
 
 Usage (from the repository root)::
 
     PYTHONPATH=src python -m sagmb.reproduce_all --list
     PYTHONPATH=src python -m sagmb.reproduce_all --dry-run [--tables-only]
     PYTHONPATH=src python -m sagmb.reproduce_all --only decisions inputs paper_assets     # the S0 stages
+    PYTHONPATH=src python -m sagmb.reproduce_all --only extract marginals pseudotime g1_summary --wait-busy 600 \\
+        --stage-args pseudotime=--restart-halves                                       # the S1 rerun after G1
     PYTHONPATH=src python -m sagmb.reproduce_all --only decisions --repeat-check
     PYTHONPATH=src python -m sagmb.reproduce_all --tables-only [--trace-inputs]
     PYTHONPATH=src python -m sagmb.reproduce_all --from unitstats --wait-busy 120
@@ -80,9 +117,12 @@ import ast
 import csv
 import datetime as dt
 import fcntl
+import fnmatch
 import glob
+import hashlib
 import importlib.metadata as md
 import importlib.util
+import io
 import math
 import os
 import platform
@@ -91,17 +131,25 @@ import shlex
 import subprocess
 import sys
 import time
+from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
 
 from . import common
-from .stages import IMPLEMENTED, PLANNED, RUN_SPECIFIC_TABLES, STAGES, Stage, problems
+from .stages import IMPLEMENTED, PLANNED, RUN_SPECIFIC_TABLES, STAGES, Stage, is_junk, problems
 
 SRC = Path(__file__).resolve().parents[1]            # repo/src: first entry of the children's PYTHONPATH
-EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_BUSY = 0, 1, 2, 75
+EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_DIRTY, EXIT_BUSY = 0, 1, 2, 3, 75
+GIT_COLUMNS = ["dirty_code", "code_sha256", "allow_dirty"]              # after git_head (2026-10-27)
 TIMING_COLUMNS = ["run_id", "stage", "mode", "repeat", "started_at", "wall_s", "peak_rss_mib", "cpu_user_s",
                   "cpu_sys_s", "exit_code", "load1_start", "heavy", "forced_busy", "traced", "post_hoc", "git_head",
-                  "commands", "log"]
+                  *GIT_COLUMNS, "commands", "log"]
+# headers of earlier versions of the timing table, migrated by append_timings (new columns empty in old rows)
+OLD_TIMING_COLUMNS = ([c for c in TIMING_COLUMNS if c not in GIT_COLUMNS],)
+# options of this driver that a stage also has; refused in --stage-args, so that the timing rows record them
+PIPELINE_OWNED_ARGS = ("--force-busy", "--wait-busy")
+# the dirty guard's state at the start of a stage run, exported to its subprocesses (git_env, stage_git_state)
+STAGE_GIT_VARS = ("SAGMB_GIT_HEAD", "SAGMB_GIT_DIRTY_CODE", "SAGMB_GIT_CODE_SHA256")
 # Single committed files the table manifest covers besides data/sagmb/tables/*.csv and configs/sagmb/*.json
 MANIFEST_EXTRA = ("{INPUTS}/inputs_manifest.json", "{PAPER}/numbers.tex")
 PLACEHOLDERS = ("REPO", "TABLES", "CONFIGS", "PAPER", "INPUTS", "OUT", "OUT_EXT", "REPORTS")
@@ -160,6 +208,77 @@ def select(registry, only=None, from_: str | None = None, skip=(), tables_only: 
     if not sel:
         raise PipelineError("no stage selected")
     return sel
+
+
+@lru_cache(maxsize=None)
+def module_options(module: str) -> frozenset[str]:
+    """The option strings (``-x``, ``--name``) that the source of ``module`` passes to an ``add_argument`` call,
+    read with ``ast`` (the module is not imported); empty when its source cannot be found or parsed."""
+    try:
+        tree = ast.parse(Path(importlib.util.find_spec(module).origin).read_text())
+    except (ImportError, ValueError, AttributeError, TypeError, OSError, SyntaxError):
+        return frozenset()
+    return frozenset(a.value for n in ast.walk(tree)
+                     if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "add_argument"
+                     for a in n.args if isinstance(a, ast.Constant) and isinstance(a.value, str)
+                     and a.value.startswith("-"))
+
+
+def stage_owned_option(token: str, stage_options) -> str:
+    """The option of ``PIPELINE_OWNED_ARGS`` that the stage argument ``token`` would set ('' for none).
+
+    The option itself (also as ``--opt=value``), or an abbreviation of it: the stages' parsers keep argparse's
+    ``allow_abbrev``, so a prefix that is not itself one of ``stage_options`` reaches the stage as the owned option
+    (``--force`` -> ``--force-busy`` in a stage without a ``--force`` option).
+    """
+    opt = token.split("=", 1)[0]
+    if not opt.startswith("--") or len(opt) < 3:
+        return ""
+    if opt in PIPELINE_OWNED_ARGS:
+        return opt
+    if opt in stage_options:
+        return ""
+    return next((o for o in PIPELINE_OWNED_ARGS if o.startswith(opt)), "")
+
+
+def parse_stage_args(specs, registry, sel: list[Stage]) -> dict[str, tuple[str, ...]]:
+    """``--stage-args STAGE=ARGS`` values -> {stage: extra arguments}.
+
+    ARGS is split as a shell would; several values for one stage are concatenated in the order given.  The
+    stage must be in the selection; ``PIPELINE_OWNED_ARGS`` are refused (they are options of this driver), also
+    abbreviated (``stage_owned_option``, against the options of the stage's modules, ``module_options``).
+    """
+    names, chosen = {s.name for s in registry}, {s.name: s for s in sel}
+    out: dict[str, list[str]] = {}
+    for spec in specs or []:
+        name, eq, rest = spec.partition("=")
+        try:
+            args = shlex.split(rest)
+        except ValueError as e:
+            raise PipelineError(f"--stage-args {spec!r}: {e}") from None
+        if not eq or not name or not args:
+            raise PipelineError(f"--stage-args {spec!r}: expected STAGE=ARGS, e.g. pseudotime=--restart-halves")
+        if name not in names:
+            raise PipelineError(f"--stage-args {spec!r}: unknown stage {name!r}")
+        if name not in chosen:
+            raise PipelineError(f"--stage-args {spec!r}: stage {name} is not selected")
+        s = chosen[name]
+        opts = frozenset().union(*(module_options(m) for m in {*s.modules(False), *s.modules(True)}))
+        own = [(x.split("=", 1)[0], o) for x in args for o in [stage_owned_option(x, opts)] if o]
+        if own:
+            what = ", ".join(t if t == o else f"{t} (which the stage reads as {o})" for t, o in own)
+            raise PipelineError(f"--stage-args {spec!r}: {what} is an option of reproduce_all; give it there, so "
+                                "that the timing rows record it")
+        out.setdefault(name, []).extend(args)
+    return {k: tuple(v) for k, v in out.items()}
+
+
+def with_stage_args(stage: Stage, extra: tuple[str, ...]) -> Stage:
+    """``stage`` with ``extra`` appended to each of its commands (full and tables-only)."""
+    if not extra:
+        return stage
+    return replace(stage, commands=tuple(c + tuple(extra) for c in stage.commands),
+                   tables_commands=tuple(c + tuple(extra) for c in stage.tables_commands))
 
 
 def module_missing(name: str) -> bool:
@@ -230,7 +349,7 @@ def display(cmd) -> str:
 
 
 def child_env(run_id: str = "", post_hoc: str | None = None, force_busy: bool = False,
-              wait_busy: float = 0.0) -> dict:
+              wait_busy: float = 0.0, allow_dirty: bool = False) -> dict:
     env = common.thread_env()
     rest = [p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p and p != str(SRC)]
     env["PYTHONPATH"] = os.pathsep.join([str(SRC)] + rest)
@@ -249,6 +368,12 @@ def child_env(run_id: str = "", post_hoc: str | None = None, force_busy: bool = 
         env["SAGMB_FORCE_BUSY"] = "1"
     elif wait_busy:
         env["SAGMB_WAIT_BUSY"] = f"{wait_busy:g}"
+    # for a stage that checks the git state itself; the driver's own guard has already applied
+    env.pop("SAGMB_ALLOW_DIRTY", None)
+    if allow_dirty:
+        env["SAGMB_ALLOW_DIRTY"] = "1"
+    for v in STAGE_GIT_VARS:                            # set per stage run by git_env, never inherited
+        env.pop(v, None)
     return env
 
 
@@ -334,6 +459,157 @@ def machine_guard(name: str, wait_min: float, poll_s: float, say) -> tuple[bool,
 
 
 # =============================================================================================
+# Git state and the dirty guard
+# =============================================================================================
+
+
+def worktree_changes(root: Path | None = None) -> list[str] | None:
+    """Paths that ``git status --porcelain`` lists, relative to ``root`` (default the repository root), posix.
+
+    Modified, staged and deleted files, both names of a rename or copy, and every untracked file that is not
+    ignored (``--untracked-files=all``, so an untracked directory is listed file by file).  None outside a git
+    checkout or when git fails.
+    """
+    root = Path(root or common.REPO)
+    try:
+        top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True,
+                             text=True, check=True).stdout.strip()
+        out = subprocess.run(["git", "-C", str(root), "status", "--porcelain", "-z", "--untracked-files=all"],
+                             capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    toks = os.fsdecode(out).split("\0")
+    paths, i = [], 0
+    while i < len(toks):
+        t = toks[i]
+        i += 1
+        if len(t) < 4:
+            continue
+        paths.append(t[3:])
+        if "R" in t[:2] or "C" in t[:2]:            # -z: the source path of a rename or copy follows
+            if i < len(toks) and toks[i]:
+                paths.append(toks[i])
+            i += 1
+    here = Path(root).resolve()
+    return sorted({Path(os.path.relpath(Path(top) / p, here)).as_posix() for p in paths})
+
+
+def _below(rel: str, pattern: str) -> bool:
+    """``rel`` matches the glob ``pattern`` component by component, or lies below a path that matches it."""
+    a, b = rel.split("/"), pattern.split("/")
+    return len(a) >= len(b) and all(fnmatch.fnmatchcase(x, y) for x, y in zip(a, b))
+
+
+def pipeline_written(registry=STAGES) -> list[str]:
+    """Repository paths (globs, relative to the root) that a run itself writes: ``data/sagmb/tables`` (every
+    file there is script-generated: analysis tables, the decision log, the timing and environment records, the
+    table manifest), the requirements lock and the declared outputs of ``registry`` inside the repository."""
+    root = Path(common.REPO)
+    pats = [common.TABLES, requirements_path(), *(resolve_pattern(p) for s in registry for p in s.outputs)]
+    out = set()
+    for p in pats:
+        try:
+            out.add(Path(p).relative_to(root).as_posix())
+        except ValueError:
+            continue
+    return sorted(out)
+
+
+def code_changes(paths, registry=STAGES) -> list[str]:
+    """The changed ``paths`` (relative to the repository root) that count as code: all but ``pipeline_written``."""
+    written = pipeline_written(registry)
+    return [p for p in paths if not any(_below(p, q) for q in written)]
+
+
+def _put(s, *parts: bytes) -> None:
+    """Feed ``parts`` to the hash ``s``, each length-prefixed, so that no two sequences hash alike."""
+    for b in parts:
+        s.update(len(b).to_bytes(8, "little"))
+        s.update(b)
+
+
+CODE_HASH_TAG = b"sagmb.reproduce_all.code.v1"
+
+
+def code_sha256(paths, root: Path | None = None) -> str:
+    """SHA-256 of the working-tree content of ``paths`` (relative to ``root``, default the repository root); ''
+    for no path.
+
+    Each path in sorted order with the SHA-256 of its file's bytes, the target of a symbolic link, a mark for a
+    directory (a submodule) or a mark for a path that no longer exists (deleted, the old name of a rename).
+    With the head it identifies the code that ran; the digest of ``git status --porcelain``
+    (``common.git_state``) holds only status codes and names, so two different edits of one file hash alike.
+    """
+    if not paths:
+        return ""
+    root = Path(root or common.REPO)
+    s = hashlib.sha256(CODE_HASH_TAG)
+    for rel in sorted(set(paths)):
+        f = root / rel
+        if f.is_symlink():
+            kind, val = b"L", os.fsencode(os.readlink(f))
+        elif f.is_file():
+            kind, val = b"F", common.sha256_file(f).encode()
+        else:
+            kind, val = (b"D" if f.exists() else b"-"), b""
+        _put(s, rel.encode(), kind, val)
+    return s.hexdigest()
+
+
+def git_record(registry=STAGES) -> dict:
+    """The git state now: ``common.git_state()`` (git_head, dirty, dirty_sha256: the whole tree, the pipeline's own
+    records included) plus the code verdict: ``dirty_code`` (the tree differs from the head in a file of
+    ``code_changes``; None when git cannot tell), ``code_paths`` and ``code_sha256`` of them ('' when none)."""
+    gs = common.git_state()
+    changes = (worktree_changes() if gs["dirty"] else []) if gs["dirty"] is not None else None
+    if changes is None:
+        return {**gs, "dirty_code": None, "code_paths": [], "code_sha256": ""}
+    code = code_changes(changes, registry)
+    return {**gs, "dirty_code": bool(code), "code_paths": code, "code_sha256": code_sha256(code)}
+
+
+def allow_dirty_requested(flag: bool) -> bool:
+    """``--allow-dirty`` or ``SAGMB_ALLOW_DIRTY=1``."""
+    return bool(flag) or os.environ.get("SAGMB_ALLOW_DIRTY", "") == "1"
+
+
+def _dirty_text(g: dict, n: int = 8) -> str:
+    paths = g["code_paths"]
+    return (f"the working tree differs from {g['git_head'][:12]} in {len(paths)} file(s) that are neither pipeline "
+            f"records nor stage outputs: {', '.join(paths[:n])}" + (" ..." if len(paths) > n else ""))
+
+
+def _flag(v) -> str | bool:
+    return "" if v is None else v
+
+
+def git_env(g: dict) -> dict:
+    """The dirty guard's state ``g`` (``git_record``) for a stage's subprocesses, read back by ``stage_git_state``:
+    ``SAGMB_GIT_HEAD`` (full head), ``SAGMB_GIT_DIRTY_CODE`` (``1``, ``0``, or empty when unknown) and
+    ``SAGMB_GIT_CODE_SHA256``."""
+    dc = g["dirty_code"]
+    return {"SAGMB_GIT_HEAD": g["git_head"], "SAGMB_GIT_DIRTY_CODE": "" if dc is None else str(int(bool(dc))),
+            "SAGMB_GIT_CODE_SHA256": g["code_sha256"]}
+
+
+def stage_git_state(registry=STAGES) -> dict:
+    """The code a stage runs, for its meta: ``git_head``, ``dirty_code``, ``code_sha256`` and ``run_id``.
+
+    Inside a run of this driver (``SAGMB_GIT_HEAD`` set by ``git_env``) these are the driver's values at the start
+    of the stage run, the same as in its timing row, and ``run_id`` is ``SAGMB_RUN_ID``; otherwise ``git_record()``
+    now and an empty ``run_id``.  ``common.git_state()`` cannot say this inside a run: its dirty flag and digest
+    include the records the driver writes into data/sagmb/tables before the first stage, whatever the code.
+    """
+    env = os.environ
+    if "SAGMB_GIT_HEAD" in env:
+        dc = env.get("SAGMB_GIT_DIRTY_CODE", "")
+        return {"git_head": env["SAGMB_GIT_HEAD"], "dirty_code": None if dc == "" else dc == "1",
+                "code_sha256": env.get("SAGMB_GIT_CODE_SHA256", ""), "run_id": env.get("SAGMB_RUN_ID", "")}
+    g = git_record(registry)
+    return {"git_head": g["git_head"], "dirty_code": g["dirty_code"], "code_sha256": g["code_sha256"], "run_id": ""}
+
+
+# =============================================================================================
 # Outputs (repeat check) and the timing table
 # =============================================================================================
 
@@ -358,35 +634,131 @@ def run_specific(p: Path) -> bool:
     return Path(p).parent == Path(common.TABLES) and Path(p).stem in RUN_SPECIFIC_TABLES
 
 
+H5_SUFFIXES = (".h5", ".hdf5")
+H5_HASH_TAG = b"sagmb.reproduce_all.h5_content.v1"
+H5_READ_BYTES = 1 << 26                              # bytes of a large dataset per read
+
+
+def output_identity(name: str) -> str:
+    """How ``output_hashes`` identifies a file: ``h5_content`` (HDF5) or ``sha256`` (its bytes)."""
+    return "h5_content" if name.lower().endswith(H5_SUFFIXES) else "sha256"
+
+
+def _value_bytes(v) -> bytes:
+    """Bytes of an attribute value or a block of dataset values: dtype, shape and data (little-endian, C order);
+    object values (variable-length strings, ``h5py.Empty``) by their repr."""
+    import numpy as np
+    a = np.asarray(v)
+    if a.dtype.kind == "O":
+        return f"O{a.shape!r}{a.tolist()!r}".encode()
+    shape = a.shape                                     # ascontiguousarray makes a scalar 1-d
+    a = np.ascontiguousarray(a, dtype=a.dtype.newbyteorder("<"))
+    return f"{a.dtype.descr!r}{shape!r}".encode() + b"\0" + a.tobytes()
+
+
+def h5_content_sha256(path: Path) -> str:
+    """SHA-256 over the content of an HDF5 file, independent of how it was written.
+
+    Every group and dataset in sorted path order: its kind and path, its attributes in sorted name order (name and
+    value), and for a dataset its dtype, shape and values (read ``H5_READ_BYTES`` at a time along the first axis).
+    Chunking, compression and other filters, free space left by resizes and truncations, object time stamps and
+    the order in which objects were created do not enter, so two runs that write the same arrays and attributes
+    hash equal whatever ``--target-nnz`` or the resume history were.  Raises OSError for an unreadable file.
+    """
+    import h5py
+    import numpy as np
+    s = hashlib.sha256(H5_HASH_TAG)
+
+    def put(*parts: bytes) -> None:
+        _put(s, *parts)
+
+    with h5py.File(path, "r") as h:
+        objs = [("", h)]
+        h.visititems(lambda name, obj: objs.append((name, obj)))
+        for name, obj in sorted(objs, key=lambda t: t[0]):
+            ds = isinstance(obj, h5py.Dataset)
+            put(b"D" if ds else b"G", name.encode())
+            for k in sorted(obj.attrs):
+                put(b"A", k.encode(), _value_bytes(obj.attrs[k]))
+            if not ds:
+                continue
+            put(f"{obj.dtype.newbyteorder('<').descr!r}{obj.shape!r}".encode())
+            if obj.shape is None:                       # null dataspace: no values
+                continue
+            if obj.ndim == 0:
+                put(_value_bytes(obj[()]))
+                continue
+            row = max(1, obj.dtype.itemsize * int(np.prod(obj.shape[1:], dtype=np.int64)))
+            step = max(1, H5_READ_BYTES // row)
+            for a in range(0, obj.shape[0], step):
+                put(_value_bytes(obj[a:a + step]))
+    return s.hexdigest()
+
+
+def file_identity(f: Path) -> str:
+    """``h5_content_sha256`` of an HDF5 file (``unreadable (<error>)`` if it cannot be read), else the SHA-256."""
+    if output_identity(f.name) == "h5_content":
+        try:
+            return h5_content_sha256(f)
+        except OSError as e:
+            return f"unreadable ({type(e).__name__})"
+    return common.sha256_file(f)
+
+
 def output_hashes(stage: Stage) -> dict[str, str]:
-    """sha256 of every file matched by the stage's output patterns (directories: every file below them)."""
+    """``file_identity`` of every file matched by the stage's output patterns (directories: every file below them),
+    without the run-specific tables and file-system debris; a pattern that matches nothing maps to ``missing``."""
     out: dict[str, str] = {}
     for pat in stage.outputs:
         hits = [Path(h) for h in sorted(glob.glob(resolve_pattern(pat)))]
         files = sorted({f for h in hits for f in ([h] if h.is_file() else h.rglob("*"))
-                        if f.is_file() and not run_specific(f)})
+                        if f.is_file() and not run_specific(f) and not is_junk(f.name)})
         if not files:
             out[pat] = "missing"
         for f in files:
-            out[_rel(f)] = common.sha256_file(f)
+            out[_rel(f)] = file_identity(f)
     return out
 
 
+def _timings_header(path: Path) -> list[str] | None:
+    """Header of the timing table at ``path`` (None when it is missing or empty)."""
+    if not (path.exists() and path.stat().st_size):
+        return None
+    with open(path, newline="") as fh:
+        return next(csv.reader(fh), [])
+
+
 def _check_timings_header(path: Path) -> None:
-    if path.exists() and path.stat().st_size:
-        with open(path, newline="") as fh:
-            header = next(csv.reader(fh), [])
-        if header != TIMING_COLUMNS:
-            raise PipelineError(f"{path}: columns {header} != {TIMING_COLUMNS}; move the old table away")
+    """Refuse a timing table whose header is neither ``TIMING_COLUMNS`` nor one of ``OLD_TIMING_COLUMNS``."""
+    header = _timings_header(Path(path))
+    if header is not None and header != TIMING_COLUMNS and header not in OLD_TIMING_COLUMNS:
+        raise PipelineError(f"{path}: columns {header} != {TIMING_COLUMNS}; move the old table away")
 
 
 def append_timings(rows: list[dict], path: Path | None = None) -> Path:
+    """Append ``rows`` to the timing table (under an exclusive lock).
+
+    A table with an older header (``OLD_TIMING_COLUMNS``) is first rewritten under ``TIMING_COLUMNS``: its rows
+    keep every value as written, the columns it lacks are empty.
+    """
     path = Path(path or timings_path())
     common.ensure_dir(path.parent)
     _check_timings_header(path)
-    with open(path, "a", newline="") as fh:
+    with open(path, "a+", newline="") as fh:
         fcntl.flock(fh, fcntl.LOCK_EX)
         try:
+            fh.seek(0)
+            text = fh.read()
+            header = next(csv.reader(io.StringIO(text)), []) if text else []
+            if text and header != TIMING_COLUMNS:
+                if header not in OLD_TIMING_COLUMNS:            # changed since the check above
+                    raise PipelineError(f"{path}: columns {header} != {TIMING_COLUMNS}; move the old table away")
+                old = list(csv.DictReader(io.StringIO(text)))
+                fh.seek(0)
+                fh.truncate()
+                m = csv.DictWriter(fh, fieldnames=TIMING_COLUMNS, restval="", lineterminator="\n")
+                m.writeheader()
+                m.writerows(old)
             w = csv.DictWriter(fh, fieldnames=TIMING_COLUMNS, lineterminator="\n")
             if fh.tell() == 0:
                 w.writeheader()
@@ -425,7 +797,7 @@ class _Say:
                 fh.write(line + "\n")
 
 
-def dry_run(sel: list[Stage], a) -> int:
+def dry_run(sel: list[Stage], a, registry=STAGES) -> int:
     mode = "tables-only" if a.tables_only else "full"
     caps = common.thread_env()
     print(f"# dry run ({mode}); cwd {common.REPO}; python -m with PYTHONPATH={SRC}; "
@@ -434,6 +806,15 @@ def dry_run(sel: list[Stage], a) -> int:
         st = common.machine_status()
         then = "would run" if st["ok"] else (f"would wait up to {a.wait_busy:g} min" if a.wait_busy else "would refuse")
         print(f"# machine now: {_busy_text(st)} -> heavy stages {then}")
+    if any(s.heavy_for(a.tables_only) for s in sel):
+        g = git_record(registry)
+        if g["dirty_code"] is None:
+            print("# git state unknown (not a git checkout) -> heavy stages would run")
+        elif g["dirty_code"]:
+            then = "would run (--allow-dirty)" if allow_dirty_requested(a.allow_dirty) else "would refuse"
+            print(f"# {_dirty_text(g)} -> heavy stages {then}")
+        else:
+            print(f"# git {g['git_head'][:12]}, no uncommitted code -> heavy stages would run")
     for s in sel:
         heavy = "heavy" if s.heavy_for(a.tables_only) else "light"
         fz = "-"
@@ -472,8 +853,10 @@ def run(a, registry=STAGES) -> int:
     if probs:
         raise PipelineError("inconsistent stage registry:\n  " + "\n  ".join(probs))
     sel = select(registry, a.only, a.from_, a.skip, a.tables_only)
+    extra = parse_stage_args(a.stage_args, registry, sel)
+    sel = [with_stage_args(s, extra.get(s.name, ())) for s in sel]
     if a.dry_run:
-        return dry_run(sel, a)
+        return dry_run(sel, a, registry)
     preflight(sel, a.tables_only)
     record = not a.no_record
     if record:
@@ -483,10 +866,21 @@ def run(a, registry=STAGES) -> int:
     say = _Say(log_dir / "run.log")
     mode = "tables_only" if a.tables_only else "full"
     say(f"[pipeline] run {run_id} ({mode}): {', '.join(s.name for s in sel)}")
+    allow_dirty = allow_dirty_requested(a.allow_dirty)
+    heavy_names = [s.name for s in sel if s.heavy_for(a.tables_only)]
+    if heavy_names and not allow_dirty:                 # refuse a dirty tree before any stage has run
+        g = git_record(registry)
+        if g["dirty_code"]:
+            say(f"[pipeline] REFUSED: {_dirty_text(g)}; the heavy stage(s) {', '.join(heavy_names)} run on "
+                "committed code only: commit first, or override with --allow-dirty (or SAGMB_ALLOW_DIRTY=1), which "
+                "the timing rows record")
+            return EXIT_DIRTY
+    env_info = None
     if record:
-        write_environment()
-    env = child_env(run_id, a.post_hoc, force_busy=a.force_busy, wait_busy=a.wait_busy)
-    head = common.git_head()[:12]
+        env_info = environment_info(registry)
+        env_info["run"] = {"run_id": run_id, "mode": mode, "stages": []}
+        write_environment(info=env_info)
+    env = child_env(run_id, a.post_hoc, force_busy=a.force_busy, wait_busy=a.wait_busy, allow_dirty=allow_dirty)
     trace_dir = log_dir / "trace" if a.trace_inputs else None
     if trace_dir is not None:
         say(f"[pipeline] input tracing on: {trace_dir}")
@@ -513,12 +907,30 @@ def run(a, registry=STAGES) -> int:
                 break
         cmds = " && ".join(display(c) for c in s.commands_for(a.tables_only))
         hashes, failed = [], False
+        allowed = heavy and allow_dirty
         for rep in range(2 if a.repeat_check else 1):
+            g = git_record(registry)                    # the code this stage run starts from
+            if heavy and g["dirty_code"]:
+                if not allowed:
+                    say(f"[{s.name}] REFUSED: {_dirty_text(g)}; commit first, or override with --allow-dirty")
+                    rc = rc or EXIT_DIRTY
+                    failed = True
+                    break
+                say(f"[{s.name}] --allow-dirty: {_dirty_text(g)}")
+            if env_info is not None:
+                # the git_* fields stay those of the driver start; ``written`` is the time of this write
+                now = dt.datetime.now().astimezone()
+                env_info["written"] = now.isoformat(timespec="seconds")
+                env_info["run"]["stages"].append(dict(
+                    stage=s.name, repeat=rep, checked_at=now.isoformat(timespec="seconds"), git_head=g["git_head"],
+                    dirty_code=g["dirty_code"], code_sha256=g["code_sha256"], n_code_paths=len(g["code_paths"]),
+                    allow_dirty=allowed))
+                write_environment(info=env_info)
             lp = log_dir / (f"{s.name}.log" if rep == 0 else f"{s.name}.repeat{rep}.log")
             say(f"[{s.name}] {'repeat: ' if rep else ''}{cmds}")
             load1 = os.getloadavg()[0]
             trace = trace_dir / f"{k:02d}_{s.name}.txt" if (trace_dir is not None and rep == 0) else None
-            res = run_stage(s, a.tables_only, lp, env, trace)
+            res = run_stage(s, a.tables_only, lp, {**env, **git_env(g)}, trace)
             say(f"[{s.name}] exit {res['exit_code']}, {res['wall_s']:.1f} s, peak RSS {res['peak_rss_mib']:.0f} MiB")
             if record:
                 append_timings([dict(run_id=run_id, stage=s.name, mode=mode, repeat=rep, started_at=res["started_at"],
@@ -526,7 +938,8 @@ def run(a, registry=STAGES) -> int:
                                      cpu_user_s=round(res["cpu_user_s"], 2), cpu_sys_s=round(res["cpu_sys_s"], 2),
                                      exit_code=res["exit_code"], load1_start=round(load1, 2), heavy=heavy,
                                      forced_busy=forced, traced=trace is not None, post_hoc=a.post_hoc or "",
-                                     git_head=head, commands=cmds,
+                                     git_head=g["git_head"][:12], dirty_code=_flag(g["dirty_code"]),
+                                     code_sha256=g["code_sha256"], allow_dirty=allowed, commands=cmds,
                                      log=_rel(lp))])
             if res["exit_code"] != 0:
                 say(f"[{s.name}] FAILED; see {lp}")
@@ -539,26 +952,30 @@ def run(a, registry=STAGES) -> int:
             break
         if a.repeat_check:
             outs = sorted(set(hashes[0]) | set(hashes[1]))
-            rows = [dict(stage=s.name, output=o, sha256_run1=hashes[0].get(o, "absent"),
-                         sha256_run2=hashes[1].get(o, "absent"),
-                         identical=hashes[0].get(o, "absent") == hashes[1].get(o, "absent")) for o in outs]
+            rows = []
+            for o in outs:
+                h1, h2 = hashes[0].get(o, "absent"), hashes[1].get(o, "absent")
+                rows.append(dict(stage=s.name, output=o, identity=output_identity(o), sha256_run1=h1, sha256_run2=h2,
+                                 identical=h1 == h2 and not h1.startswith("unreadable")))
             repeat_rows += rows
             bad = [r["output"] for r in rows if not r["identical"]]
             absent = [r["output"] for r in rows if r["identical"] and r["sha256_run1"] == "missing"]
+            n_h5 = sum(r["identity"] == "h5_content" for r in rows if r["output"] not in absent)
             if not rows:
                 say(f"[{s.name}] repeat check: no declared outputs")
             elif bad:
                 say(f"[{s.name}] repeat check: OUTPUTS DIFFER: {', '.join(bad)}")
                 rc = rc or EXIT_FAIL
             else:
-                say(f"[{s.name}] repeat check: {len(rows) - len(absent)} file(s) byte-identical"
+                say(f"[{s.name}] repeat check: {len(rows) - len(absent)} file(s) identical"
+                    + (f" ({n_h5} HDF5 by content)" if n_h5 else "")
                     + (f"; declared but not written: {', '.join(absent)}" if absent else ""))
     if a.repeat_check:
         p = log_dir / "repeat_check.csv"
         common.ensure_dir(p.parent)
         with open(p, "w", newline="") as fh:
-            w = csv.DictWriter(fh, fieldnames=["stage", "output", "sha256_run1", "sha256_run2", "identical"],
-                               lineterminator="\n")
+            w = csv.DictWriter(fh, fieldnames=["stage", "output", "identity", "sha256_run1", "sha256_run2",
+                                               "identical"], lineterminator="\n")
             w.writeheader()
             w.writerows(repeat_rows)
         say(f"[pipeline] repeat check -> {p}")
@@ -590,12 +1007,12 @@ def manifest_files(root: Path | None = None, tables: Path | None = None, configs
     """The files the manifest covers, sorted by their path relative to ``root``.
 
     ``tables/*.csv`` without the run-specific tables, ``configs/*.json``, and the single files ``extra``
-    (default: ``MANIFEST_EXTRA``) that exist; lock and temporary files never.
+    (default: ``MANIFEST_EXTRA``) that exist; lock and temporary files and file-system debris never.
     """
     root, tables = Path(root or common.REPO), Path(tables or common.TABLES)
     extra = [Path(resolve_pattern(e)) for e in MANIFEST_EXTRA] if extra is None else [Path(e) for e in extra]
     files = [*tables.glob("*.csv"), *Path(configs or common.CONFIGS).glob("*.json"), *extra]
-    keep = {p for p in files if p.is_file() and not _transient(p.name)
+    keep = {p for p in files if p.is_file() and not _transient(p.name) and not is_junk(p.name)
             and not (p.parent == tables and p.stem in RUN_SPECIFIC_TABLES)}
     return sorted(keep, key=lambda p: _rel_in(p, root))
 
@@ -686,7 +1103,7 @@ IMPLICIT = {"pyarrow": ("read_parquet", "to_parquet")}   # used through pandas w
 
 def _source_files(roots=None) -> list[Path]:
     roots = roots or [SRC / "sagmb", common.REPO / "tests" / "sagmb"]
-    return sorted(f for r in roots if Path(r).is_dir() for f in Path(r).rglob("*.py"))
+    return sorted(f for r in roots if Path(r).is_dir() for f in Path(r).rglob("*.py") if not is_junk(f.name))
 
 
 def imported_modules(roots=None) -> set[str]:
@@ -849,8 +1266,15 @@ def scrub_paths(obj, subs=None):
     return obj
 
 
-def environment_info() -> dict:
-    info = {"written": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "git_head": common.git_head(),
+def environment_info(registry=STAGES) -> dict:
+    """The environment record (paths scrubbed), with ``written`` and the git state when it is built: ``git_head``,
+    ``git_dirty`` and ``git_dirty_sha256`` (``common.git_state()``, the whole tree), ``git_dirty_code`` and
+    ``git_code_sha256`` (the dirty guard's verdict, ``git_record``).  A run builds it once, at the driver start,
+    before it has written anything, and keeps these fields; each stage run's state goes to ``run.stages``."""
+    g = git_record(registry)
+    info = {"written": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "git_head": g["git_head"],
+            "git_dirty": g["dirty"], "git_dirty_sha256": g["dirty_sha256"], "git_dirty_code": g["dirty_code"],
+            "git_code_sha256": g["code_sha256"],
             "python": platform.python_version(), "implementation": platform.python_implementation(),
             "python_environment": python_environment(), "platform": platform.platform(),
             "machine": platform.machine(), "cpu_count": os.cpu_count()}
@@ -872,9 +1296,10 @@ def environment_info() -> dict:
     return scrub_paths(info)
 
 
-def write_environment(path: Path | None = None) -> Path:
+def write_environment(path: Path | None = None, info: dict | None = None) -> Path:
+    """Write ``info`` (default: a fresh ``environment_info()``), its strings scrubbed of private paths."""
     path = Path(path or environment_path())
-    common.write_json(environment_info(), path)
+    common.write_json(scrub_paths(info if info is not None else environment_info()), path)
     return path
 
 
@@ -900,6 +1325,12 @@ def build_parser() -> argparse.ArgumentParser:
     run_.add_argument("--wait-busy", type=float, default=0.0, metavar="MIN",
                       help="wait up to MIN minutes for the machine-load guard (default 0: refuse at once)")
     run_.add_argument("--busy-poll", type=float, default=60.0, metavar="S", help="poll interval while waiting")
+    run_.add_argument("--allow-dirty", action="store_true",
+                      help="run heavy stages although the working tree holds uncommitted code (also "
+                           "SAGMB_ALLOW_DIRTY=1; recorded in the timing rows)")
+    run_.add_argument("--stage-args", action="append", default=[], metavar="STAGE=ARGS",
+                      help="append ARGS (shell-split) to every command of a selected stage, e.g. "
+                           "pseudotime=--restart-halves; repeatable")
     run_.add_argument("--post-hoc", metavar="ROW_ID",
                       help="id of an existing post_hoc decision-log row; passed to freeze_guard and exported to the "
                            "stages as SAGMB_POST_HOC")

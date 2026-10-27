@@ -19,16 +19,28 @@ The ``extract`` stage streams the Tabula Sapiens h5ad files once per count layer
     ``block_n_qc``            QC cells of the block in the source file (before the cap)
     ``block_eligible``        block_n_qc >= block_min_cells
     ``lineage_state``         the cell's state is a state of a PRESPECIFIED leadlag lineage
-    ``cap_rank``              seeded random rank of the cell within its block (0 = first)
+    ``cap_rank``              seeded random rank of the cell within its block's QC cells (0 = first)
     ``in_cap``                cap_rank < block_cap (the analysis subsample; nested in the extraction)
-    ``lib_decontx_all``       total decontX count over all genes of the source row
-    ``lib_decontx_nondom``    the same without the dominant genes (PRESPECIFIED dominant_gene_regex)
-    ``ngenes_decontx``        genes with decontX count > 0 (all genes)
+    ``lib_decontx_all``       total decontX count over all source genes (every biotype) of the row
+    ``lib_decontx_nondom``    total decontX count of the kept protein-coding genes with empty
+                              ``gene_class`` (PRESPECIFIED shared.library_genes): a row sum of
+                              ``counts_decontx.h5`` over those genes (``library_from_counts``)
+    ``ngenes_decontx``        source genes (every biotype) with decontX count > 0
     ``lib_raw_all``, ``lib_raw_nondom``, ``ngenes_raw``   the same for the raw counts
     ========================  ===================================================================
 
+    Extracted cells: the QC cells of eligible blocks and of lineage states with cap_rank <
+    block_cap_sensitivity (PRESPECIFIED shared.extract_cells), except for the datasets of
+    shared.extract_cells_by_dataset (kidney: every QC cell of the eligible blocks, so cap_rank runs up to
+    block_n_qc - 1); in every dataset in_cap and cap_rank < block_cap_sensitivity are nested subsets of the
+    extracted cells, and ``extract_meta.json`` (selection.extraction_cap) records which rule applied.
+
     The ``lib_<layer>_*`` and ``ngenes_<layer>`` columns are nullable Int64 (NA) while that layer is not yet
-    streamed, and int64 once both layers are complete.
+    streamed, and int64 once both layers are complete.  ``lib_<layer>_all`` serves the cell QC, the log-scale
+    check against the stored X, the all-genes size-factor sensitivity and descriptive library shares (the
+    non-library fraction 1 - lib_<layer>_nondom / lib_<layer>_all, the IG_/TR_ biotype diagnostic of
+    ``extract_meta.json``) only (PRESPECIFIED shared.library_genes); the analysis library is
+    ``lib_<layer>_nondom``.
 
 ``genes.parquet``
     one row per kept gene (protein-coding), in column order: ``col`` (0..p-1), ``source_col``,
@@ -38,8 +50,9 @@ The ``extract`` stage streams the Tabula Sapiens h5ad files once per count layer
 ``counts_decontx.h5`` and ``counts_raw.h5``
     CSR matrices (cells x kept genes) with datasets ``indptr`` (int64), ``indices`` (int32, sorted within a
     row) and ``data`` (int32), and attributes ``shape``, ``layer``, ``source_sha256``, ``complete`` (the extract
-    adds ``content_sha256``, ``selection_sha256``, ``source_layer`` and ``dataset``; the content hash, not the
-    file bytes, identifies a count file, because the bytes depend on the chunking and the resume history).
+    adds ``content_sha256``, ``selection_sha256``, ``source_layer``, ``dataset`` and ``genes_sha256``, the
+    identity of its columns (``genes_sha256`` of genes.parquet); the content hash, not the file bytes,
+    identifies a count file, because the bytes depend on the chunking and the resume history).
     Raw counts are integer-valued in the source and stored as int32 (the writer checks integrality).
 
 ``blocks.parquet`` and ``block_runs.parquet``
@@ -53,15 +66,45 @@ The ``extract`` stage streams the Tabula Sapiens h5ad files once per count layer
     content hash; reused when the selection changes.
 
 ``extract_meta.json``
-    source file, its manifest SHA-256 and size/mtime check, the PRESPECIFIED keys used and their hash,
-    counts of cells by stage of the selection, per-layer timing, and the SHA-256 of every output file.
+    source file, its manifest SHA-256 and size/mtime check, the PRESPECIFIED keys used and their hash, the
+    library rule and its hash (``library``; each ``layers.<layer>.library_rule_sha256`` is the rule its
+    library column follows, ``layers.<layer>.genes_sha256`` the kept genes of its count file and
+    ``layers.<layer>.lib_nondom_check`` the number of extracted cells with ``lib_<layer>_nondom == 0``, its
+    minimum and 1st percentile), counts of cells by stage of the selection, per-layer timing, two git records,
+    the SHA-256 of every output file, and ``identity``: the timestamp-free identity of the extract
+    (``read_identity``), which later stages record instead of the SHA-256 of this run-specific file.  The git
+    records are ``git`` (``common.git_state``: head, dirty flag and digest of ``git status --porcelain`` of the
+    whole tree; inside a ``reproduce_all`` run the tree is dirty whatever the code, because the driver writes its
+    records into data/sagmb/tables before the first stage) and ``code_state`` (``common.stage_code_state``:
+    ``git_head``, ``dirty_code``, ``code_sha256``, ``run_id`` of the code the stage ran; inside a driver run the
+    driver's values, as in its timing row, outside one the tree state at the start of the stage).  Both describe
+    the latest run, which writes the parquet files and this file.  A count file reused by a rerun keeps the code
+    that wrote it: ``layers.<layer>.code_state`` (the run that completed the file; ``resumed_code_states`` those
+    that wrote its rows before a resume), ``layers.<layer>.library_recomputed.code_state`` for a library column
+    recomputed from it, and ``qc_pass.code_state`` for the QC cache; an item written before these records has
+    ``code_state`` None and ``previous_run`` (the top-level ``git_head``, ``git`` and ``code_state`` of the meta
+    the first rerun found: the run that wrote the item or reused it).  No git record enters ``identity``, the
+    selection or any staleness check, so the same extract written by other code has the same identity:
+
+    ============================  ==========================================================================
+    ``selection_sha256``          SHA-256 of the extracted source rows (int64), = selection.selection_sha256
+    ``source_sha256``             manifest SHA-256 of the source h5ad
+    ``counts_content_sha256``     {layer: content_sha256 of the count file} (None while not streamed)
+    ``cells_content_sha256``      SHA-256 over the columns of cells.parquet (names, values; library included)
+    ``genes_content_sha256``      the same for genes.parquet
+    ``library_rule_sha256``       hash of the PRESPECIFIED keys that define the library and the gene classes
+    ``sha256``                    SHA-256 of the canonical JSON of the fields above
+    ============================  ==========================================================================
 
 Readers in this module never load a whole matrix unless asked; ``read_counts`` takes row and gene
 selections.  ``log1p_cp10k`` and ``size_factors`` implement the normalisation of PRESPECIFIED
-``shared.log_transform`` (lib from non-dominant genes).
+``shared.log_transform`` (lib = ``lib_<layer>_nondom`` of shared.library_genes); ``library_from_counts``
+recomputes that library from a count file and genes.parquet alone; ``genes_sha256`` identifies the kept
+genes (the columns of the count files).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from functools import lru_cache
@@ -220,6 +263,12 @@ def read_meta(dataset: str, base: Path | None = None) -> dict:
     return json.loads(paths(dataset, base)["meta"].read_text())
 
 
+def read_identity(dataset: str, base: Path | None = None) -> dict:
+    """``identity`` of the extract's meta (selection, source, cells, genes and count contents, library rule; no
+    timestamps); an extract written before the field existed raises KeyError."""
+    return read_meta(dataset, base)["identity"]
+
+
 def _runs(rows: np.ndarray) -> list[tuple[int, int]]:
     """Maximal runs of consecutive integers in a sorted array, as half-open (start, stop) pairs."""
     if rows.size == 0:
@@ -265,6 +314,48 @@ def read_counts(dataset: str, layer: str, rows=None, genes=None, base: Path | No
         X = X[:, np.asarray(genes, dtype=np.int64)]
     X.sort_indices()
     return X
+
+
+def genes_sha256(genes: pd.DataFrame) -> str:
+    """SHA-256 of the ``source_col`` column of genes.parquet (int64, in column order): the identity of the kept
+    genes, i.e. of the columns of the count files written from one source file."""
+    return hashlib.sha256(np.ascontiguousarray(genes["source_col"].to_numpy(dtype="<i8")).tobytes()).hexdigest()
+
+
+def library_from_counts(dataset: str, layer: str, base: Path | None = None, path: Path | None = None,
+                        genes: pd.DataFrame | None = None, chunk: int = 1 << 24) -> np.ndarray:
+    """``lib_<layer>_nondom`` recomputed from a count file: per row, the sum of the counts of the genes.parquet
+    rows with empty ``gene_class`` (PRESPECIFIED shared.library_genes), int64, in row order.
+
+    ``genes`` must describe the file's columns: a file that records ``genes_sha256`` and differs raises.  Reads
+    ``indices`` and ``data`` in pieces of about ``chunk`` entries (per-cell sums only; no statistic of two genes).
+    """
+    if layer not in LAYERS:
+        raise ValueError(f"layer must be one of {LAYERS}")
+    p = Path(path) if path is not None else paths(dataset, base)[layer]
+    genes = read_genes(dataset, base) if genes is None else genes
+    lib_cols = (genes["gene_class"].astype(str) == "").to_numpy()
+    with h5py.File(p, "r") as h:
+        if not bool(h.attrs.get("complete", False)):
+            raise RuntimeError(f"{p} is incomplete (extraction not finished)")
+        n, ncol = (int(x) for x in h.attrs["shape"])
+        if ncol != lib_cols.size:
+            raise ValueError(f"{p} has {ncol} columns, genes.parquet {lib_cols.size}")
+        if h.attrs.get("genes_sha256") is not None and h.attrs["genes_sha256"] != genes_sha256(genes):
+            raise ValueError(f"{p} was written for other genes than the given genes.parquet rows")
+        indptr = h["indptr"][:].astype(np.int64)
+        out = np.zeros(n, dtype=np.int64)
+        a = 0
+        while a < n:
+            b = max(a + 1, int(np.searchsorted(indptr, indptr[a] + chunk, side="right")) - 1)
+            b = min(b, n)
+            lo, hi = int(indptr[a]), int(indptr[b])
+            v = np.where(lib_cols[h["indices"][lo:hi]], h["data"][lo:hi].astype(np.int64), 0)
+            cs = np.zeros(v.size + 1, dtype=np.int64)
+            np.cumsum(v, out=cs[1:])
+            out[a:b] = cs[indptr[a + 1:b + 1] - lo] - cs[indptr[a:b] - lo]
+            a = b
+    return out
 
 
 # ----------------------------------------------------------------------------

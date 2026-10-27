@@ -67,10 +67,15 @@ Usage (from the repository root; light, but the copy run takes as long as the ta
     PYTHONPATH=src python -m sagmb.release_check --release-archive <SAGMB_OUT>/pipeline/logs/<run id> \\
         [--archive-extra 'outputs/sagmb/sim/*/summary.csv' ...]
 
+File-system debris (``stages.is_junk``: ``.DS_Store``, ``Thumbs.db`` and the AppleDouble files ``._<name>`` that
+macOS writes next to every file on the exFAT extract drive) is never copied, archived, extracted, listed in a
+member list, read as an input list or compared.
+
 Results: ``<SAGMB_OUT>/release_check/{compare.csv, summary.json, copy_run.out}`` and, for the paper assets,
 ``{paper_assets_compare.csv, summary_paper_assets.json, copy_paper_assets_run.out}``; one row per check
 (``tables``, ``paper_assets``) in ``data/sagmb/tables/pipeline_release_check.csv`` (a procedural record,
-itself excluded from the comparison).  The copy is left in place.  Layout of the copy::
+itself excluded from the comparison; the git head, whether the working tree was dirty and the SHA-256 of its
+``git status --porcelain`` when the copy was made).  The copy is left in place.  Layout of the copy::
 
     <dest>/                         repository files (git ls-files -co --exclude-standard)
     <dest>/outputs/sagmb/           SAGMB_OUT of the copy (archive members outputs/sagmb/...)
@@ -98,7 +103,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import common
-from .stages import RUN_SPECIFIC_TABLES
+from .stages import RUN_SPECIFIC_TABLES, is_junk
 
 PY = sys.executable
 
@@ -112,7 +117,7 @@ MARKER = "outputs/release_copy.json"
 REFERENCE = "outputs/reference_tables"        # the working tree's tables at copy time
 TABLES_ASIDE = "outputs/tables_committed"
 ASSETS_ASIDE = "outputs/paper_assets_committed"
-JUNK_NAMES = {".DS_Store", "Thumbs.db"}
+# temporary files, never archived or copied as inputs (file-system debris: stages.is_junk)
 JUNK_SUFFIXES = (".tmp", ".lock", ".pyc", ".mismatch")    # .mismatch: a download that failed its SHA-256
 
 # Tables that describe a run rather than an analysis result: listed in compare.csv, never compared.
@@ -139,9 +144,9 @@ _TIMING_MACRO = re.compile(r"^\\newcommand\{\\nPipe[A-Za-z]*\}")
 COMPARE_COLUMNS = ["table", "status", "regenerated", "sha256_repo", "sha256_copy", "differing_columns",
                    "n_differing_cells", "note"]
 ASSET_COLUMNS = ["asset", "status", "sha256_repo", "sha256_copy", "detail"]
-SUMMARY_COLUMNS = ["check", "date", "git_head", "worktree_dirty", "n_files", "n_identical", "n_timing_only",
-                   "n_different", "n_missing", "n_only_in_copy", "n_excluded", "copy_run_exit", "archive_sha256",
-                   "result"]
+SUMMARY_COLUMNS = ["check", "date", "git_head", "worktree_dirty", "dirty_sha256", "n_files", "n_identical",
+                   "n_timing_only", "n_different", "n_missing", "n_only_in_copy", "n_excluded", "copy_run_exit",
+                   "archive_sha256", "result"]
 CHECKS = ("tables", "paper_assets")
 FAIL_STATUSES = ("differs", "missing_in_copy", "only_in_copy")
 
@@ -162,6 +167,11 @@ def _now() -> str:
     return dt.datetime.now().isoformat(timespec="seconds")
 
 
+def _glob(d: Path, pattern: str) -> list[Path]:
+    """``Path(d).glob(pattern)`` without file-system debris, sorted."""
+    return sorted(p for p in Path(d).glob(pattern) if not is_junk(p.name))
+
+
 # =============================================================================================
 # Repository file list and destination
 # =============================================================================================
@@ -176,10 +186,12 @@ def _git(repo: Path, *args: str) -> bytes:
 
 
 def release_files(repo: Path | None = None) -> list[str]:
-    """Files a commit of the working tree would contain: tracked + untracked, not ignored, present on disk."""
+    """Files a commit of the working tree would contain: tracked + untracked, not ignored, present on disk; never
+    file-system debris (an AppleDouble ``._*`` file is not ignored by the repository's .gitignore)."""
     repo = Path(repo or common.REPO)
     out = _git(repo, "ls-files", "-co", "--exclude-standard", "-z")
-    return sorted({f for f in out.decode().split("\0") if f and (repo / f).is_file()})
+    return sorted({f for f in out.decode().split("\0")
+                   if f and not is_junk(f.rsplit("/", 1)[-1]) and (repo / f).is_file()})
 
 
 def worktree_dirty(repo: Path | None = None) -> bool:
@@ -258,14 +270,20 @@ def verify_archive(archive: Path) -> dict:
     if bad:
         raise SystemExit(f"{len(bad)} archive members outside {ARC_OUT}/ and {ARC_OUT_EXT}/ or not regular files, "
                          f"e.g. {bad[:3]}")
-    files = [m for m in members if m.isfile()]
+    files = [m for m in members if m.isfile() and not _junk_member(m)]
     if ARC_LIST not in {m.name for m in files}:
         raise SystemExit(f"the archive has no member list {ARC_LIST}")
     return dict(path=str(archive), sha256=got, n_members=len(files), bytes=sum(m.size for m in files))
 
 
+def _junk_member(m: tarfile.TarInfo) -> bool:
+    """File-system debris, e.g. the ``._*`` members that macOS tar adds when an archive is repacked there."""
+    return is_junk(m.name.rstrip("/").rsplit("/", 1)[-1])
+
+
 def verify_member_list(root: Path) -> int:
-    """Every file of ``ARC_LIST`` exists under ``root`` with its SHA-256, and no unlisted file was extracted."""
+    """Every file of ``ARC_LIST`` exists under ``root`` with its SHA-256, and no unlisted file was extracted
+    (file-system debris that the volume adds next to the extracted files is ignored)."""
     root = Path(root)
     listed: dict[str, str] = {}
     for ln in (root / ARC_LIST).read_text().splitlines():
@@ -274,7 +292,7 @@ def verify_member_list(root: Path) -> int:
             listed[rel] = h
     bad = [r for r, h in listed.items() if not (root / r).is_file() or common.sha256_file(root / r) != h]
     found = {p.relative_to(root).as_posix() for d in (ARC_OUT, ARC_OUT_EXT) if (root / d).is_dir()
-             for p in (root / d).rglob("*") if p.is_file()}
+             for p in (root / d).rglob("*") if p.is_file() and not is_junk(p.name)}
     extra = sorted(found - set(listed))
     if bad or extra:
         raise SystemExit(f"extracted archive does not match {ARC_LIST}: {len(bad)} missing or changed "
@@ -283,9 +301,10 @@ def verify_member_list(root: Path) -> int:
 
 
 def extract_archive(archive: Path, dest: Path) -> int:
-    """Extract a verified archive into the copy and check every file against the member list."""
+    """Extract a verified archive into the copy (without file-system debris members) and check every file against
+    the member list."""
     with tarfile.open(archive, "r:gz") as tf:
-        members = tf.getmembers()
+        members = [m for m in tf.getmembers() if not _junk_member(m)]
         clash = [m.name for m in members if m.isfile() and (Path(dest) / m.name).exists()]
         if clash:
             raise SystemExit(f"archive members would overwrite files of the copy, e.g. {clash[:3]}")
@@ -320,7 +339,7 @@ def make_copy(dest: Path, archive: Path | None = None, keep_tables: bool = False
         have = set(files)
         for p in sorted(Path(common.INPUTS).rglob("*")):
             rel = p.relative_to(repo).as_posix()
-            if p.is_file() and rel not in have and p.name not in JUNK_NAMES and not p.name.endswith(JUNK_SUFFIXES):
+            if p.is_file() and rel not in have and not is_junk(p.name) and not p.name.endswith(JUNK_SUFFIXES):
                 (dest / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(p, dest / rel)
                 inputs.append(rel)
@@ -328,20 +347,22 @@ def make_copy(dest: Path, archive: Path | None = None, keep_tables: bool = False
     tables_rel = Path(common.TABLES).relative_to(repo)
     ref = dest / REFERENCE
     ref.mkdir(parents=True)
-    for t in sorted(Path(common.TABLES).glob("*.csv")):
+    for t in _glob(common.TABLES, "*.csv"):
         shutil.copy2(t, ref / t.name)
     moved = []
     if not keep_tables:
         aside = dest / TABLES_ASIDE
         aside.mkdir(parents=True)
-        for t in sorted((dest / tables_rel).glob("*.csv")):
+        for t in _glob(dest / tables_rel, "*.csv"):
             if t.stem not in KEEP_TABLES:
                 shutil.move(str(t), aside / t.name)
                 moved.append(t.stem)
     for d in (ARC_OUT, ARC_OUT_EXT):
         (dest / d).mkdir(parents=True, exist_ok=True)
-    marker = dict(created=_now(), source_repo=str(repo), git_head=common.git_head(),
-                  worktree_dirty=worktree_dirty(repo), n_repo_files=len(files), bytes_repo_files=repo_bytes,
+    gs = common.git_state()
+    marker = dict(created=_now(), source_repo=str(repo), git_head=gs["git_head"],
+                  worktree_dirty=worktree_dirty(repo), dirty_sha256=gs["dirty_sha256"],
+                  n_repo_files=len(files), bytes_repo_files=repo_bytes,
                   archive=arc, n_archive_verified=n_verified, inputs_copied=inputs,
                   tables_moved_aside=moved, kept_tables=sorted(KEEP_TABLES), keep_tables=keep_tables)
     common.write_json(marker, dest / MARKER)
@@ -443,8 +464,8 @@ def compare_tables(dest: Path, ref: Path, regenerated: set[str] | None = None) -
     """One row per table of ``ref`` (the working tree at copy time) or of the copy's table directory."""
     dest = Path(dest)
     tdir = dest / Path(common.TABLES).relative_to(common.REPO)
-    a = {p.name: p for p in Path(ref).glob("*.csv")}
-    b = {p.name: p for p in tdir.glob("*.csv")}
+    a = {p.name: p for p in _glob(ref, "*.csv")}
+    b = {p.name: p for p in _glob(tdir, "*.csv")}
     rows = []
     for name in sorted(set(a) | set(b)):
         stem = name[:-4]
@@ -491,7 +512,7 @@ def _log_lists(run_dir: Path) -> tuple[list[Path], str]:
     if (run_dir / "inputs.txt").is_file():
         return [run_dir / "inputs.txt"], "list"
     if (run_dir / "trace").is_dir():
-        return sorted((run_dir / "trace").glob("*.txt")), "trace"
+        return _glob(run_dir / "trace", "*.txt"), "trace"
     raise SystemExit(f"{run_dir}: no inputs.txt and no trace/ directory")
 
 
@@ -504,7 +525,7 @@ def reads_outside(dest: Path) -> dict:
     fresh clone does not have them) and Python environment / library-cache files."""
     dest = Path(dest)
     logs = dest / ARC_OUT / "pipeline" / "logs"
-    lists = sorted(logs.glob("*/inputs.txt")) + sorted(logs.glob("*/trace/*.txt")) if logs.is_dir() else []
+    lists = _glob(logs, "*/inputs.txt") + _glob(logs, "*/trace/*.txt") if logs.is_dir() else []
     out: dict = {"traced": bool(lists), "data": [], "environment": 0}
     seen = set()
     for f in lists:
@@ -531,7 +552,8 @@ def summary_row(check: str, statuses: list[str], copy_run_exit, marker: dict, ex
     ok = copy_run_exit == 0 and n_diff == n_miss == n_only == 0 and not extra_fail
     arc = marker.get("archive") or {}
     return dict(check=check, date=dt.date.today().isoformat(), git_head=marker.get("git_head", ""),
-                worktree_dirty=marker.get("worktree_dirty", ""), n_files=len(statuses) - n_excl,
+                worktree_dirty=marker.get("worktree_dirty", ""), dirty_sha256=marker.get("dirty_sha256", ""),
+                n_files=len(statuses) - n_excl,
                 n_identical=c["identical"] + c["same_rows_reordered"] + c["provenance_only"],
                 n_timing_only=c["timing_columns_only"] + c["timing_only"], n_different=n_diff, n_missing=n_miss,
                 n_only_in_copy=n_only, n_excluded=n_excl,
@@ -588,7 +610,7 @@ def finish_table_check(dest: Path, marker: dict, new_copy: bool = False) -> int:
     rows = compare_tables(dest, ref, set(marker.get("tables_moved_aside") or []))
     _write_csv(rows, COMPARE_COLUMNS, result_dir() / "compare.csv")
     outside = reads_outside(dest)
-    changed = sorted(p.stem for p in Path(common.TABLES).glob("*.csv") if p.stem not in RUN_SPECIFIC_TABLES and (
+    changed = sorted(p.stem for p in _glob(common.TABLES, "*.csv") if p.stem not in RUN_SPECIFIC_TABLES and (
         not (ref / p.name).is_file() or common.sha256_file(p) != common.sha256_file(ref / p.name)))
     statuses = [r["status"] for r in rows]
     rc = marker.get("copy_run_exit")
@@ -656,7 +678,7 @@ def compare_asset(a: Path, b: Path) -> tuple[str, str]:
 
 def asset_files(root: Path) -> list[str]:
     root = Path(root)
-    return sorted({p.relative_to(root).as_posix() for g in ASSET_GLOBS for p in root.glob(g) if p.is_file()})
+    return sorted({p.relative_to(root).as_posix() for g in ASSET_GLOBS for p in _glob(root, g) if p.is_file()})
 
 
 def sync_sources(dest: Path) -> int:
@@ -807,7 +829,7 @@ def build_release_archive(source: Path, extra: list[str] | None = None, out_dir:
                                                     "environment", "outside", "own_output")}
     for q in paths:
         for f in (sorted(x for x in q.rglob("*") if x.is_file()) if q.is_dir() else [q]):
-            if f.name in JUNK_NAMES or f.name.endswith(JUNK_SUFFIXES):
+            if is_junk(f.name) or f.name.endswith(JUNK_SUFFIXES):
                 continue
             if not f.is_file():
                 report["missing"].append(str(f))
@@ -926,7 +948,7 @@ def dry_run(dest: Path, archive: Path | None, run_args: list[str]) -> int:
         arc = verify_archive(archive)
         print(f"archive {arc['path']}: sha256 {arc['sha256']}, {arc['n_members']} members, "
               f"{arc['bytes'] / 2**20:.1f} MiB")
-    tables = sorted(p.stem for p in Path(common.TABLES).glob("*.csv"))
+    tables = sorted(p.stem for p in _glob(common.TABLES, "*.csv"))
     print(f"tables: {len(tables)}; kept in the copy: {sorted(set(tables) & KEEP_TABLES)}; not compared: "
           f"{sorted(set(tables) & set(RUN_SPECIFIC_TABLES))}")
     args = ["-m", "sagmb.reproduce_all", "--tables-only", *run_args]

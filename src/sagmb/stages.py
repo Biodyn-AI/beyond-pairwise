@@ -10,9 +10,11 @@ registry of subproject 24 ``src/r2/reproduce_all.py``, flattened to one record p
 * ``group``, ``heavy`` (waits for the machine-load guard; tables commands are never heavy),
   ``freeze`` (``None``, ``"F1"`` or ``"F2"``: ``common.freeze_guard`` must pass before the stage runs),
   ``tables_only`` (on the path that rebuilds every table from stored outputs, without the 19.8 GB file);
-* ``outputs``: paths or globs hashed by ``--repeat-check``; relative to the repository root, or with the
+* ``outputs``: paths or globs compared by ``--repeat-check`` (the SHA-256 of a file's bytes; for an HDF5 file the
+  SHA-256 of its content, see ``reproduce_all.h5_content_sha256``); relative to the repository root, or with the
   placeholders ``{TABLES}``, ``{CONFIGS}``, ``{PAPER}``, ``{INPUTS}``, ``{OUT}``, ``{OUT_EXT}``, ``{REPORTS}``,
-  ``{REPO}`` (resolved from ``sagmb.common`` when used);
+  ``{REPO}`` (resolved from ``sagmb.common`` when used).  Inside the repository they are also the files a run
+  may change without making the working tree count as changed code (``reproduce_all``'s dirty guard);
 * ``two_gene``: the stage computes a statistic of two genes (pairwise association, motif count).  The
   outcome-blindness rule of the plan (section 4) is that such stages need F2: before F2 only marginal
   and design quantities are computed.  ``problems`` enforces it.
@@ -26,7 +28,10 @@ still matches it.
 
 ``RUN_SPECIFIC_TABLES`` names the tables of ``data/sagmb/tables`` that record a run rather than an analysis
 result.  It is the one list that ``sagmb.reproduce_all`` (table manifest, repeat check) and
-``sagmb.release_check`` (table comparison) leave out.
+``sagmb.release_check`` (table comparison) leave out.  ``is_junk`` is the one rule for file-system debris
+(``.DS_Store``, ``Thumbs.db`` and the AppleDouble files ``._<name>`` that macOS writes next to every file on a
+non-Apple volume such as the exFAT extract drive): no manifest, output hash, input list, archive or release copy
+of either module lists such a file.
 
     PYTHONPATH=src python -m sagmb.reproduce_all --list
 """
@@ -39,10 +44,21 @@ from .decisions import ROW_MODULES
 # Table stem (file name without .csv / .json) -> what it records.  Every run, or every release check, appends to
 # or rewrites these, so a rerun that reproduces every analysis table still changes them.
 RUN_SPECIFIC_TABLES: dict[str, str] = {
-    "pipeline_stage_timings": "wall time, peak memory and machine load of each step of a run",
-    "pipeline_environment": "machine, software versions and date of a run",
+    "pipeline_stage_timings": "wall time, peak memory, machine load and git state of each step of a run",
+    "pipeline_environment": "machine, software versions, date and per-stage git state of a run",
     "pipeline_release_check": "the summary rows of each sagmb.release_check run",
 }
+
+# File-system debris that no stage writes: Finder / Explorer files and the AppleDouble companions "._<name>"
+# (resource forks and extended attributes) that macOS creates on exFAT, FAT and network volumes
+JUNK_NAMES = frozenset({".DS_Store", "Thumbs.db"})
+JUNK_PREFIX = "._"
+
+
+def is_junk(name: str) -> bool:
+    """``name`` (a file name, not a path) is file-system debris: never hashed, listed, archived or copied."""
+    return name in JUNK_NAMES or name.startswith(JUNK_PREFIX)
+
 
 IMPLEMENTED = "implemented"
 PLANNED = "planned"
@@ -82,6 +98,11 @@ def _tables(module: str) -> tuple[Command, ...]:
     return ((module, "tables"),)
 
 
+# design tables of sagmb.data.marginals (its DESIGN_TABLES), written by ``marginals all`` and again by ``tables``;
+# run_ladder: the nested run-split ladder of a dataset extracted without a cap (kidney, gate G1)
+MARGINALS_DESIGN_TABLES = ("qc", "blocks", "states", "state_review", "universe", "edge_sets", "donors", "libraries",
+                           "runs", "run_ladder")
+
 STAGES: tuple[Stage, ...] = (
     # ------------------------------------------------------------------ S0: set-up
     Stage("decisions", tuple(("sagmb.decisions", "write", m) for m in ROW_MODULES) + (("sagmb.decisions", "validate"),),
@@ -97,28 +118,39 @@ STAGES: tuple[Stage, ...] = (
                    "{OUT_EXT}/extract/*/counts_*.h5"),
           status=IMPLEMENTED,
           note="streams the Tabula Sapiens h5ad files (decontX: QC data pass + extraction pass; raw: one pass) into "
-               "capped CSR extracts of protein-coding genes on the external drive, deduplicated by "
-               "observation_joinid; checkpointed (--resume), free-space guard, random-sample verification against "
-               "the source (extract_meta.json holds timings and is not hashed)"),
+               "CSR extracts of protein-coding genes on the external drive (capped per block; kidney uncapped by "
+               "shared.extract_cells_by_dataset), deduplicated by observation_joinid; checkpointed (--resume), "
+               "free-space guard, random-sample verification against the source; lib_<layer>_nondom is recomputed "
+               "from the count file when the library rule changes; 'all' also writes the run-specific "
+               "cross_extract_dedup.json (extract_meta.json holds the timestamp-free identity and timings and is not "
+               "hashed; the count files are compared by "
+               "content, since their bytes depend on --target-nnz and the resume history; a complete layer is "
+               "reused, so a repeat check that re-extracts needs --stage-args extract=--force)"),
     Stage("marginals", (("sagmb.data.marginals", "all"),), "data", heavy=True, tables_only=True,
           tables_commands=_tables("sagmb.data.marginals"),
-          outputs=tuple(f"{{TABLES}}/design_{t}.csv" for t in ("qc", "blocks", "states", "state_review", "universe",
-                                                              "edge_sets", "donors", "libraries", "runs"))
-          + ("{OUT}/marginals/*/*.parquet",),
+          outputs=tuple(f"{{TABLES}}/design_{t}.csv" for t in MARGINALS_DESIGN_TABLES)
+          + ("{OUT}/marginals/*/*.parquet", "{OUT}/marginals/*/block_sums.h5", "{OUT}/marginals/*/design/*.csv"),
           status=IMPLEMENTED,
-          note="per-block and per-state gene sums (detection, mean, variance, reliability on the log scale), "
-               "libraries, blocks, states, universe, edge-set sizes from one-gene detection, donors, 10X runs "
-               "(marginal and design quantities only; a two-gene check runs on every output)"),
+          note="per-block sums of both count layers (block_sums.h5, compared by content) and per-state gene sums "
+               "(detection, mean, variance, reliability on the log scale), libraries, blocks, states, universe, "
+               "edge-set sizes from one-gene detection, donors, 10X runs (marginal and design quantities only; a "
+               "two-gene check runs on every output; marginals_meta.json holds timings and is not hashed)"),
     Stage("pseudotime", (("sagmb.leadlag.pseudotime", "all"),), "data", heavy=True, tables_only=True,
           tables_commands=_tables("sagmb.leadlag.pseudotime"),
           outputs=("{TABLES}/design_lineages.csv", "{OUT}/pseudotime/*/*.parquet", "{OUT}/pseudotime/*/*.csv",
-                   "{OUT}/pseudotime/*/*.txt", "{OUT}/pseudotime/*/diagnostics.json"),
+                   "{OUT}/pseudotime/*/*.txt", "{OUT}/pseudotime/*/diagnostics.json",
+                   "{OUT}/pseudotime/*/halves/*.parquet", "{OUT}/pseudotime/*/halves/design.json"),
           status=IMPLEMENTED,
-          note="lineage cells, gene split (C2 pair-set genes and TFs forced to E), DPT on O, R2_t of E genes, "
-               "plasmode on O2, placebo and sensitivity orderings, resumable donor half-sample DPTs (cell halves "
-               "under M7c), lineage diagnostics; outcome-blind; load guard between halves"),
+          note="lineage cells, gene split (C2 pair-set genes and TFs forced to E), DPT on O under PRESPECIFIED "
+               "leadlag (root rule, ordering libraries), R2_t of E genes, plasmode on O2, placebo (random "
+               "projections, library size, two-group) and sensitivity orderings, resumable donor half-sample DPTs "
+               "with their placebos (cell halves under M7c), lineage diagnostics; outcome-blind; load guard between "
+               "halves; stored halves of another protocol are refused (exit 1) unless the stage gets "
+               "--restart-halves (reproduce_all --stage-args pseudotime=--restart-halves), and a repeat run resumes "
+               "them; run_info.json and the per-half .json records hold timings and are not hashed"),
     Stage("g1_summary", (("sagmb.data.marginals", "tables"),), "data", tables_only=True,
-          outputs=("{REPORTS}/g1_design_summary.md",), status=IMPLEMENTED,
+          outputs=tuple(f"{{TABLES}}/design_{t}.csv" for t in MARGINALS_DESIGN_TABLES)
+          + ("{REPORTS}/g1_design_summary.md",), status=IMPLEMENTED,
           note="design tables and the gate-G1 design summary rebuilt after the pseudotime stage, so the summary "
                "carries the lineage sections and the E2 detection counts"),
     Stage("freeze_F1", (("sagmb.decisions", "validate"),), "freeze", freeze="F1", tables_only=True,

@@ -42,7 +42,8 @@ src/sagmb/
   common.py            paths, PRESPECIFIED analysis decisions, seeds, thread caps, load guard, freeze guard
   decisions.py         dated decision log and freeze points (decisions_<module>.py hold each module's rows)
   data/inputs.py       reference inputs and Tabula Sapiens source files: fetch, register, verify (SHA-256)
-  data/extract.py      stage S1: streaming extraction of the count layers into capped CSR extracts
+  data/extract.py      stage S1: streaming extraction of the count layers into CSR extracts (capped per block;
+                       kidney uncapped)
   data/extracted.py    the extracted-data format, its writer and readers
   data/states.py       cell_type -> analysis state (state map, excluded states, regime eligibility)
   data/marginals.py    stage S1: one-gene marginals, design tables and the gate-G1 design summary
@@ -106,7 +107,7 @@ python -m sagmb.reproduce_all --list
 python -m sagmb.reproduce_all --dry-run
 python -m sagmb.reproduce_all --only decisions inputs paper_assets
 python -m sagmb.reproduce_all --check-manifest
-python -m pytest -q
+python -m pytest -q                      # data tests deselected; python -m pytest -q -m data reads local files
 ```
 
 Individual stages:
@@ -127,32 +128,37 @@ Sapiens files and wait for the load guard; `g1_summary` rebuilds the design tabl
 (`../outputs/sagmb/reports/g1_design_summary.md`) once the pseudotime outputs exist:
 
 ```bash
-python -m sagmb.reproduce_all --only extract marginals pseudotime g1_summary --wait-busy 600
+python -m sagmb.reproduce_all --only extract marginals pseudotime g1_summary --wait-busy 600 \
+    --stage-args pseudotime=--restart-halves     # the S1 rerun after gate G1 (stored halves of another protocol)
 python -m sagmb.data.extract all --dry-run          # selection and block counts from obs only (seconds)
 python -m sagmb.data.extract all                    # immune, lung, kidney; --resume after an interruption
 python -m sagmb.data.extract kidney --verify-only   # re-compare random cells with the source
 python -m sagmb.data.marginals all                  # then: python -m sagmb.data.marginals tables
 python -m sagmb.data.marginals check                # no output holds a statistic of two genes
 python -m sagmb.leadlag.pseudotime all              # then: python -m sagmb.leadlag.pseudotime tables
+python -m sagmb.leadlag.pseudotime all --restart-halves  # discard stored halves of another protocol (else exit 1)
 ```
 
 Smoke runs on the 20k immune subset (`immune_subset_20000`, tests only) must point every output elsewhere
 (`--out`, `--tables-dir`, `--reports-dir`, `--pseudotime-dir`); the modules refuse to write a smoke run into the
 committed tables. The design tables are `data/sagmb/tables/design_{qc,blocks,states,state_review,universe,
-edge_sets,donors,libraries,runs,lineages}.csv`.
+edge_sets,donors,libraries,runs,run_ladder,lineages}.csv`.
 
 Options of `reproduce_all`:
 - `--tables-only`, `--from STAGE`, `--only STAGE ...`, `--skip STAGE ...`;
 - `--repeat-check`;
 - `--write-manifest` / `--check-manifest`;
 - `--write-requirements` / `--write-environment`;
-- `--force-busy`, `--wait-busy MIN`, `--busy-poll S`.
+- `--force-busy`, `--wait-busy MIN`, `--busy-poll S`;
+- `--stage-args STAGE=ARGS` (repeatable; appends ARGS to the stage's commands, e.g. `pseudotime=--restart-halves`);
+- `--allow-dirty` (run a heavy stage on uncommitted code; recorded in the timing rows).
 
 A heavy stage is refused (exit 75) while the machine is loaded (1-minute load average above 8 or less than
 8 GiB of free memory), waits up to `--wait-busy MIN` minutes for the load to drop, or runs anyway with
 `--force-busy`. The pseudotime stage checks the guard again between half-samples (`SAGMB_WAIT_BUSY`,
 `SAGMB_FORCE_BUSY`). Every stage records its wall time and peak memory in
-`data/sagmb/tables/pipeline_stage_timings.csv`.
+`data/sagmb/tables/pipeline_stage_timings.csv`, with the git head and whether its code was committed. A heavy
+stage is refused (exit 3) on a working tree with uncommitted code unless `--allow-dirty` is given.
 
 The S0 stages (`decisions`, `inputs`, `paper_assets`) and the S1 stages (`extract`, `marginals`, `pseudotime`,
 `g1_summary`) are implemented. The later stages are registered as *planned* in `src/sagmb/stages.py` and refuse

@@ -1,12 +1,14 @@
 """Decision-log rows of stage S0 (module ``s0``): author decisions at gate G0, retirements of legacy claims,
-disclosed pre-freeze looks, and one ``pre.shared.<key>`` row per shared PRESPECIFIED key.
+disclosed pre-freeze looks, and one ``pre.shared.<key>`` row per shared PRESPECIFIED key decided at S0.
 
     python -m sagmb.decisions write s0
 
 The ``pre.shared`` items are literal snapshots of the values decided on 2026-10-26.  They are not regenerated
 from ``common.PRESPECIFIED``: changing a shared key later makes ``test_decisions`` fail until the change is
 recorded (the old row marked ``superseded`` and a dated ``post_hoc`` or new ``prespecified`` row added by the
-module that makes the change), so a later change can never be backdated.
+module that makes the change), so a later change can never be backdated.  A replaced row keeps its item and date
+under the id ``pre.shared.<key>~s0`` (``SUPERSEDED``): state_definition was replaced by module s1, log_transform and
+size_factor_excluded_genes by module g1 (gate G1, 2026-10-27).
 
 Decisions that name people, other manuscripts under review or private paths are kept only in the private log
 outside the repository (``common.PRIVATE_DECISION_LOG``); the public rows refer to them neutrally.
@@ -135,7 +137,11 @@ SHARED = {
 
 # keys whose S0 row was replaced before any freeze, with the module that replaced it
 SUPERSEDED = {
-    "state_definition": "superseded on 2026-10-26 by module s1 (pre.shared.state_definition)",
+    "state_definition": "superseded on 2026-10-26 by module s1 (pre.shared.state_definition~s1, itself superseded "
+                        "at gate G1 on 2026-10-27 by module g1)",
+    "log_transform": "superseded at gate G1 on 2026-10-27 by module g1 (pre.shared.log_transform)",
+    "size_factor_excluded_genes": "superseded at gate G1 on 2026-10-27 by module g1 "
+                                  "(pre.shared.size_factor_excluded_genes)",
 }
 
 
