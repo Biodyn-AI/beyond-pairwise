@@ -10,7 +10,8 @@ superseded): nested subtypes are merged into a populous parent label instead of 
 
 ``REVISED`` holds the keys changed or added on 2026-10-27 after the review of the S1 modules, still before any
 two-gene statistic: a changed key keeps its 2026-10-26 row as ``pre.<section>.<key>~s1`` (superseded).  ``LOOKS``
-discloses the looks at application files made while building and reviewing the S1 modules.
+discloses the looks at application files made while building and reviewing the S1 modules; ``LOOKS_G1`` those
+of the full S1 run and of its validation, the G1 design probes and the G1 decision memo (2026-10-27).
 """
 from __future__ import annotations
 
@@ -81,7 +82,10 @@ REVISED_NOTES = {
 LOOKS = [
     ("look_s1_obs_probes", "Obs-only probes of the immune, lung and kidney files while building and reviewing S1: "
      "cell_type labels, donors, tissues, 10X runs, assays, manual-annotation share, observation_joinid overlaps, "
-     "dry-run block and cap counts", "design quantities only; no count matrix read"),
+     "dry-run block and cap counts; timing reads of 3 x 1e7 nonzeros each of layers/decontXcounts and raw/X of the "
+     "immune source (extract timing probe; values not analysed); the indptr of layers/decontXcounts in the immune "
+     "dry run (detected genes per cell)", "design quantities only; the count values read for timing were not "
+     "analysed (wording completed on 2026-10-27)"),
     ("look_s1_smoke_extracts", "Smoke extractions of the kidney file and the 20k immune subset with the S1 rules, "
      "verified against the source (counts, libraries, log1p(CP10k) check)", "one-gene and per-cell quantities only"),
     ("look_s1_smoke_marginals", "Smoke marginals on the kidney and 20k-subset extracts (block sums, universe, "
@@ -90,8 +94,85 @@ LOOKS = [
      "diagnostic outputs were deleted"),
     ("look_s1_smoke_pseudotime", "Smoke pseudotime of B_plasma on the 20k-subset extract: gene split, DPT on the "
      "ordering genes, root-jitter and half-sample Spearman with the full ordering, one-gene R2_t of the evaluation "
-     "genes, placebo and library-size orderings", "no statistic of two evaluation genes; informed the S1 review "
-     "of gene_split and dpt.root"),
+     "genes, placebo and library-size orderings, the lib_nonE ordering and the evaluation-gene share of the "
+     "library (median 0.88; lib_nonE Spearman 0.70)", "no statistic of two evaluation genes; informed the S1 review "
+     "of gene_split and dpt.root (wording completed on 2026-10-27)"),
+]
+
+AFTER_RUN = ("seen after the full S1 run; a choice made on it says so in its decision row (made on design quantities "
+             "seen after the full-data run)")
+
+LOOKS_G1 = [
+    ("look_s1_full_run", "The full S1 run on the complete immune, lung and kidney files (run 20261027_003715_739039, "
+     "code of commit 506d6d4; the driver recorded the parent commit because the commit was made 20 s after the run "
+     "started from the same tree) and its G1 design summary: selection and block counts; U, E_ref, E1 and E2 sizes "
+     "from one-gene indicators; library quantiles; the pseudotime design quantities (donor rule B_plasma 11 of 16, "
+     "mono_macro 7 of 12, AT2_AT1 2 of 4 donors; gap 0.298; Cramer's V of donor and u decile; R2_t screen counts; "
+     "half-sample, plasmode, placebo, all-tissues and lib_nonE Spearman with the primary ordering)",
+     "design and one-gene quantities only, seen while sim, cond, the C2 analysis keys of leadlag, motifs and assoc "
+     "were pending F1; they are the inputs of the G1 decisions"),
+    ("look_g1_v_extract", "Independent validation of the extracts: the source obs (all rows, 14 columns) and var of "
+     "the three files; layers/decontXcounts of the sources in full (per-row totals and detected genes); source "
+     "decontX and raw rows of 1,750 / 2,000 / 1,101 sampled cells; source X of 300 cells per dataset against "
+     "log1p(CP10k); a structural pass over the six count files (per-cell protein-coding library share); all "
+     "extract tables", "per-cell and one-gene quantities only"),
+    ("look_g1_v_marginals", "Independent validation of the marginals: the extract counts read in full to form "
+     "per-block x per-gene nonzero counts, per-cell kept-gene sums and per-lineage detection fractions; the E1 "
+     "edge-state set sizes recomputed from one-gene block-detection indicators",
+     "one-gene indicators; only set sizes were examined"),
+    ("look_g1_v_pseudotime", "Independent validation of the pseudotime stage: the lineage counts (all genes) read "
+     "about 4 times for an independent DPT on O, the plasmode DPT on O2 and 3-4 half-sample DPTs per lineage; the "
+     "O-gene PCA root-to-end axis and radial distance; lib_nonE; R2_t of 20 random evaluation genes per lineage "
+     "(B_plasma values printed); cell-level summaries (gap composition, Spearman of library and u, u by donor and "
+     "tissue, within-state half-sample Spearman); a module rerun compared bytewise only (R2_t of every evaluation "
+     "gene); the column names of the legacy sp29 directionality_results.csv printed once, including the legacy "
+     "result names Peak_Corr and Zero_Lag_Corr", "ordering-gene computations allowed by pt_outcome_blind and "
+     "one-gene R2_t; legacy result column names seen, no result value read"),
+    ("look_g1_v_protocol", "Independent protocol audit: the extract and stage metas; B_plasma diagnostics.json "
+     "(including the placebo Spearman values); every output schema; the gene split cross-tabulated with the "
+     "references; the exposure of the C1 N2 control to the ordering sets (set membership only); the cell overlap "
+     "of the lineages with the C1 analysis cells; the header of the legacy sp28 edge_summary.csv (result columns "
+     "not read)", "set membership and design quantities"),
+    ("look_g1_verify_p1", "Two verifications of the N2-exposure finding of the protocol audit: pair counts from set "
+     "membership, detection quartiles of the N2 pools and the cell overlap; printed the stored summary of B_plasma "
+     "donor half h000 (Spearman with the full ordering 0.7775) and parts of B_plasma diagnostics.json (gap, "
+     "Cramer's V, the first diffusion eigenvalues, state medians)", "set membership and ordering quantities"),
+    ("look_g1_p_root_placebo", "G1 probe of the DPT root and the placebo orderings: full-data and half-sample "
+     "HVG/PCA/kNN/diffusion/DPT on O under root rules A1-A5 with and without root jitter (B_plasma 20 donor "
+     "halves; mono_macro 20 donor and 20 cell halves; AT2_AT1 6 donor and 20 cell halves); placebo constructions "
+     "B1-B5; PCA loading cosines and principal angles between halves; the variance and eigenvalue ratios of the "
+     "O-HVG PCA printed", "ordering-gene computations only; the PCA spectra are O x O information on the lineage "
+     "cells and inform no C3 choice; the root rule was built iteratively on these halves (A1-A4 with 10% jitter, "
+     "then jitter widths, A4L and A5, then full-data A5) with half-sample stability as the criterion and no pair "
+     "outcome; the 1% jitter was chosen after the 10% jitter gave bad draws and the 0.75 DC1-AUC flag after every "
+     "probed AUC was >= 0.818; the probed halves are the first 20 (6) stored designs, which M7 reuses; "
+     + AFTER_RUN),
+    ("look_g1_p_states_caps", "G1 probe of the block key, state map and caps: the source obs of the three files "
+     "(including cell_type_ontology_term_id, free_annotation, broad_cell_class and sample_id); block, unit and cap "
+     "counts under both block keys and the merge scenarios; kidney cells per run; broad-block coverage and label "
+     "mix; mono_macro tertile counts from the stored u (exact) and from re-ranked proxies for alternative tissue "
+     "rules, after the donor rule had failed", "design quantities; shared.block, state_map and the kidney cap are "
+     "decided after this look, and keeping the tissue rule was recommended knowing the donor-rule outcome; "
+     + AFTER_RUN),
+    ("look_g1_p_library", "G1 probe of the library gene set: the full source rows (60,606 genes, decontX and raw) "
+     "of 5,801 sampled in-cap cells; per-cell sums over 20 gene sets; per state and gene the mean share and "
+     "detection of RP pseudogenes, TR, uncaught IG and non-coding genes; Spearman and within-block correlations "
+     "between library variants (per-cell totals); the Ig-class share of the 14 plasma cells with a high "
+     "uncaught-IG share against the other plasma cells; the tail of the pseudotime log (AT2_AT1 cell-half "
+     "Spearman)", "per-cell and one-gene quantities; the plasma-cell comparison involves two gene-set shares, both "
+     "outside the universe; " + AFTER_RUN),
+    ("look_g1_memo", "Gate G1 decision memo, draft and final: the G1 summary, the decision log, PRESPECIFIED, the "
+     "plan and design annex, the validation and probe outputs, the pipeline logs and the extract metas; its own "
+     "checks read the lineage cells.parquet (DPT and state: cells in and around the gap windows, consecutive DPT "
+     "gaps, the largest DPT values), design_blocks.csv (macrophage donors and subtype blocks, lung donors per "
+     "state), the stored half-sample summaries and diagnostics, and the CollecTRI records whose target is an "
+     "RP-class gene (reference data)", "design, per-cell, ordering and one-gene quantities; no two-gene statistic"),
+    ("look_g1_memo_review", "Three reviews of the G1 memo (numbers, statistics, completeness): the G1 summary, the "
+     "design tables, the extract metas, immune genes.parquet, the pseudotime diagnostics, gene_split.csv, "
+     "run_info.json and cells.parquet (DPT and state, gap windows, AT2_AT1 donor x state counts, B_plasma donors); "
+     "the probe outputs, including kidney MALAT1 detection by state and 10X run; the validation outputs; the "
+     "CollecTRI RP-target records; design arithmetic", "design, ordering and one-gene quantities; no two-gene "
+     "statistic"),
 ]
 
 NOTES = {
@@ -118,5 +199,5 @@ def rows() -> list[dict]:
         for k, v in items.items():
             out.append(dict(id=f"pre.{sec}.{k}", date=DATE_REVISED, status="prespecified", item=f"{k} = {v}",
                             note=REVISED_NOTES[k]))
-    out += [dict(id=i, date=DATE_REVISED, status="pre_freeze_look", item=it, note=n) for i, it, n in LOOKS]
+    out += [dict(id=i, date=DATE_REVISED, status="pre_freeze_look", item=it, note=n) for i, it, n in LOOKS + LOOKS_G1]
     return out

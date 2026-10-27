@@ -1,6 +1,6 @@
 {
-  "written": "2026-10-26T19:22:14+00:00",
-  "git_head": "8ea5ab1a4685fb5635894fe03bd79ea11c54d4db",
+  "written": "2026-10-27T00:37:15+00:00",
+  "git_head": "506d6d45ce0f529e5564eb20a4884f31a7135360",
   "python": "3.10.19",
   "implementation": "CPython",
   "python_environment": {
@@ -58,16 +58,18 @@
     ]
   },
   "machine_status": {
-    "load1": 214.37939453125,
-    "free_gb": 11.6236572265625,
+    "load1": 8.162109375,
+    "free_gb": 11.563262939453125,
     "max_load": 8.0,
     "min_free_gb": 8.0,
     "ok": false
   },
   "distributions": {
+    "anndata": "0.11.4",
     "cycler": "0.12.1",
     "h5py": "3.15.1",
     "matplotlib": "3.10.8",
+    "numba": "0.63.1",
     "numpy": "1.26.4",
     "pandas": "2.3.3",
     "pillow": "12.1.0",
@@ -75,6 +77,7 @@
     "pyarrow": "14.0.2",
     "pytest": "9.0.2",
     "python-docx": "1.2.0",
+    "scanpy": "1.10.4",
     "scipy": "1.15.2",
     "threadpoolctl": "3.6.0"
   },

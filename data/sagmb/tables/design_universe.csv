@@ -1,0 +1,45 @@
+dataset,state,regime_eligible,analysis_state,n_blocks,n_donors,n_cells,n_genes_10pct,n_tfs_10pct,n_genes_5pct,n_tfs_5pct,n_genes_20pct,n_tfs_20pct
+immune,B cell,True,True,58,13,18996,6817,540,8694,741,4301,334
+immune,"CD4-positive, alpha-beta T cell",True,True,100,15,30206,6568,491,8552,683,3992,294
+immune,"CD4-positive, alpha-beta thymocyte",False,False,4,4,1063,7146,576,9041,756,4730,363
+immune,"CD8-positive, alpha-beta T cell",True,True,98,19,34718,6330,465,8341,663,3757,277
+immune,"CD8-positive, alpha-beta thymocyte",False,False,2,2,352,7064,599,9064,773,4724,388
+immune,basophil,False,False,5,4,1543,6227,456,8390,666,3586,243
+immune,classical monocyte,True,True,24,12,7345,7995,569,9326,727,6032,400
+immune,colon macrophage,False,False,2,2,304,8674,644,10141,821,6661,442
+immune,common myeloid progenitor,False,False,3,3,316,10894,984,11902,1060,9732,860
+immune,erythroid progenitor cell,False,False,2,2,285,9939,890,10905,988,8716,739
+immune,gamma-delta T cell,False,False,3,3,1500,6001,462,7910,643,3806,277
+immune,hematopoietic precursor cell,False,False,7,5,1351,9482,739,10767,910,7636,538
+immune,hematopoietic stem cell,False,False,2,2,212,10049,881,11397,1022,8145,646
+immune,intermediate monocyte,False,False,11,7,2889,8219,589,9543,737,6158,409
+immune,macrophage,True,True,80,18,25399,8818,641,10356,833,6483,424
+immune,mast cell,True,True,18,10,3738,5105,376,7366,567,2818,200
+immune,mature NK T cell,True,True,25,13,4134,7001,547,8946,732,4496,321
+immune,microglial cell,False,False,3,3,335,8295,619,9998,813,5847,392
+immune,natural killer cell,True,True,39,12,9182,6847,543,8681,729,4377,322
+immune,neutrophil,True,True,45,13,13788,3676,274,5247,380,2250,167
+immune,non-classical monocyte,False,False,5,3,765,7939,578,9399,750,5842,382
+immune,plasma cell,True,True,42,13,12584,8565,617,10000,806,6368,409
+immune,regulatory T cell,False,False,12,6,1782,6544,476,8422,663,4030,289
+immune,tissue-resident macrophage,False,False,3,3,1054,8145,577,10232,776,5332,367
+immune,U (union of the analysis states),,,529,20,160090,10590,785,12080,969,8375,569
+kidney,endothelial cell,False,True,1,1,101,10106,840,11940,1040,7500,558
+kidney,kidney epithelial cell,False,True,1,1,500,7209,468,9143,698,4669,244
+kidney,U (union of the analysis states),,,2,1,601,10592,873,12338,1067,8131,595
+lung,adventitial cell,False,False,2,2,225,7626,541,9632,777,4758,314
+lung,alveolar adventitial fibroblast,True,True,4,4,912,8233,659,10217,862,5253,386
+lung,basal cell,True,True,4,4,1125,9654,767,11284,978,7216,539
+lung,bronchial smooth muscle cell,False,False,1,1,86,6210,428,8499,648,3241,219
+lung,capillary endothelial cell,True,True,4,4,2000,6039,447,8286,663,3378,238
+lung,club cell,True,True,4,4,1021,9574,751,11098,932,7149,506
+lung,endothelial cell of artery,True,True,4,4,1635,7600,559,9480,788,4881,336
+lung,endothelial cell of lymphatic vessel,False,False,3,3,273,7864,625,9754,818,5228,360
+lung,lung multiciliated epithelial cell,True,True,4,4,1085,10096,774,11632,995,7872,551
+lung,pericyte,False,False,2,2,603,6989,543,9275,798,4200,320
+lung,pulmonary alveolar type 1 cell,False,False,3,3,755,9017,660,10216,832,6994,444
+lung,pulmonary alveolar type 2 cell,True,True,4,4,2000,10016,765,11217,935,8151,541
+lung,respiratory tract goblet cell,False,False,3,3,940,9908,772,11416,985,7585,535
+lung,vascular associated smooth muscle cell,False,False,1,1,58,7487,613,9681,852,4742,347
+lung,vein endothelial cell,True,True,4,4,1169,8329,666,9984,877,5767,398
+lung,U (union of the analysis states),,,32,4,10947,12407,980,13645,1175,10552,750

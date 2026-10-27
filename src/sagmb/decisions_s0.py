@@ -85,7 +85,9 @@ LOOKS = [
      "quantity (pilot |dz| vs FFL participation: same-half 0.07-0.10, cross-half 0.07-0.08)", "a look at the C4 "
      "outcome on pilot scores; Delta = 0.2 and the C4 gate are derived from the power formula, not from it"),
     ("look_c2_curves", "C2 design probe: curve monotonicity and peak positions of curated immune pairs on the stored "
-     "sp29 pseudotime", "informed the identifiability discussion; the lag window is fixed from simulation only"),
+     "sp29 pseudotime, including the TF-target peak shift relative to the planned lag window (at the +-0.10 "
+     "boundary in about half of the pairs), a two-gene lead-lag quantity", "informed the identifiability "
+     "discussion; the lag window is fixed from simulation only (wording completed on 2026-10-27)"),
     ("look_c3_legacy_graphs", "C3 design probe: N1, N1b, N3 and N3b triangle ratios and the counting identities on "
      "the stored sp34 graphs", "the legacy section of C3"),
     ("look_critic_probes", "Critic probes on application data: decontX/raw total ratios, CollecTRI sign defaults and "

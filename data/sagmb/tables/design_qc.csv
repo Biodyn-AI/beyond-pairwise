@@ -1,0 +1,130 @@
+dataset,stratum,order,step,n_cells,source
+immune,3p,0,source,508731,extract_meta.selection.steps
+immune,5p,0,source,61994,extract_meta.selection.steps
+immune,other,0,source,21592,extract_meta.selection.steps
+immune,3p,1,assay_extracted,508731,extract_meta.selection.steps
+immune,5p,1,assay_extracted,61994,extract_meta.selection.steps
+immune,3p,2,compartment_rule,508731,extract_meta.selection.steps
+immune,5p,2,compartment_rule,61994,extract_meta.selection.steps
+immune,3p,3,excluded_states_dropped,494838,extract_meta.selection.steps
+immune,5p,3,excluded_states_dropped,60920,extract_meta.selection.steps
+immune,3p,4,qc_passed,494838,extract_meta.selection.steps
+immune,5p,4,qc_passed,60920,extract_meta.selection.steps
+immune,3p,5,extraction_set,487135,extract_meta.selection.steps
+immune,5p,5,extraction_set,59553,extract_meta.selection.steps
+immune,3p,6,extracted,269294,extract_meta.selection.steps
+immune,5p,6,extracted,39496,extract_meta.selection.steps
+immune,3p,7,in_cap,195670,extract_meta.selection.steps
+immune,5p,7,in_cap,29416,extract_meta.selection.steps
+immune,3p,8,qc_failed: lib_only,0,extract_meta.selection.qc_failed
+immune,5p,8,qc_failed: lib_only,0,extract_meta.selection.qc_failed
+immune,3p,9,qc_failed: genes_only,0,extract_meta.selection.qc_failed
+immune,5p,9,qc_failed: genes_only,0,extract_meta.selection.qc_failed
+immune,3p,10,qc_failed: both,0,extract_meta.selection.qc_failed
+immune,5p,10,qc_failed: both,0,extract_meta.selection.qc_failed
+immune,3p,11,extraction_set_by_reason: eligible_block,484196,extract_meta.selection.extraction_set_by_reason
+immune,5p,11,extraction_set_by_reason: eligible_block,58932,extract_meta.selection.extraction_set_by_reason
+immune,3p,12,extraction_set_by_reason: lineage_state_only,2939,extract_meta.selection.extraction_set_by_reason
+immune,5p,12,extraction_set_by_reason: lineage_state_only,621,extract_meta.selection.extraction_set_by_reason
+immune,3p,13,marginals: extracted,269294,cells.parquet
+immune,5p,13,marginals: extracted,39496,cells.parquet
+immune,3p,14,"marginals: extracted, eligible blocks",266355,cells.parquet
+immune,5p,14,"marginals: extracted, eligible blocks",38875,cells.parquet
+immune,3p,15,"marginals: extracted, lineage cells of ineligible blocks",2939,cells.parquet
+immune,5p,15,"marginals: extracted, lineage cells of ineligible blocks",621,cells.parquet
+immune,3p,16,marginals: in_cap,195670,cells.parquet
+immune,5p,16,marginals: in_cap,29416,cells.parquet
+immune,3p,17,"marginals: in_cap, eligible blocks",192731,cells.parquet
+immune,5p,17,"marginals: in_cap, eligible blocks",28795,cells.parquet
+immune,3p,18,"marginals: in_cap, eligible blocks, with a state",173841,cells.parquet
+immune,5p,18,"marginals: in_cap, eligible blocks, with a state",26662,cells.parquet
+immune,3p,19,"marginals: in_cap, eligible blocks, regime-eligible state",160090,cells.parquet
+immune,5p,19,"marginals: in_cap, eligible blocks, regime-eligible state",23506,cells.parquet
+immune,3p,20,"marginals: in_cap, eligible blocks, analysis state",160090,cells.parquet
+immune,5p,20,"marginals: in_cap, eligible blocks, analysis state",23506,cells.parquet
+kidney,3p,0,source,11024,extract_meta.selection.steps
+kidney,5p,0,source,0,extract_meta.selection.steps
+kidney,other,0,source,352,extract_meta.selection.steps
+kidney,3p,1,assay_extracted,11024,extract_meta.selection.steps
+kidney,5p,1,assay_extracted,0,extract_meta.selection.steps
+kidney,3p,2,compartment_rule,9227,extract_meta.selection.steps
+kidney,5p,2,compartment_rule,0,extract_meta.selection.steps
+kidney,3p,3,excluded_states_dropped,9227,extract_meta.selection.steps
+kidney,5p,3,excluded_states_dropped,0,extract_meta.selection.steps
+kidney,3p,4,qc_passed,9227,extract_meta.selection.steps
+kidney,5p,4,qc_passed,0,extract_meta.selection.steps
+kidney,3p,5,extraction_set,9227,extract_meta.selection.steps
+kidney,5p,5,extraction_set,0,extract_meta.selection.steps
+kidney,3p,6,extracted,1101,extract_meta.selection.steps
+kidney,5p,6,extracted,0,extract_meta.selection.steps
+kidney,3p,7,in_cap,601,extract_meta.selection.steps
+kidney,5p,7,in_cap,0,extract_meta.selection.steps
+kidney,3p,8,qc_failed: lib_only,0,extract_meta.selection.qc_failed
+kidney,5p,8,qc_failed: lib_only,0,extract_meta.selection.qc_failed
+kidney,3p,9,qc_failed: genes_only,0,extract_meta.selection.qc_failed
+kidney,5p,9,qc_failed: genes_only,0,extract_meta.selection.qc_failed
+kidney,3p,10,qc_failed: both,0,extract_meta.selection.qc_failed
+kidney,5p,10,qc_failed: both,0,extract_meta.selection.qc_failed
+kidney,3p,11,extraction_set_by_reason: eligible_block,9227,extract_meta.selection.extraction_set_by_reason
+kidney,5p,11,extraction_set_by_reason: eligible_block,0,extract_meta.selection.extraction_set_by_reason
+kidney,3p,12,extraction_set_by_reason: lineage_state_only,0,extract_meta.selection.extraction_set_by_reason
+kidney,5p,12,extraction_set_by_reason: lineage_state_only,0,extract_meta.selection.extraction_set_by_reason
+kidney,3p,13,marginals: extracted,1101,cells.parquet
+kidney,5p,13,marginals: extracted,0,cells.parquet
+kidney,3p,14,"marginals: extracted, eligible blocks",1101,cells.parquet
+kidney,5p,14,"marginals: extracted, eligible blocks",0,cells.parquet
+kidney,3p,15,"marginals: extracted, lineage cells of ineligible blocks",0,cells.parquet
+kidney,5p,15,"marginals: extracted, lineage cells of ineligible blocks",0,cells.parquet
+kidney,3p,16,marginals: in_cap,601,cells.parquet
+kidney,5p,16,marginals: in_cap,0,cells.parquet
+kidney,3p,17,"marginals: in_cap, eligible blocks",601,cells.parquet
+kidney,5p,17,"marginals: in_cap, eligible blocks",0,cells.parquet
+kidney,3p,18,"marginals: in_cap, eligible blocks, with a state",601,cells.parquet
+kidney,5p,18,"marginals: in_cap, eligible blocks, with a state",0,cells.parquet
+kidney,3p,19,"marginals: in_cap, eligible blocks, regime-eligible state",0,cells.parquet
+kidney,5p,19,"marginals: in_cap, eligible blocks, regime-eligible state",0,cells.parquet
+kidney,3p,20,"marginals: in_cap, eligible blocks, analysis state",601,cells.parquet
+kidney,5p,20,"marginals: in_cap, eligible blocks, analysis state",0,cells.parquet
+lung,3p,0,source,62954,extract_meta.selection.steps
+lung,5p,0,source,0,extract_meta.selection.steps
+lung,other,0,source,2893,extract_meta.selection.steps
+lung,3p,1,assay_extracted,62954,extract_meta.selection.steps
+lung,5p,1,assay_extracted,0,extract_meta.selection.steps
+lung,3p,2,compartment_rule,33976,extract_meta.selection.steps
+lung,5p,2,compartment_rule,0,extract_meta.selection.steps
+lung,3p,3,excluded_states_dropped,33976,extract_meta.selection.steps
+lung,5p,3,excluded_states_dropped,0,extract_meta.selection.steps
+lung,3p,4,qc_passed,33976,extract_meta.selection.steps
+lung,5p,4,qc_passed,0,extract_meta.selection.steps
+lung,3p,5,extraction_set,33555,extract_meta.selection.steps
+lung,5p,5,extraction_set,0,extract_meta.selection.steps
+lung,3p,6,extracted,19650,extract_meta.selection.steps
+lung,5p,6,extracted,0,extract_meta.selection.steps
+lung,3p,7,in_cap,13926,extract_meta.selection.steps
+lung,5p,7,in_cap,0,extract_meta.selection.steps
+lung,3p,8,qc_failed: lib_only,0,extract_meta.selection.qc_failed
+lung,5p,8,qc_failed: lib_only,0,extract_meta.selection.qc_failed
+lung,3p,9,qc_failed: genes_only,0,extract_meta.selection.qc_failed
+lung,5p,9,qc_failed: genes_only,0,extract_meta.selection.qc_failed
+lung,3p,10,qc_failed: both,0,extract_meta.selection.qc_failed
+lung,5p,10,qc_failed: both,0,extract_meta.selection.qc_failed
+lung,3p,11,extraction_set_by_reason: eligible_block,33516,extract_meta.selection.extraction_set_by_reason
+lung,5p,11,extraction_set_by_reason: eligible_block,0,extract_meta.selection.extraction_set_by_reason
+lung,3p,12,extraction_set_by_reason: lineage_state_only,39,extract_meta.selection.extraction_set_by_reason
+lung,5p,12,extraction_set_by_reason: lineage_state_only,0,extract_meta.selection.extraction_set_by_reason
+lung,3p,13,marginals: extracted,19650,cells.parquet
+lung,5p,13,marginals: extracted,0,cells.parquet
+lung,3p,14,"marginals: extracted, eligible blocks",19611,cells.parquet
+lung,5p,14,"marginals: extracted, eligible blocks",0,cells.parquet
+lung,3p,15,"marginals: extracted, lineage cells of ineligible blocks",39,cells.parquet
+lung,5p,15,"marginals: extracted, lineage cells of ineligible blocks",0,cells.parquet
+lung,3p,16,marginals: in_cap,13926,cells.parquet
+lung,5p,16,marginals: in_cap,0,cells.parquet
+lung,3p,17,"marginals: in_cap, eligible blocks",13887,cells.parquet
+lung,5p,17,"marginals: in_cap, eligible blocks",0,cells.parquet
+lung,3p,18,"marginals: in_cap, eligible blocks, with a state",13887,cells.parquet
+lung,5p,18,"marginals: in_cap, eligible blocks, with a state",0,cells.parquet
+lung,3p,19,"marginals: in_cap, eligible blocks, regime-eligible state",10947,cells.parquet
+lung,5p,19,"marginals: in_cap, eligible blocks, regime-eligible state",0,cells.parquet
+lung,3p,20,"marginals: in_cap, eligible blocks, analysis state",10947,cells.parquet
+lung,5p,20,"marginals: in_cap, eligible blocks, analysis state",0,cells.parquet

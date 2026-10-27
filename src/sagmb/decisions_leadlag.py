@@ -133,7 +133,9 @@ DESIGN = [
      f"{SRC} limit_threads, read_lineage_counts"),
     ("pt_outcome_blind", "Only the columns of O (O2 for the plasmode) enter HVG selection, PCA, kNN and the diffusion "
      "map; no TF and no gene of a C2 pair set is in O or O2 (genes named only by DoRothEA C/D may be: they enter the "
-     "control-exclusion rule, never an evaluated pair, and with no TF in O no O x O covariance is a C1-C4 edge); R2_t, detection and mean are one-gene quantities; no "
+     "control-exclusion rule, never an evaluated pair, and with no TF in O no O x O covariance is a C1-C4 reference "
+     "edge; non-edge pair controls (C1 N2) can have both genes in an ordering set, and their pool rule is written "
+     "at F1); R2_t, detection and mean are one-gene quantities; no "
      "in-sample or all-gene pseudotime and no PCA over evaluation genes is computed before F2; every run checks its "
      "outputs (two_gene_violations: no pair columns, no association-like column names, one gene per row) and "
      "design_lineages.csv holds design quantities only (no run times)", f"{SRC}; plan section 4", REVISED),
