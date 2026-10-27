@@ -1749,6 +1749,9 @@ def run_dataset(dataset: str, extract_root: Path | None = None, out: Path | None
     ident = extract_identity(dataset, base, meta_ex)
     po = paths(dataset, out)
     common.ensure_dir(po["dir"])
+    # the meta of an earlier run describes the outputs this run replaces (and may hold keys of an earlier version,
+    # which the allowlist check below would refuse); without it a failed run leaves its outputs stale
+    po["meta"].unlink(missing_ok=True)
     n_rows = len(blocks) + int((blocks["n_extracted"] > blocks["n_in_cap"]).sum())
     est_gb = 2 * len(blocks) * len(genes) * (7 * 8 + 2 * 4) / 2**30
     common.check_free_space(po["dir"], MIN_FREE_GB + est_gb)

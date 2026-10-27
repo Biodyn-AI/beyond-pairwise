@@ -1,6 +1,10 @@
 {
-  "written": "2026-10-27T00:37:15+00:00",
-  "git_head": "506d6d45ce0f529e5564eb20a4884f31a7135360",
+  "written": "2026-10-27T11:56:42+00:00",
+  "git_head": "ab80801abe15087a80b66dd231abf70c21cb931d",
+  "git_dirty": false,
+  "git_dirty_sha256": "",
+  "git_dirty_code": false,
+  "git_code_sha256": "",
   "python": "3.10.19",
   "implementation": "CPython",
   "python_environment": {
@@ -51,18 +55,18 @@
         "user_api": "blas",
         "internal_api": "openblas",
         "version": "0.3.23.dev",
-        "num_threads": 10,
+        "num_threads": 2,
         "threading_layer": "pthreads",
         "architecture": "armv8"
       }
     ]
   },
   "machine_status": {
-    "load1": 8.162109375,
-    "free_gb": 11.563262939453125,
+    "load1": 2.39453125,
+    "free_gb": 15.52215576171875,
     "max_load": 8.0,
     "min_free_gb": 8.0,
-    "ok": false
+    "ok": true
   },
   "distributions": {
     "anndata": "0.11.4",
@@ -81,5 +85,31 @@
     "scipy": "1.15.2",
     "threadpoolctl": "3.6.0"
   },
-  "imports_without_distribution": []
+  "imports_without_distribution": [],
+  "run": {
+    "run_id": "20261027_115532_609901",
+    "mode": "full",
+    "stages": [
+      {
+        "stage": "extract",
+        "repeat": 0,
+        "checked_at": "2026-10-27T11:55:33+00:00",
+        "git_head": "ab80801abe15087a80b66dd231abf70c21cb931d",
+        "dirty_code": false,
+        "code_sha256": "",
+        "n_code_paths": 0,
+        "allow_dirty": false
+      },
+      {
+        "stage": "marginals",
+        "repeat": 0,
+        "checked_at": "2026-10-27T11:56:42+00:00",
+        "git_head": "ab80801abe15087a80b66dd231abf70c21cb931d",
+        "dirty_code": false,
+        "code_sha256": "",
+        "n_code_paths": 0,
+        "allow_dirty": false
+      }
+    ]
+  }
 }

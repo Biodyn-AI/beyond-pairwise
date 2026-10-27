@@ -248,6 +248,20 @@ def test_count_files_are_opened_once(tmp_path, monkeypatch):
     assert opened.count("counts_decontx.h5") == 1 and opened.count("counts_raw.h5") == 1
 
 
+def test_a_rerun_replaces_the_meta_of_an_earlier_version(immune, tmp_path):
+    """The meta of an earlier run (here with a key that is no longer written) is removed before the outputs are
+    rewritten, so the allowlist check sees only the outputs of this run."""
+    out = tmp_path / "out"
+    shutil.copytree(immune["out"], out)
+    po = mg.paths("immune", out)
+    old = json.loads(po["meta"].read_text()) | {"extract_meta_sha256": "0" * 64}
+    po["meta"].write_text(json.dumps(old))
+    assert mg.two_gene_violations(po["dir"], "immune")
+    meta = mg.run_dataset("immune", extract_root=immune["root"], out=out, nnz_per_chunk=300, ref_pairs=REF_PAIRS)
+    assert "extract_meta_sha256" not in meta and "extract_meta_sha256" not in json.loads(po["meta"].read_text())
+    assert mg.two_gene_violations(po["dir"], "immune") == []
+
+
 def test_chunking_does_not_change_the_sums(immune, tmp_path):
     mg.run_dataset("immune", extract_root=immune["root"], out=tmp_path, nnz_per_chunk=10**9)
     for g in mg.cap_groups("immune"):
