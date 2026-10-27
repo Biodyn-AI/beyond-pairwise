@@ -131,11 +131,22 @@ SHARED = {
     'threads_per_process': '2',
 }
 
+# keys whose S0 row was replaced before any freeze, with the module that replaced it
+SUPERSEDED = {
+    "state_definition": "superseded on 2026-10-26 by module s1 (pre.shared.state_definition)",
+}
+
+
 def rows() -> list[dict]:
     out = [dict(id=i, date=DATE, status="author_decision", item=it, note=n) for i, it, n in AUTHOR]
     out += [dict(id=i, date=DATE, status="author_decision", item=it, note=n) for i, it, n in RETIRED]
     out += [dict(id=i, date=DATE, status="pre_freeze_look", item=it, note=n) for i, it, n in LOOKS]
-    out += [dict(id=f"pre.shared.{k}", date=DATE, status="prespecified", item=f"{k} = {v}",
-                 note=f"{PLAN}, sections 2 and 4") for k, v in SHARED.items()]
+    for k, v in SHARED.items():
+        if k in SUPERSEDED:
+            out.append(dict(id=f"pre.shared.{k}~s0", date=DATE, status="superseded", item=f"{k} = {v}",
+                            note=f"{PLAN}, sections 2 and 4; {SUPERSEDED[k]}"))
+        else:
+            out.append(dict(id=f"pre.shared.{k}", date=DATE, status="prespecified", item=f"{k} = {v}",
+                            note=f"{PLAN}, sections 2 and 4"))
     return out
 

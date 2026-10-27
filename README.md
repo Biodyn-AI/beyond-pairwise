@@ -42,6 +42,11 @@ src/sagmb/
   common.py            paths, PRESPECIFIED analysis decisions, seeds, thread caps, load guard, freeze guard
   decisions.py         dated decision log and freeze points (decisions_<module>.py hold each module's rows)
   data/inputs.py       reference inputs and Tabula Sapiens source files: fetch, register, verify (SHA-256)
+  data/extract.py      stage S1: streaming extraction of the count layers into capped CSR extracts
+  data/extracted.py    the extracted-data format, its writer and readers
+  data/states.py       cell_type -> analysis state (state map, excluded states, regime eligibility)
+  data/marginals.py    stage S1: one-gene marginals, design tables and the gate-G1 design summary
+  leadlag/pseudotime.py stage S1: lineage cells, gene split, DPT on ordering genes, half-sample DPTs
   stages.py            stage registry of the pipeline (implemented and planned stages, freeze levels)
   reproduce_all.py     single entry point: runs stages in dependency order, timings, manifests
   paper_assets/        number macros (numbers.tex), LaTeX tables, figure style, manuscript checker
@@ -117,19 +122,41 @@ python -m sagmb.make_paper_assets refs --check
 python -m sagmb.release_check --dest <empty directory> --only decisions inputs
 ```
 
+Stage S1 (data layer; marginal and design quantities only, before F1). The three heavy stages need the Tabula
+Sapiens files and wait for the load guard; `g1_summary` rebuilds the design tables and the gate-G1 summary
+(`../outputs/sagmb/reports/g1_design_summary.md`) once the pseudotime outputs exist:
+
+```bash
+python -m sagmb.reproduce_all --only extract marginals pseudotime g1_summary --wait-busy 600
+python -m sagmb.data.extract all --dry-run          # selection and block counts from obs only (seconds)
+python -m sagmb.data.extract all                    # immune, lung, kidney; --resume after an interruption
+python -m sagmb.data.extract kidney --verify-only   # re-compare random cells with the source
+python -m sagmb.data.marginals all                  # then: python -m sagmb.data.marginals tables
+python -m sagmb.data.marginals check                # no output holds a statistic of two genes
+python -m sagmb.leadlag.pseudotime all              # then: python -m sagmb.leadlag.pseudotime tables
+```
+
+Smoke runs on the 20k immune subset (`immune_subset_20000`, tests only) must point every output elsewhere
+(`--out`, `--tables-dir`, `--reports-dir`, `--pseudotime-dir`); the modules refuse to write a smoke run into the
+committed tables. The design tables are `data/sagmb/tables/design_{qc,blocks,states,state_review,universe,
+edge_sets,donors,libraries,runs,lineages}.csv`.
+
 Options of `reproduce_all`:
 - `--tables-only`, `--from STAGE`, `--only STAGE ...`, `--skip STAGE ...`;
 - `--repeat-check`;
 - `--write-manifest` / `--check-manifest`;
 - `--write-requirements` / `--write-environment`;
-- `--force-busy`.
+- `--force-busy`, `--wait-busy MIN`, `--busy-poll S`.
 
-Heavy stages wait while the machine is loaded (1-minute load average above 8 or less than 8 GiB of free
-memory) unless `--force-busy` is given. Every stage records its wall time and peak memory in
+A heavy stage is refused (exit 75) while the machine is loaded (1-minute load average above 8 or less than
+8 GiB of free memory), waits up to `--wait-busy MIN` minutes for the load to drop, or runs anyway with
+`--force-busy`. The pseudotime stage checks the guard again between half-samples (`SAGMB_WAIT_BUSY`,
+`SAGMB_FORCE_BUSY`). Every stage records its wall time and peak memory in
 `data/sagmb/tables/pipeline_stage_timings.csv`.
 
-Only the S0 stages (`decisions`, `inputs`, `paper_assets`) are implemented. The analysis stages are registered as
-*planned* in `src/sagmb/stages.py` and refuse to run.
+The S0 stages (`decisions`, `inputs`, `paper_assets`) and the S1 stages (`extract`, `marginals`, `pseudotime`,
+`g1_summary`) are implemented. The later stages are registered as *planned* in `src/sagmb/stages.py` and refuse
+to run.
 
 ## Prespecification
 

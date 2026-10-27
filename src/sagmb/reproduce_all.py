@@ -11,8 +11,9 @@ Running
 -------
 Each command of a stage runs as ``python -m sagmb.<module> ...`` in a fresh subprocess, one at a time, with
 cwd = the repository root, ``PYTHONPATH`` = ``repo/src`` and the thread caps of ``common.thread_env``.
-The children also get ``SAGMB_OUT``, ``SAGMB_OUT_EXT``, ``SAGMB_RUN_ID`` and, with ``--post-hoc``,
-``SAGMB_POST_HOC``.  The run stops at the first failed or refused stage.
+The children also get ``SAGMB_OUT``, ``SAGMB_OUT_EXT``, ``SAGMB_RUN_ID``, with ``--post-hoc``
+``SAGMB_POST_HOC``, and ``SAGMB_FORCE_BUSY=1`` (``--force-busy``) or ``SAGMB_WAIT_BUSY=<MIN>`` (``--wait-busy``)
+for stages that check the load guard again inside the stage.  The run stops at the first failed or refused stage.
 
 ``--trace-inputs`` runs each command through a small bootstrap (``python -c TRACE_BOOTSTRAP <trace file>
 <module> <args>``) that installs a ``sys.addaudithook`` hook and then runs the module with ``runpy`` as
@@ -228,7 +229,8 @@ def display(cmd) -> str:
     return "python -m " + shlex.join(cmd)
 
 
-def child_env(run_id: str = "", post_hoc: str | None = None) -> dict:
+def child_env(run_id: str = "", post_hoc: str | None = None, force_busy: bool = False,
+              wait_busy: float = 0.0) -> dict:
     env = common.thread_env()
     rest = [p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p and p != str(SRC)]
     env["PYTHONPATH"] = os.pathsep.join([str(SRC)] + rest)
@@ -240,6 +242,13 @@ def child_env(run_id: str = "", post_hoc: str | None = None) -> dict:
         env["SAGMB_POST_HOC"] = post_hoc
     else:
         env.pop("SAGMB_POST_HOC", None)
+    # stages that check the load guard again inside the stage (pseudotime, between half-samples) honour these
+    env.pop("SAGMB_FORCE_BUSY", None)
+    env.pop("SAGMB_WAIT_BUSY", None)
+    if force_busy:
+        env["SAGMB_FORCE_BUSY"] = "1"
+    elif wait_busy:
+        env["SAGMB_WAIT_BUSY"] = f"{wait_busy:g}"
     return env
 
 
@@ -476,7 +485,7 @@ def run(a, registry=STAGES) -> int:
     say(f"[pipeline] run {run_id} ({mode}): {', '.join(s.name for s in sel)}")
     if record:
         write_environment()
-    env = child_env(run_id, a.post_hoc)
+    env = child_env(run_id, a.post_hoc, force_busy=a.force_busy, wait_busy=a.wait_busy)
     head = common.git_head()[:12]
     trace_dir = log_dir / "trace" if a.trace_inputs else None
     if trace_dir is not None:

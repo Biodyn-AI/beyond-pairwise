@@ -119,8 +119,19 @@ PRESPECIFIED = {
                                        "mitochondrial (MT-*)", "ribosomal (RPL*, RPS*)"],
         "size_factor_sensitivity": "all genes",
         "excluded_states": ["erythrocyte", "platelet"],
-        "state_definition": "leaf cell_type at one ontology level (a parent is dropped when its children "
-                            "are eligible; generic labels dropped)",
+        "state_definition": "cell_type mapped by state_map: subtypes nested in a populous parent label are "
+                            "merged into it, unsubtyped generic labels are dropped, other labels are kept; the "
+                            "author reviews the map at gate G1",
+        "state_map": {
+            "merge": {
+                "naive thymus-derived CD4-positive, alpha-beta T cell": "CD4-positive, alpha-beta T cell",
+                "activated CD4-positive, alpha-beta T cell": "CD4-positive, alpha-beta T cell",
+                "naive thymus-derived CD8-positive, alpha-beta T cell": "CD8-positive, alpha-beta T cell",
+                "activated CD8-positive, alpha-beta T cell": "CD8-positive, alpha-beta T cell",
+            },
+            "generic_dropped": ["T cell", "monocyte", "mononuclear phagocyte", "myeloid leukocyte", "leukocyte",
+                                "hematopoietic cell", "granulocyte", "thymocyte"],
+        },
         "state_sensitivities": ["manually_annotated == True only", "free_annotation (finer)",
                                 "broad_cell_class (coarser)"],
         "block": "donor_id x tissue_in_publication x cell_type",
@@ -146,10 +157,80 @@ PRESPECIFIED = {
                         "its lower limit > 0.075; conservative if its upper limit < 0.025; unclear otherwise",
         "max_heavy_processes": 2,
         "threads_per_process": 2,
+        # ---- stage S1 (data layer; logged 2026-10-26 before any pairwise statistic) ----
+        "cell_qc": {"min_decontx_total": 500, "min_detected_genes": 200, "consortium_qc": "kept as distributed"},
+        "extract_strata": {"3p": "10x 3' v3", "5p": "10x 5' v2"},
+        "extract_cells": "QC cells of blocks with >= block_min_cells QC cells, plus every QC cell of the lineage "
+                         "states (whatever the block size); per block a seeded random rank; ranks below "
+                         "block_cap_sensitivity are extracted and ranks below block_cap form the nested analysis "
+                         "subsample",
+        "extract_layers": {"decontx": "layers/decontXcounts", "raw": "raw/X"},
+        "gene_set": "var feature_type == protein_coding; Ensembl ids; a duplicated symbol keeps the Ensembl id HGNC "
+                    "maps to it",
+        "dominant_gene_regex": {"ig": r"^(IG[HKL][VDJ][0-9A-Z-]*|IGH[AGMDE][0-9]?|IGKC|IGLC[0-9]+|IGLL[0-9]+|JCHAIN)$",
+                                "hb": r"^HB(A1|A2|B|D|E1|G1|G2|M|Q1|Z)$", "mt": r"^MT-",
+                                "rp": r"^(RP[LS][0-9]+[A-Z]?[0-9]*|RPLP[0-2]|RPSA|RPL36AL)$"},
+        "universe_excluded_classes": ["mt", "rp", "hb"],
+        "universe_detection": 0.10,
+        "universe_detection_sensitivity": [0.05, 0.20],
+        "regime_eligibility": {"immune": "at least 8 donors with an eligible block of the state",
+                               "lung": "all 4 donors with an eligible block of the state"},
+        # ---- stage S1 review (logged 2026-10-27, before any pairwise statistic) ----
+        "block_gene_detection": {"min_nonzero": 5, "min_fraction": 0.05},
     },
     "sim": {},
     "cond": {},
-    "leadlag": {},
+    "leadlag": {
+        # ---- stage S1 (pseudotime protocol; outcome-blind: ordering genes only) ----
+        "lineages": {
+            "B_plasma": {"dataset": "immune", "states": ["B cell", "plasma cell"], "root": "B cell",
+                         "role": "primary"},
+            "mono_macro": {"dataset": "immune",
+                           "states": ["classical monocyte", "intermediate monocyte", "macrophage"],
+                           "root": "classical monocyte", "role": "primary"},
+            "AT2_AT1": {"dataset": "lung",
+                        "states": ["pulmonary alveolar type 2 cell", "pulmonary alveolar type 1 cell"],
+                        "root": "pulmonary alveolar type 2 cell", "role": "descriptive"},
+        },
+        "lineage_cells": "10x 3' v3 QC cells of the lineage states within the block_cap analysis subsample",
+        "lineage_tissue_rule": "tissues in which every state of the lineage has >= 50 cells (pooled over donors)",
+        "lineage_tissue_sensitivity": "all tissues",
+        "gene_split": {
+            "expressed": "detected (count > 0) in >= 1% of the lineage cells",
+            "forced_evaluation": "every gene of a pair set evaluated in C2 (CollecTRI, DoRothEA A/B, TRRUST, literature "
+                                 "subset; TFs and targets, CollecTRI complexes split into members) and every Lambert TF "
+                                 "(genes.is_tf)",
+            "excluded_classes": "genes of shared.universe_excluded_classes enter neither O, O2 nor the extra evaluation "
+                                "genes",
+            "other_genes": "random split stratified by lineage mean log-expression decile: 1/2 ordering set O, "
+                           "1/4 plasmode ordering set O2, 1/4 evaluation set",
+            "seed_label": "leadlag.gene_split.<lineage>",
+        },
+        "dpt": {"hvg_n": 2000, "hvg_flavor": "seurat", "hvg_from": "O only", "n_pcs": 30, "n_neighbors": 15,
+                "knn": "exact (brute force)", "n_dcs": 10, "n_branchings": 0,
+                "root": "root-state cell nearest the root-state centroid in PCA space",
+                "time": "quantile scale u = (midrank(t) - 1/2) / n", "nonfinite": "excluded and counted"},
+        "half_samples": {"S": 200, "design": "balanced donor halves in complementary pairs; all distinct halves "
+                         "when fewer than S exist", "root_jitter": "uniform among the 10% root-state cells nearest "
+                         "the root-state centroid", "reestimated": "HVG, PCA, kNN, diffusion map, DPT"},
+        "donor_rule": {"min_donors": 8, "min_cells_per_tertile": 20,
+                       "fallback": "cell halves (M7c), flagged; no per-pair calls"},
+        "placebo_orderings": {"random_projections": 20,
+                              "projection": "rank of the O-gene PCs times a random unit vector",
+                              "library_size_rank": True},
+        "plasmode_ordering": "DPT with the same protocol on O2",
+        "gap_flag": 0.2,
+        # ---- stage S1 review (logged 2026-10-27) ----
+        "literature_subset": "the 56 curated pairs of the legacy sp29 directionality_results.csv (columns TF, Target; "
+                             "SHA-256 7395e315daa03fc0a34164cb8208993866e3a12fea3f099e28a78d5bb4df0385)",
+        "temporal_r2": "cell-level R2 of one gene's log1p_cp10k expression on the full-data u: local-linear Gaussian "
+                       "kernel smoother, h = 0.05, on 400 equal bins of u; donor fixed effects by backfitting "
+                       "(10 iterations, sum_d n_d alpha_d = 0); R2_t = 1 - RSS/TSS of the donor-adjusted values; "
+                       "computed for the evaluation genes in the pseudotime stage, before F2; unadjusted R2 as sensitivity",
+        "evaluability_screen": {"detection_primary": 0.10, "detection_sensitivity": 0.05, "r2_t_min": 0.01,
+                                "rule": "both genes of a pair pass, on the lineage cells"},
+        "half_state_min": 20,
+    },
     "motifs": {},
     "assoc": {},
     "app": {},

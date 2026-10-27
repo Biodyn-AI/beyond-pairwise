@@ -51,12 +51,15 @@ def specs() -> list[Num]:
           note="legacy claims retired at S0 (author decisions too)"),
         N("nDecLooksSzero", LOG, f"{S0} and status == 'pre_freeze_look'", "id", "word", agg="count",
           note="disclosed looks at application data before the freeze"),
-        N("nSharedKeys", LOG, f"{S0} and status == 'prespecified' and id.str.startswith('pre.shared.')", "id",
-          "int", agg="count", note="prespecified shared keys with a decision-log row",
+        # current shared keys: one prespecified pre.shared row each, whichever stage logged it
+        N("nSharedKeys", LOG, "status == 'prespecified' and id.str.startswith('pre.shared.')", "id",
+          "int", agg="count", note="prespecified shared keys with a decision-log row (all modules)",
           require="{nSharedKeys} == {nSharedKeysSpec}", require_note="'every shared key has a dated row'"),
         C("nSharedKeysSpec", SH, "int", agg="len", helper=True, note="top-level keys of PRESPECIFIED['shared']"),
+        N("nSharedRowsSzero", LOG, f"{S0} and id.str.startswith('pre.shared.')", "id", "int", agg="count",
+          helper=True, note="pre.shared rows written at S0 (prespecified or later superseded)"),
         E("nDecOtherSzero", "{nDecRowsSzero} - {nDecAuthorSzero} - {nDecRetiredSzero} - {nDecLooksSzero} - "
-          "{nSharedKeys}", "int", helper=True, note="S0 rows outside the four groups",
+          "{nSharedRowsSzero}", "int", helper=True, note="S0 rows outside the four groups",
           require="{nDecOtherSzero} == 0", require_note="the S0 rows are exactly these four groups"),
     ]
     for n in out:            # reserved for sentences not yet written (see the module docstring)

@@ -28,7 +28,7 @@ PY = sys.executable
 OK = dict(load1=1.0, free_gb=64.0, max_load=8.0, min_free_gb=8.0, ok=True)
 BUSY = dict(load1=440.0, free_gb=2.0, max_load=8.0, min_free_gb=8.0, ok=False)
 
-EXPECTED_ORDER = ["decisions", "inputs", "extract", "marginals", "pseudotime", "freeze_F1", "sim_cond", "sim_leadlag",
+EXPECTED_ORDER = ["decisions", "inputs", "extract", "marginals", "pseudotime", "g1_summary", "freeze_F1", "sim_cond", "sim_leadlag",
                   "sim_motifs", "sim_assoc", "freeze_F2", "unitstats", "blockstats", "cond_app", "leadlag_app",
                   "motifs_app", "assoc_gate", "assoc_app", "legacy", "sensitivity", "paper_assets", "release"]
 
@@ -79,7 +79,8 @@ def _modules_run(sb):
 def test_registry_is_consistent_and_in_dependency_order():
     assert ST.problems(ST.STAGES) == []
     assert _names(ST.STAGES) == EXPECTED_ORDER
-    assert {s.name for s in ST.STAGES if s.status == IMPLEMENTED} == {"decisions", "inputs", "paper_assets"}
+    assert {s.name for s in ST.STAGES if s.status == IMPLEMENTED} == {"decisions", "inputs", "extract", "marginals",
+                                                                      "pseudotime", "g1_summary", "paper_assets"}
     assert all(s.status in ST.STATUSES and s.group in ST.GROUPS for s in ST.STAGES)
     for s in ST.STAGES:
         for c in s.commands + s.tables_commands:
@@ -179,7 +180,7 @@ def test_list_and_dry_run_run_nothing(sandbox, monkeypatch, capsys):
     out = capsys.readouterr().out
     for s in ST.STAGES:
         assert s.name in out
-    assert "implemented: decisions, inputs, paper_assets" in out
+    assert "implemented: decisions, inputs, extract, marginals, pseudotime, g1_summary, paper_assets" in out
     assert RA.main(["--dry-run"]) == 0
     out = capsys.readouterr().out
     for s in ST.STAGES:
@@ -204,9 +205,9 @@ def test_list_and_dry_run_run_nothing(sandbox, monkeypatch, capsys):
 
 # ----------------------------------------------------------------------------- running (mocked subprocess)
 def test_planned_stages_refuse_before_anything_runs(sandbox, capsys):
-    assert RA.main(["--only", "extract"]) == RA.EXIT_USAGE
+    assert RA.main(["--only", "sim_cond"]) == RA.EXIT_USAGE
     err = capsys.readouterr().err
-    assert "planned" in err and "extract (sagmb.data.extract)" in err
+    assert "planned" in err and "sim_cond (sagmb.sim.cond)" in err
     assert RA.main(["--only", "decisions", "unitstats"]) == RA.EXIT_USAGE      # the whole selection is refused
     assert "--only decisions" in capsys.readouterr().err
     assert RA.main([]) == RA.EXIT_USAGE

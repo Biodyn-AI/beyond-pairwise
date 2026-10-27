@@ -92,18 +92,35 @@ STAGES: tuple[Stage, ...] = (
                "are fetched first with python -m sagmb.data.inputs fetch"),
     # ------------------------------------------------------------------ S1: data layer (outcome-blind, before F1)
     Stage("extract", (("sagmb.data.extract", "all"),), "data", heavy=True,
-          outputs=("{OUT_EXT}/extract/*_cells.h5",),
-          note="streams the Tabula Sapiens h5ad files (decontX and raw counts, deduplicated by observation_joinid) "
-               "into capped CSR extracts on the external drive; checkpointed, free-space guard"),
+          outputs=("{OUT_EXT}/extract/*/cells.parquet", "{OUT_EXT}/extract/*/genes.parquet",
+                   "{OUT_EXT}/extract/*/blocks.parquet", "{OUT_EXT}/extract/*/block_runs.parquet",
+                   "{OUT_EXT}/extract/*/counts_*.h5"),
+          status=IMPLEMENTED,
+          note="streams the Tabula Sapiens h5ad files (decontX: QC data pass + extraction pass; raw: one pass) into "
+               "capped CSR extracts of protein-coding genes on the external drive, deduplicated by "
+               "observation_joinid; checkpointed (--resume), free-space guard, random-sample verification against "
+               "the source (extract_meta.json holds timings and is not hashed)"),
     Stage("marginals", (("sagmb.data.marginals", "all"),), "data", heavy=True, tables_only=True,
           tables_commands=_tables("sagmb.data.marginals"),
-          outputs=("{TABLES}/marginals_*.csv", "{TABLES}/design_*.csv"),
-          note="per-gene detection, mean, variance, reliability; libraries; blocks; donor coverage (marginal and "
-               "design quantities only)"),
+          outputs=tuple(f"{{TABLES}}/design_{t}.csv" for t in ("qc", "blocks", "states", "state_review", "universe",
+                                                              "edge_sets", "donors", "libraries", "runs"))
+          + ("{OUT}/marginals/*/*.parquet",),
+          status=IMPLEMENTED,
+          note="per-block and per-state gene sums (detection, mean, variance, reliability on the log scale), "
+               "libraries, blocks, states, universe, edge-set sizes from one-gene detection, donors, 10X runs "
+               "(marginal and design quantities only; a two-gene check runs on every output)"),
     Stage("pseudotime", (("sagmb.leadlag.pseudotime", "all"),), "data", heavy=True, tables_only=True,
           tables_commands=_tables("sagmb.leadlag.pseudotime"),
-          outputs=("{OUT}/pseudotime", "{TABLES}/pseudotime_*.csv"),
-          note="gene split, DPT and half-sample DPTs from the ordering genes"),
+          outputs=("{TABLES}/design_lineages.csv", "{OUT}/pseudotime/*/*.parquet", "{OUT}/pseudotime/*/*.csv",
+                   "{OUT}/pseudotime/*/*.txt", "{OUT}/pseudotime/*/diagnostics.json"),
+          status=IMPLEMENTED,
+          note="lineage cells, gene split (C2 pair-set genes and TFs forced to E), DPT on O, R2_t of E genes, "
+               "plasmode on O2, placebo and sensitivity orderings, resumable donor half-sample DPTs (cell halves "
+               "under M7c), lineage diagnostics; outcome-blind; load guard between halves"),
+    Stage("g1_summary", (("sagmb.data.marginals", "tables"),), "data", tables_only=True,
+          outputs=("{REPORTS}/g1_design_summary.md",), status=IMPLEMENTED,
+          note="design tables and the gate-G1 design summary rebuilt after the pseudotime stage, so the summary "
+               "carries the lineage sections and the E2 detection counts"),
     Stage("freeze_F1", (("sagmb.decisions", "validate"),), "freeze", freeze="F1", tables_only=True,
           note="gate G1: passes only when F1 (data layer, simulation designs, switching rules) is written and "
                "PRESPECIFIED still matches it"),
