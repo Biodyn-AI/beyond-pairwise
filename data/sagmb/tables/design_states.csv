@@ -43,7 +43,7 @@ immune,tissue-resident macrophage,tissue-resident macrophage,ineligible,1348,3,F
 kidney,(excluded states: erythrocyte; platelet),,excluded_anucleate,0,0,False,"anucleate states (shared.excluded_states), dropped by the extract before QC",,,,,3p cells dropped by the extract (steps compartment_rule - excluded_states_dropped)
 kidney,(immune compartment),,excluded_dedup,1797,0,False,immune-compartment cells of this file belong to the immune dataset,,,,,3p cells dropped by the extract (steps assay_extracted - compartment_rule)
 kidney,endothelial cell,endothelial cell,kept,101,1,False,own state; no regime_eligibility rule for kidney (role run_split_placebo),101,1,101,101,QC cells of the label in the source (3p)
-kidney,kidney epithelial cell,kidney epithelial cell,kept,9126,1,False,own state; no regime_eligibility rule for kidney (role run_split_placebo),9126,1,1000,500,QC cells of the label in the source (3p)
+kidney,kidney epithelial cell,kidney epithelial cell,kept,9126,1,False,own state; no regime_eligibility rule for kidney (role run_split_placebo),9126,1,9126,500,QC cells of the label in the source (3p)
 lung,(excluded states: erythrocyte; platelet),,excluded_anucleate,0,0,False,"anucleate states (shared.excluded_states), dropped by the extract before QC",,,,,3p cells dropped by the extract (steps compartment_rule - excluded_states_dropped)
 lung,(immune compartment),,excluded_dedup,28978,0,False,immune-compartment cells of this file belong to the immune dataset,,,,,3p cells dropped by the extract (steps assay_extracted - compartment_rule)
 lung,adventitial cell,adventitial cell,ineligible,274,2,False,2 donors with an eligible 3p block (< 4),274,2,225,225,QC cells of the label in the source (3p)

@@ -1,0 +1,17 @@
+dataset,block_id,state,stratum,run,rung_order,rung,definition,n_cells,n_cells_block,share_of_block
+kidney,TSP2|Kidney|endothelial cell|3p,endothelial cell,3p,TSP2_Kidney_NA_10X_1_1,0,in_cap,cap_rank < 500 (block_cap; the comparison with the immune run split),45,101,0.4455445545
+kidney,TSP2|Kidney|endothelial cell|3p,endothelial cell,3p,TSP2_Kidney_NA_10X_1_2,0,in_cap,cap_rank < 500 (block_cap; the comparison with the immune run split),56,101,0.5544554455
+kidney,TSP2|Kidney|endothelial cell|3p,endothelial cell,3p,TSP2_Kidney_NA_10X_1_1,1,cap_rank_lt_1000,cap_rank < 1000 (block_cap_sensitivity),45,101,0.4455445545
+kidney,TSP2|Kidney|endothelial cell|3p,endothelial cell,3p,TSP2_Kidney_NA_10X_1_2,1,cap_rank_lt_1000,cap_rank < 1000 (block_cap_sensitivity),56,101,0.5544554455
+kidney,TSP2|Kidney|endothelial cell|3p,endothelial cell,3p,TSP2_Kidney_NA_10X_1_1,2,run_first_1000,the first 1000 cells of each 10X run in cap_rank order,45,101,0.4455445545
+kidney,TSP2|Kidney|endothelial cell|3p,endothelial cell,3p,TSP2_Kidney_NA_10X_1_2,2,run_first_1000,the first 1000 cells of each 10X run in cap_rank order,56,101,0.5544554455
+kidney,TSP2|Kidney|endothelial cell|3p,endothelial cell,3p,TSP2_Kidney_NA_10X_1_1,3,all,every QC cell of the block,45,101,0.4455445545
+kidney,TSP2|Kidney|endothelial cell|3p,endothelial cell,3p,TSP2_Kidney_NA_10X_1_2,3,all,every QC cell of the block,56,101,0.5544554455
+kidney,TSP2|Kidney|kidney epithelial cell|3p,kidney epithelial cell,3p,TSP2_Kidney_NA_10X_1_1,0,in_cap,cap_rank < 500 (block_cap; the comparison with the immune run split),217,500,0.434
+kidney,TSP2|Kidney|kidney epithelial cell|3p,kidney epithelial cell,3p,TSP2_Kidney_NA_10X_1_2,0,in_cap,cap_rank < 500 (block_cap; the comparison with the immune run split),283,500,0.566
+kidney,TSP2|Kidney|kidney epithelial cell|3p,kidney epithelial cell,3p,TSP2_Kidney_NA_10X_1_1,1,cap_rank_lt_1000,cap_rank < 1000 (block_cap_sensitivity),461,1000,0.461
+kidney,TSP2|Kidney|kidney epithelial cell|3p,kidney epithelial cell,3p,TSP2_Kidney_NA_10X_1_2,1,cap_rank_lt_1000,cap_rank < 1000 (block_cap_sensitivity),539,1000,0.539
+kidney,TSP2|Kidney|kidney epithelial cell|3p,kidney epithelial cell,3p,TSP2_Kidney_NA_10X_1_1,2,run_first_1000,the first 1000 cells of each 10X run in cap_rank order,1000,2000,0.5
+kidney,TSP2|Kidney|kidney epithelial cell|3p,kidney epithelial cell,3p,TSP2_Kidney_NA_10X_1_2,2,run_first_1000,the first 1000 cells of each 10X run in cap_rank order,1000,2000,0.5
+kidney,TSP2|Kidney|kidney epithelial cell|3p,kidney epithelial cell,3p,TSP2_Kidney_NA_10X_1_1,3,all,every QC cell of the block,4177,9126,0.4577032654
+kidney,TSP2|Kidney|kidney epithelial cell|3p,kidney epithelial cell,3p,TSP2_Kidney_NA_10X_1_2,3,all,every QC cell of the block,4949,9126,0.5422967346

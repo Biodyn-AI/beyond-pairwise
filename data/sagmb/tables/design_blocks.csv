@@ -1739,7 +1739,7 @@ TSP9|Pancreas|neutrophil|3p,immune,TSP9,Pancreas,neutrophil,neutrophil,3p,,7,7,0
 TSP9|Pancreas|non-classical monocyte|3p,immune,TSP9,Pancreas,non-classical monocyte,non-classical monocyte,3p,,1,1,0,0,,False,False,False
 TSP9|Pancreas|plasma cell|3p,immune,TSP9,Pancreas,plasma cell,plasma cell,3p,B_plasma,12,12,12,12,2,False,True,True
 TSP2|Kidney|endothelial cell|3p,kidney,TSP2,Kidney,endothelial cell,endothelial cell,3p,,101,101,101,101,2,True,False,True
-TSP2|Kidney|kidney epithelial cell|3p,kidney,TSP2,Kidney,kidney epithelial cell,kidney epithelial cell,3p,,9126,9126,1000,500,2,True,False,True
+TSP2|Kidney|kidney epithelial cell|3p,kidney,TSP2,Kidney,kidney epithelial cell,kidney epithelial cell,3p,,9126,9126,9126,500,2,True,False,True
 TSP14|Lung|adventitial cell|3p,lung,TSP14,Lung,adventitial cell,adventitial cell,3p,,84,84,84,84,3,True,False,True
 TSP14|Lung|alveolar adventitial fibroblast|3p,lung,TSP14,Lung,alveolar adventitial fibroblast,alveolar adventitial fibroblast,3p,,91,91,91,91,3,True,True,True
 TSP14|Lung|basal cell|3p,lung,TSP14,Lung,basal cell,basal cell,3p,,69,69,69,69,3,True,True,True

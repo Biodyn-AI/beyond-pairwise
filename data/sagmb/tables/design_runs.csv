@@ -1748,8 +1748,8 @@ TSP9|Pancreas|macrophage|3p,immune,TSP9,Pancreas,macrophage,3p,1553,2,TSP9_Pancr
 TSP9|Pancreas|macrophage|3p,immune,TSP9,Pancreas,macrophage,3p,1553,2,TSP9_Pancreas_exocrine_10X_1_1_CellCountTotal,343,223,126
 TSP2|Kidney|endothelial cell|3p,kidney,TSP2,Kidney,endothelial cell,3p,101,2,TSP2_Kidney_NA_10X_1_1,45,45,45
 TSP2|Kidney|endothelial cell|3p,kidney,TSP2,Kidney,endothelial cell,3p,101,2,TSP2_Kidney_NA_10X_1_2,56,56,56
-TSP2|Kidney|kidney epithelial cell|3p,kidney,TSP2,Kidney,kidney epithelial cell,3p,9126,2,TSP2_Kidney_NA_10X_1_1,4177,461,217
-TSP2|Kidney|kidney epithelial cell|3p,kidney,TSP2,Kidney,kidney epithelial cell,3p,9126,2,TSP2_Kidney_NA_10X_1_2,4949,539,283
+TSP2|Kidney|kidney epithelial cell|3p,kidney,TSP2,Kidney,kidney epithelial cell,3p,9126,2,TSP2_Kidney_NA_10X_1_1,4177,4177,217
+TSP2|Kidney|kidney epithelial cell|3p,kidney,TSP2,Kidney,kidney epithelial cell,3p,9126,2,TSP2_Kidney_NA_10X_1_2,4949,4949,283
 TSP14|Lung|adventitial cell|3p,lung,TSP14,Lung,adventitial cell,3p,84,3,TSP14_Lung_Distal_10X_1_1,12,12,12
 TSP14|Lung|adventitial cell|3p,lung,TSP14,Lung,adventitial cell,3p,84,3,TSP14_Lung_NA_10X_2_1,19,19,19
 TSP14|Lung|adventitial cell|3p,lung,TSP14,Lung,adventitial cell,3p,84,3,TSP14_Lung_Proximal_10X_1_1,53,53,53
