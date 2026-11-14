@@ -1,10 +1,13 @@
-"""Test configuration: put ``repo/src`` on the import path and define the ``data`` marker.
+"""Test configuration: put ``repo/src`` on the import path, define the ``data`` marker and the drafted key files.
 
 Tests marked ``data`` read the Tabula Sapiens files or other large local inputs; pytest.ini deselects them by default
-(run them with ``-m data``), and they skip when an input is missing.
+(run them with ``-m data``), and they skip when an input is missing. Tests marked ``key_files`` (marked ``data`` too)
+read the drafted F1 key files, ``keys_*.json``, from the folder that the environment variable ``SAGMB_DRAFT_KEY_DIR``
+names (outside the repository), through the fixture ``draft_key_files``; they skip when it is unset or holds none.
 """
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -29,3 +32,14 @@ def tmp_log(tmp_path, monkeypatch):
     monkeypatch.setattr(common, "DECISION_LOG", log)
     monkeypatch.setattr(common, "FREEZE_FILE", ff)
     return log, ff
+
+
+@pytest.fixture
+def draft_key_files():
+    """The drafted F1 key files (``keys_*.json``, sorted) of the folder that ``SAGMB_DRAFT_KEY_DIR`` names; skips the
+    test when the variable is unset or the folder holds none."""
+    d = os.environ.get("SAGMB_DRAFT_KEY_DIR")
+    files = sorted(Path(d).glob("keys_*.json")) if d else []
+    if not files:
+        pytest.skip("no drafted F1 key files (SAGMB_DRAFT_KEY_DIR names their folder, outside the repository)")
+    return files

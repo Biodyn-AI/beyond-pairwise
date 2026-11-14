@@ -518,7 +518,7 @@ def read_freeze() -> dict:
         return {}
     try:
         fr = json.loads(FREEZE_FILE.read_text())
-    except (OSError, json.JSONDecodeError) as e:
+    except (OSError, ValueError) as e:                     # ValueError: JSON or text decoding
         raise FreezeError(f"cannot read {FREEZE_FILE}: {e}") from e
     if not isinstance(fr, dict) or any(not isinstance(v, dict) or not {"hash", "date"} <= set(v)
                                        for v in fr.values()):

@@ -1,5 +1,8 @@
 # Conda environment used for the SAGMB analysis (versions of the development run, macOS arm64).
-# The exact versions of every imported distribution are written to requirements-sagmb.lock by
+# memento-de (prespecified key cond.memento) comes from PyPI by version through pip (the pip section);
+# requirements-sagmb.lock records the SHA-256 of the wheel the pipeline environment was installed from.
+# The exact versions of every imported distribution, of memento-de and of its declared dependencies are
+# written to requirements-sagmb.lock by
 #   PYTHONPATH=src python -m sagmb.reproduce_all --write-requirements
 name: sagmb-beyond-pairwise
 channels:
@@ -18,9 +21,14 @@ dependencies:
   - networkx=3.4
   - numba=0.63.1
   - scikit-learn=1.7.2
+  - joblib=1.5.3
   - matplotlib=3.10.8
   - pillow=12.1.0
   - python-docx=1.2.0
   - psutil=7.2.2
+  - packaging=25.0
   - pynndescent=0.5.13
   - pytest=9.0.2
+  - pip=25.3
+  - pip:
+      - memento-de==0.1.3

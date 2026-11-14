@@ -121,6 +121,9 @@ def test_corrupt_freeze_file_fails_closed(tmp_log):
     ff.write_text('{"F1": {"date": "2026-10-27"}}')
     with pytest.raises(common.FreezeError):
         common.freeze_guard("F1")
+    ff.write_bytes('{"F1": {"hash": "f", "date": "2026-10-27"}}'.encode("utf-16"))   # not UTF-8
+    with pytest.raises(common.FreezeError, match="cannot read"):
+        common.read_freeze()
 
 
 def test_check_free_space(tmp_path):

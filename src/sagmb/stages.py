@@ -18,6 +18,10 @@ registry of subproject 24 ``src/r2/reproduce_all.py``, flattened to one record p
 * ``two_gene``: the stage computes a statistic of two genes (pairwise association, motif count).  The
   outcome-blindness rule of the plan (section 4) is that such stages need F2: before F2 only marginal
   and design quantities are computed.  ``problems`` enforces it.
+* ``frozen_after``: ``None``, or the freeze level (``"F1"``, ``"F2"``) that freezes the stage's outputs.  Once that
+  freeze is written (``common.read_freeze``) every run takes the stage's ``tables_commands``, light, on the full path
+  too (``reproduce_all.frozen_view``), because its full commands refuse to overwrite frozen outputs: pin_inputs after
+  F1, whose copy and write refuse once F1 is written, while check recomputes every pin.
 * ``status``: ``implemented`` or ``planned``.  Planned stages carry the provisional commands of the plan's
   layout (``planning/SAGMB_REFRAME_PLAN.md`` sections 4, 5 and 7; design annex section 6) and refuse to run.
 
@@ -32,6 +36,10 @@ result.  It is the one list that ``sagmb.reproduce_all`` (table manifest, repeat
 (``.DS_Store``, ``Thumbs.db`` and the AppleDouble files ``._<name>`` that macOS writes next to every file on a
 non-Apple volume such as the exFAT extract drive): no manifest, output hash, input list, archive or release copy
 of either module lists such a file.
+
+``S1_REFERENCE_RUN`` is the run of the F1 key shared.s1_reference_run (the S1 run after gate G1).  The write command
+of the pinning stage names it (``--expect-run``), so the stage pins only marginals and pseudotime outputs whose stage
+records name that run.
 
     PYTHONPATH=src python -m sagmb.reproduce_all --list
 """
@@ -82,6 +90,8 @@ class Stage:
     status: str = PLANNED
     tables_commands: tuple[Command, ...] = ()
     two_gene: bool = False
+    # once this freeze is written the stage's outputs are frozen: a run takes its tables_commands (light)
+    frozen_after: str | None = None
     note: str = ""
 
     def commands_for(self, tables_only: bool) -> tuple[Command, ...]:
@@ -102,6 +112,9 @@ def _tables(module: str) -> tuple[Command, ...]:
 # run_ladder: the nested run-split ladder of a dataset extracted without a cap (kidney, gate G1)
 MARGINALS_DESIGN_TABLES = ("qc", "blocks", "states", "state_review", "universe", "edge_sets", "donors", "libraries",
                            "runs", "run_ladder")
+# shared.s1_reference_run: the S1 run after gate G1, whose id the marginals metas and pseudotime run records hold
+# (code_state.run_id); not the earlier run whose extract layers it reused
+S1_REFERENCE_RUN = "20261027_120053_112085"
 
 STAGES: tuple[Stage, ...] = (
     # ------------------------------------------------------------------ S0: set-up
@@ -153,6 +166,22 @@ STAGES: tuple[Stage, ...] = (
           + ("{REPORTS}/g1_design_summary.md",), status=IMPLEMENTED,
           note="design tables and the gate-G1 design summary rebuilt after the pseudotime stage, so the summary "
                "carries the lineage sections and the E2 detection counts"),
+    Stage("pin_inputs", (("sagmb.data.pinning", "copy"),
+                         ("sagmb.data.pinning", "write", "--expect-run", S1_REFERENCE_RUN)), "data", heavy=True,
+          tables_only=True, tables_commands=(("sagmb.data.pinning", "check"),), frozen_after="F1",
+          outputs=("{TABLES}/sim_design_inputs.csv", "{OUT}/pinned/*/cells_design.parquet",
+                   "{OUT}/pinned/*/genes_screened_E.parquet", "{OUT}/pinned/*/counts_decontx_screened_E.h5"),
+          status=IMPLEMENTED,
+          note="pins the simulation inputs before F1 (sim.design_inputs): copy writes the internal-disk copies of "
+               "the per-cell design columns (immune, lung) and of each lineage's screened E-gene decontX counts (the "
+               "only read of the external drive, after the extract identity checks; heavy, so committed code only), "
+               "write hashes every file written before F1 that a simulation or design_sets reads into "
+               "sim_design_inputs.csv and prints the SHA-256 that the F1 freeze note cites; write --expect-run "
+               "refuses marginals and pseudotime outputs written by another run than that of shared.s1_reference_run "
+               "(stages.S1_REFERENCE_RUN); once F1 is written copy and write refuse to overwrite, so every run takes "
+               "check only (frozen_after F1: light, every row recomputed, exit 1 on a difference), as the tables-only "
+               "path always does (a release copy needs the pinned files from the supporting archive); copy_meta.json "
+               "is a run record and is not hashed"),
     Stage("freeze_F1", (("sagmb.decisions", "validate"),), "freeze", freeze="F1", tables_only=True,
           note="gate G1: passes only when F1 (data layer, simulation designs, switching rules) is written and "
                "PRESPECIFIED still matches it"),
@@ -179,7 +208,8 @@ STAGES: tuple[Stage, ...] = (
           note="per-block statistics of the pair-set edges and their matched controls"),
     Stage("blockstats", (("sagmb.data.blockstats", "all"),), "pairwise", heavy=True, freeze="F2", two_gene=True,
           outputs=("{OUT_EXT}/blocks",),
-          note="per-donor sums of the within-block z-matrices (motif score S2)"),
+          note="per-donor sums of the within-block z-matrices of the in-cap cells (the inputs of the C4 motif score; "
+               "the C3 score S2 is computed by motifs_app on the C3 cells)"),
     Stage("cond_app", (("sagmb.cond.app", "all"),), "application", heavy=True, freeze="F2", two_gene=True,
           tables_only=True, tables_commands=_tables("sagmb.cond.app"), outputs=("{TABLES}/cond_*.csv",),
           note="C1 application: analytic CR2, interval-null screen, placebos, variance components"),
@@ -225,7 +255,9 @@ def problems(registry: tuple[Stage, ...] | list[Stage] = STAGES) -> list[str]:
 
     Besides the field values, a stage that needs freeze ``L`` must come after the gate ``freeze_L`` when
     that gate is in the registry, every two-gene stage needs F2, and no stage declares a run-specific table
-    as an output.
+    as an output.  A stage frozen after ``L`` (``frozen_after``) needs tables commands, which a run takes once ``L``
+    is written, and can run its full commands only before ``L``: it needs a lower freeze level than ``L`` and comes
+    before the gate ``freeze_L`` when that gate is in the registry.
     """
     errs = []
     names = [s.name for s in registry]
@@ -257,4 +289,14 @@ def problems(registry: tuple[Stage, ...] | list[Stage] = STAGES) -> list[str]:
         gate = f"freeze_{s.freeze}" if s.freeze else None
         if gate and gate != s.name and gate in idx and idx[gate] > i:
             errs.append(f"{s.name}: needs {s.freeze} but comes before the gate {gate}")
+        if s.frozen_after is not None:
+            later = f"freeze_{s.frozen_after}"
+            if s.frozen_after not in FREEZE_LEVELS[1:] or not s.tables_commands:
+                errs.append(f"{s.name}: frozen_after {s.frozen_after!r} needs a freeze level and tables_commands")
+            elif s.freeze in FREEZE_LEVELS and FREEZE_LEVELS.index(s.freeze) >= FREEZE_LEVELS.index(s.frozen_after):
+                errs.append(f"{s.name}: needs {s.freeze} but is frozen after {s.frozen_after}, so its full commands "
+                            "never run")
+            elif later in idx and idx[later] < i:
+                errs.append(f"{s.name}: frozen after {s.frozen_after} but comes after the gate {later}, so its full "
+                            "commands never run")
     return errs

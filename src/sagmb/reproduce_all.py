@@ -37,6 +37,12 @@ Guards
 ------
 * Planned stages (``status == "planned"`` in the registry) refuse: a selection that contains one is refused
   before anything runs, as is an implemented stage whose module cannot be found.
+* Frozen stages: once the freeze that a stage is frozen after (``frozen_after``; pin_inputs after F1) is written,
+  every run takes the stage's tables commands, light, on the full path too (``frozen_view``; the freeze file is read
+  with ``common.read_freeze`` when the selection is made), because its full commands refuse to overwrite the frozen
+  outputs.  The dry run, the preflight, the guards below and the timing rows all see these commands.  On the full
+  path a freeze file that cannot be read refuses such a stage before anything runs (exit 2); the tables-only path,
+  which takes the tables commands anyway, does not read it.
 * Before a stage with a freeze level: ``common.freeze_guard(level, post_hoc=--post-hoc)``.
 * Before a heavy stage: ``common.machine_status()`` (1-minute load <= 8, free memory >= 8 GiB).  A busy
   machine refuses the stage (exit 75), or with ``--wait-busy MIN`` is polled every ``--busy-poll`` seconds
@@ -89,12 +95,36 @@ Records
   in normal form (``a/./b``, ``a//b``), an absolute path, a path outside the repository root (also through a
   symbolic link), a listed file the manifest does not cover and a covered file that is not listed are all
   problems.  The manifest is written only on request.
-* ``requirements-sagmb.lock`` (``--write-requirements``): exact versions of the distributions imported by
-  ``src/sagmb`` and ``tests/sagmb``.
+* ``requirements-sagmb.lock`` (``--write-requirements``): exact versions (``name==version``, sorted by name) of
+  the distributions imported by ``src/sagmb`` and ``tests/sagmb``, of those that a prespecified key pins
+  whether or not a module imports them (``PINNED``: memento-de 0.1.3 for cond.memento), and of the runtime
+  dependencies that a pinned distribution declares.  A pinned line follows a comment that records the wheel and
+  its SHA-256 (``# memento-de (cond.memento): wheel memento_de-0.1.3-py3-none-any.whl sha256=<hex>``), a record
+  that pip does not check (pip's ``--hash`` option would require a hash on every line; the lock holds no URL).
+  Once a module imports a pinned distribution, the pinned entry replaces the imported one.  A declared
+  dependency (``declared_dependencies``) is a Requires-Dist entry of the installed pinned distribution that
+  needs no extra and whose environment marker, if any, holds in the running interpreter, first level only (not
+  its own dependencies); it is pinned at its installed version, and when the lock does not already pin it its
+  line ends with ``# declared dependency of memento-de``.  The lock is refused (exit 2, nothing written;
+  ``pinned_problems``) when a pinned distribution is not installed, is installed at another version, or its
+  ``direct_url.json`` (PEP 610) records an install from another archive, from an archive without a SHA-256 or
+  from no archive (a directory, a VCS checkout); an install that leaves no ``direct_url.json`` (from an index,
+  or by a tool that writes none) is checked by its version only.  It is also refused when a declared dependency
+  is not installed or its installed version does not satisfy the declared specifier (``declared_dependencies``).
+  The F1 freeze note cites the SHA-256 of the lock (cond.memento), so once ``configs/sagmb/freeze.json`` records F1
+  (``common.read_freeze``) an existing lock is kept: it is overwritten only with ``--after-freeze-row ROW_ID``, the
+  id (one line, as pip splits the file) of a decision-log row dated on a later day than the F1 freeze and not
+  ``superseded`` (``lock_rewrite_row``), and the rewritten lock's header records the row (id, status, date, the
+  freeze date) and the command.  Without the row, with a row that fails those tests or whose status is not one of
+  the decision log's, with a row named before F1 and with an unreadable freeze file or decision log the lock is
+  refused (exit 2, nothing written).  A lock that does not exist needs no row; one named all the same is checked
+  as for an existing lock and recorded in the header (the lock that the F1 note cites was removed, and the header
+  records the row under which it was replaced).
 
 Exit codes: 0 ok; 1 a stage failed, a freeze guard refused or a repeat check differed; 2 refused selection
-(unknown or planned stage, missing module, malformed ``--stage-args``); 3 a heavy stage refused on a working tree
-with uncommitted code; 75 a heavy stage refused because the machine stayed busy.
+(unknown or planned stage, missing module, malformed ``--stage-args``, an unreadable freeze file for a frozen stage)
+or a refused requirements lock; 3 a heavy stage refused on a working tree with uncommitted code; 75 a heavy stage
+refused because the machine stayed busy.
 
 Usage (from the repository root)::
 
@@ -103,12 +133,15 @@ Usage (from the repository root)::
     PYTHONPATH=src python -m sagmb.reproduce_all --only decisions inputs paper_assets     # the S0 stages
     PYTHONPATH=src python -m sagmb.reproduce_all --only extract marginals pseudotime g1_summary --wait-busy 600 \\
         --stage-args pseudotime=--restart-halves                                       # the S1 rerun after G1
+    PYTHONPATH=src python -m sagmb.reproduce_all --only pin_inputs --wait-busy 600     # the pinning (after F1: check)
+    PYTHONPATH=src python -m sagmb.reproduce_all --tables-only --only pin_inputs       # its check (light)
     PYTHONPATH=src python -m sagmb.reproduce_all --only decisions --repeat-check
     PYTHONPATH=src python -m sagmb.reproduce_all --tables-only [--trace-inputs]
     PYTHONPATH=src python -m sagmb.reproduce_all --from unitstats --wait-busy 120
     PYTHONPATH=src python -m sagmb.reproduce_all --write-manifest
     PYTHONPATH=src python -m sagmb.reproduce_all --check-manifest
     PYTHONPATH=src python -m sagmb.reproduce_all --write-requirements --write-environment
+    PYTHONPATH=src python -m sagmb.reproduce_all --write-requirements --after-freeze-row ROW_ID    # after F1
 """
 from __future__ import annotations
 
@@ -123,10 +156,12 @@ import hashlib
 import importlib.metadata as md
 import importlib.util
 import io
+import json
 import math
 import os
 import platform
 import posixpath
+import re
 import shlex
 import subprocess
 import sys
@@ -136,6 +171,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from . import common
+from .decisions import STATUSES as LOG_STATUSES, read_log
 from .stages import IMPLEMENTED, PLANNED, RUN_SPECIFIC_TABLES, STAGES, Stage, is_junk, problems
 
 SRC = Path(__file__).resolve().parents[1]            # repo/src: first entry of the children's PYTHONPATH
@@ -279,6 +315,34 @@ def with_stage_args(stage: Stage, extra: tuple[str, ...]) -> Stage:
         return stage
     return replace(stage, commands=tuple(c + tuple(extra) for c in stage.commands),
                    tables_commands=tuple(c + tuple(extra) for c in stage.tables_commands))
+
+
+def written_freezes(level: str, what: str = "") -> dict:
+    """``common.read_freeze()``, the written freezes; PipelineError ``<what>cannot tell whether freeze <level> is
+    written: <reason>`` when the freeze file cannot be read (the reason names the file, not its path on this
+    machine)."""
+    try:
+        return common.read_freeze()
+    except common.FreezeError as e:
+        msg = str(e).replace(str(common.FREEZE_FILE), common.FREEZE_FILE.name)
+        raise PipelineError(f"{what}cannot tell whether freeze {level} is written: {msg}") from None
+
+
+def stage_frozen(stage: Stage) -> bool:
+    """The freeze that ``stage`` is frozen after (``frozen_after``) is written; False for a stage without one.
+    PipelineError when the freeze file cannot be read (``written_freezes``)."""
+    if stage.frozen_after is None:
+        return False
+    return stage.frozen_after in written_freezes(stage.frozen_after, f"{stage.name}: ")
+
+
+def frozen_view(stage: Stage, tables_only: bool = False) -> Stage:
+    """``stage`` as a run takes it: once ``stage_frozen``, its tables commands, light, as the commands of both paths
+    (pin_inputs after F1: ``pinning check``, since copy and write refuse to overwrite the frozen pins); else ``stage``
+    itself.  A tables-only run takes the tables commands anyway, so it reads no freeze."""
+    if tables_only or not stage_frozen(stage):
+        return stage
+    return replace(stage, commands=stage.tables_commands, heavy=False)
 
 
 def module_missing(name: str) -> bool:
@@ -828,6 +892,9 @@ def dry_run(sel: list[Stage], a, registry=STAGES) -> int:
               f"tables-only {'yes' if s.tables_only else 'no'}]")
         for c in s.commands_for(a.tables_only):
             print(f"    {display(c)}")
+        if not a.tables_only and stage_frozen(s):
+            print(f"    # freeze {s.frozen_after} is written: the stage's outputs are frozen, so the run takes its "
+                  "tables commands (light)")
         if s.outputs:
             print(f"    outputs: {', '.join(s.outputs)}")
         if s.note:
@@ -852,7 +919,8 @@ def run(a, registry=STAGES) -> int:
     probs = problems(registry)
     if probs:
         raise PipelineError("inconsistent stage registry:\n  " + "\n  ".join(probs))
-    sel = select(registry, a.only, a.from_, a.skip, a.tables_only)
+    # a stage frozen after a written freeze takes its tables commands: the dry run, guards and timing rows see them
+    sel = [frozen_view(s, a.tables_only) for s in select(registry, a.only, a.from_, a.skip, a.tables_only)]
     extra = parse_stage_args(a.stage_args, registry, sel)
     sel = [with_stage_args(s, extra.get(s.name, ())) for s in sel]
     if a.dry_run:
@@ -1099,6 +1167,16 @@ def check_manifest(path: Path | None = None, root: Path | None = None, tables: P
 # Requirements and environment
 # =============================================================================================
 IMPLICIT = {"pyarrow": ("read_parquet", "to_parquet")}   # used through pandas without an import
+# Distributions the lock pins whether or not a module imports them: the version, the wheel the pipeline environment
+# was installed from (file name and SHA-256, equal to the digest PyPI publishes) and the prespecified key that
+# requires the pin.  cond.memento: memento as the replicate-aware comparator, installed at the version and wheel
+# SHA-256 that this lock pins and that the author_decision row memento_install records.
+PINNED = {"memento-de": dict(version="0.1.3", wheel="memento_de-0.1.3-py3-none-any.whl",
+                             sha256="418c13d9607a4ab91e522fa16386fcbee176945050dfac4532c2c591ba9506a2",
+                             key="cond.memento")}
+# The freeze whose note cites the SHA-256 of the lock (cond.memento); once it is written the lock is frozen
+LOCK_FREEZE = "F1"
+LOCK_REFUSED = "requirements lock not written: "
 
 
 def _source_files(roots=None) -> list[Path]:
@@ -1151,8 +1229,11 @@ def module_distributions(module: str) -> list[str]:
 
 
 def imported_distributions(roots=None) -> tuple[dict[str, str], list[str]]:
-    """({distribution: version}, imported modules that are neither installed distributions nor local files)."""
-    local = {f.stem for f in _source_files(roots)}          # e.g. tests importing a sibling helper module
+    """({distribution: version}, imported modules that are neither installed distributions nor local modules or
+    packages)."""
+    files = _source_files(roots)
+    # sibling helper modules and package folders (tests importing a helper module, or a package: sim_arithmetic)
+    local = {f.stem for f in files} | {f.parent.name for f in files if f.name == "__init__.py"}
     out, missing = {}, []
     for m in sorted(imported_modules(roots) - local):
         dists = module_distributions(m)
@@ -1164,7 +1245,7 @@ def imported_distributions(roots=None) -> tuple[dict[str, str], list[str]]:
             except md.PackageNotFoundError:
                 missing.append(m)
     me = Path(__file__).resolve()
-    text = "".join(f.read_text(errors="replace") for f in _source_files(roots) if f.resolve() != me)
+    text = "".join(f.read_text(errors="replace") for f in files if f.resolve() != me)
     for d, kws in IMPLICIT.items():
         if any(k in text for k in kws):
             try:
@@ -1174,16 +1255,235 @@ def imported_distributions(roots=None) -> tuple[dict[str, str], list[str]]:
     return dict(sorted(out.items(), key=lambda kv: kv[0].lower())), sorted(set(missing))
 
 
-def write_requirements(path: Path | None = None, roots=None) -> Path:
+def _canonical(name: str) -> str:
+    """The normal form of a distribution name (PEP 503): ``Memento_DE`` -> ``memento-de``."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _archive_sha256(info: dict) -> set[str]:
+    """The SHA-256 values that a ``direct_url.json`` (PEP 610) records for the archive installed: ``hashes`` and
+    the older ``hash`` field (``sha256=<hex>``); other algorithms are not read, so an md5-only record gives none."""
+    a = info.get("archive_info")
+    a = a if isinstance(a, dict) else {}
+    hashes = a.get("hashes") if isinstance(a.get("hashes"), dict) else {}
+    alg, _, legacy = str(a.get("hash") or "").partition("=")
+    return {str(h).lower() for h in (hashes.get("sha256"), legacy if alg == "sha256" else "") if h}
+
+
+def pinned_problems() -> list[str]:
+    """Why the environment does not hold the distributions of ``PINNED`` as pinned (empty: it does).
+
+    Each must be installed at its version and, when its dist-info holds a ``direct_url.json`` (PEP 610), from an
+    archive whose recorded SHA-256 is the pinned one: a directory or VCS install is not the pinned wheel, and an
+    archive recorded without a SHA-256 cannot be shown to be it (pip records the digest of a ``#md5=`` or
+    ``#sha512=`` URL fragment instead of computing a SHA-256).  An install that leaves no ``direct_url.json``
+    (from an index, or by a tool that writes none) can be checked by its version only.  The messages never quote
+    the recorded URL, a path of the machine that installed it.
+    """
+    probs = []
+    for name, p in PINNED.items():
+        pin = f"the lock pins {name} {p['version']} (wheel {p['wheel']}, sha256 {p['sha256']}) for {p['key']}"
+        try:
+            dist = md.distribution(name)
+        except md.PackageNotFoundError:
+            probs.append(f"{name} is not installed; {pin}")
+            continue
+        if dist.version != p["version"]:
+            probs.append(f"{name} {dist.version} is installed; {pin}")
+            continue
+        text = dist.read_text("direct_url.json")
+        if text is None:                                # an index install, or a tool that writes none
+            continue
+        try:
+            info = json.loads(text)
+        except ValueError:
+            info = None
+        recorded = _archive_sha256(info) if isinstance(info, dict) else set()
+        if not isinstance(info, dict):
+            probs.append(f"the direct_url.json of {name} cannot be read; {pin}")
+        elif "archive_info" not in info:
+            probs.append(f"{name} was not installed from an archive (direct_url.json); {pin}")
+        elif not recorded:
+            probs.append(f"the direct_url.json of {name} records no sha256 of its archive; {pin}")
+        elif recorded != {p["sha256"]}:
+            probs.append(f"{name} was installed from an archive with sha256 "
+                         f"{', '.join(sorted(recorded - {p['sha256']}))}; {pin}")
+    return probs
+
+
+def declared_dependencies() -> tuple[dict[str, tuple[str, list[str]]], list[str]]:
+    """({distribution: (installed version, [pinned distributions that declare it])}, problems): the runtime
+    dependencies that the installed distributions of ``PINNED`` declare, first level only.
+
+    A runtime dependency is a Requires-Dist entry that needs no extra and whose environment marker, if any, holds
+    in the running interpreter: what pip installs with the distribution when no extra is asked for (its marker
+    evaluated with ``extra`` empty).  A problem is a dependency that is not installed or whose installed version
+    does not satisfy the declared specifier (an installed pre-release satisfies it, as in ``pip check``), or an
+    entry that cannot be parsed.  A pinned distribution that is not installed is left to ``pinned_problems``.
+    """
+    from packaging.requirements import InvalidRequirement, Requirement     # needed to write the lock only
+    from packaging.version import InvalidVersion
+    found: dict[str, tuple[str, str, list[str]]] = {}            # normal name -> (name, version, declared by)
+    probs = []
+    for name in PINNED:
+        try:
+            dist = md.distribution(name)
+        except md.PackageNotFoundError:
+            continue
+        of = f"{name} {dist.version} declares"
+        for raw in dist.requires or []:
+            try:
+                req = Requirement(raw.strip())
+            except InvalidRequirement:
+                probs.append(f"{of} a dependency that cannot be parsed: {raw.strip()!r}")
+                continue
+            if req.marker is not None and not req.marker.evaluate({"extra": ""}):
+                continue                                         # needs an extra, or not for this interpreter
+            spec = f"{req.name}{req.specifier}"
+            try:
+                dep = md.distribution(req.name)
+            except md.PackageNotFoundError:
+                probs.append(f"{req.name} is not installed; {of} {spec}")
+                continue
+            try:
+                ok = not req.specifier or req.specifier.contains(dep.version, prereleases=True)
+            except InvalidVersion:                               # not a PEP 440 version: satisfies no specifier
+                ok = False
+            if not ok:
+                probs.append(f"{req.name} {dep.version} is installed; {of} {spec}")
+                continue
+            by = found.setdefault(_canonical(req.name), (dep.metadata["Name"], dep.version, []))[2]
+            if name not in by:
+                by.append(name)
+    return {d: (v, by) for d, v, by in found.values()}, probs
+
+
+def _day(value: str) -> dt.date | None:
+    """A ``YYYY-MM-DD`` date, as the decision log and the freeze file write them (None for anything else)."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(value)):
+        return None
+    try:
+        return dt.date.fromisoformat(str(value))
+    except ValueError:                                  # e.g. 2026-02-30
+        return None
+
+
+def lock_rewrite_row(path: Path | None = None, row_id: str | None = None) -> dict | None:
+    """The decision-log row under which the lock at ``path`` (default ``requirements_path()``) is written after
+    ``LOCK_FREEZE``, which an existing lock needs; None when no row is named and the write needs none (before F1, or
+    after it for a lock that does not exist).
+
+    cond.memento has the F1 freeze note cite the SHA-256 of the lock, so once ``configs/sagmb/freeze.json`` records
+    F1 (``common.read_freeze``) an existing lock is overwritten only when ``row_id`` (``--after-freeze-row``) names a
+    row of the decision log (``common.DECISION_LOG``) dated after the F1 freeze and not ``superseded`` (no longer in
+    force); a row of any other status of the log (``decisions.STATUSES``) may authorise the rewrite.  Both dates are
+    days, so a row dated on the day of the freeze, which may predate it, does not count.  A lock that does not exist
+    needs no row; a row named for it all the same is checked as for an existing lock and returned, so that the header
+    records it (the lock that the F1 note cites was removed, and the row is the one under which it was replaced).
+    Returns the row's ``id``, ``module``, ``status`` and ``date`` with ``freeze`` and ``freeze_date``;
+    ``write_requirements`` records all but ``module`` in the header (the id also in the Generated-by command).
+    PipelineError (nothing is written) when F1 is written and the lock exists but no row is named; when the named id
+    is blank or not one line (``str.splitlines``, as pip splits a requirements file: the header records the id on
+    comment lines, and any line boundary in it would put a line that is not a comment into the lock); when the named
+    row is missing, listed twice, superseded or not dated after the freeze, or its status is not one of the decision
+    log's (``decisions.validate`` rejects such a row, and the header records the status on a comment line too); when
+    a row is named before F1 (no frozen lock to rewrite: before F1 no note cites a lock, whether or not one exists);
+    and when the freeze file or the decision log cannot be read (unreadable, not UTF-8, or without the log's columns;
+    the message names the exception type only, since the text of an OSError holds the path of the log on this
+    machine).
+    """
     path = Path(path or requirements_path())
+    fr = written_freezes(LOCK_FREEZE, LOCK_REFUSED).get(LOCK_FREEZE)
+    named = f"--after-freeze-row {row_id!r}"
+    if fr is None:
+        if row_id is not None:
+            raise PipelineError(f"{LOCK_REFUSED}{named} authorises a rewrite after freeze {LOCK_FREEZE}, which is not "
+                                f"written; before {LOCK_FREEZE} the lock is written without it")
+        return None
+    fdate = str(fr["date"])
+    if row_id is None:
+        if not path.exists():
+            return None
+        raise PipelineError(f"{LOCK_REFUSED}freeze {LOCK_FREEZE} is written ({fdate}) and its note cites the SHA-256 "
+                            f"of {path.name} (cond.memento), so the existing lock is kept; a rewrite needs "
+                            f"--after-freeze-row ROW_ID, the id of a decision-log row dated after {fdate} that "
+                            "authorises it")
+    if not row_id.strip() or row_id.splitlines() != [row_id]:    # one comment line, as pip splits the file
+        raise PipelineError(f"{LOCK_REFUSED}{named} is not a row id")
+    try:
+        log = read_log()
+    except (OSError, ValueError, KeyError) as e:        # unreadable, not UTF-8, or without the log's columns
+        raise PipelineError(f"{LOCK_REFUSED}{named}: cannot read {common.DECISION_LOG.name} "
+                            f"({type(e).__name__})") from None
+    hit = log[log["id"] == row_id]
+    if len(hit) != 1:
+        n = "no row" if hit.empty else f"{len(hit)} rows"
+        raise PipelineError(f"{LOCK_REFUSED}{named}: {n} with that id in {common.DECISION_LOG.name}")
+    r = hit.iloc[0]
+    day, fday = _day(r["date"]), _day(fdate)
+    if fday is None:
+        raise PipelineError(f"{LOCK_REFUSED}freeze {LOCK_FREEZE} is dated {fdate!r}, not YYYY-MM-DD, so no row can be "
+                            "shown to follow it")
+    if day is None or day <= fday:
+        raise PipelineError(f"{LOCK_REFUSED}{named} is dated {r['date']}, not after freeze {LOCK_FREEZE} ({fdate}); a "
+                            "rewrite after the freeze needs a row dated on a later day (a row of the freeze day may "
+                            "predate it)")
+    if r["status"] not in LOG_STATUSES:                 # decisions.validate's; the header records it on a comment line
+        raise PipelineError(f"{LOCK_REFUSED}{named} has status {r['status']!r}, not a status of the decision log")
+    if r["status"] == "superseded":
+        raise PipelineError(f"{LOCK_REFUSED}{named} is superseded (no longer in force)")
+    return dict(id=str(r["id"]), module=str(r["module"]), status=str(r["status"]), date=str(r["date"]),
+                freeze=LOCK_FREEZE, freeze_date=fdate)
+
+
+def write_requirements(path: Path | None = None, roots=None, after_freeze_row: str | None = None) -> Path:
+    """Write the lock: ``name==version`` of the imported distributions (``imported_distributions``), of ``PINNED``
+    and of the runtime dependencies that a pinned distribution declares (``declared_dependencies``), sorted by
+    name.  A pinned distribution's line follows a comment that records its wheel and the wheel's SHA-256, which
+    pip does not check (pip's ``--hash`` option would require a hash on every line); it replaces the imported
+    entry once a module imports the distribution.  A declared dependency that neither the scan nor ``PINNED``
+    pins gets a line at its installed version that ends with ``# declared dependency of <pinned>`` (pip drops a
+    ``#`` comment that follows whitespace).  After F1 an existing lock is overwritten only under the decision-log
+    row ``after_freeze_row`` (``lock_rewrite_row``; a lock that does not exist needs none, and a row named for it is
+    checked and recorded all the same), which the header records with the command that regenerates the file.
+    Refused (PipelineError, nothing written) when ``lock_rewrite_row``, ``pinned_problems()`` or
+    ``declared_dependencies()`` finds a problem."""
+    path = Path(path or requirements_path())
+    row = lock_rewrite_row(path, after_freeze_row)
+    probs = pinned_problems()
+    deps, dep_probs = declared_dependencies()
+    probs += dep_probs
+    if probs:
+        raise PipelineError(LOCK_REFUSED + "; ".join(probs))
     dists, missing = imported_distributions(roots)
-    lines = ["# Exact versions of the distributions imported by src/sagmb and tests/sagmb (SAGMB pipeline).",
-             "# Generated by: PYTHONPATH=src python -m sagmb.reproduce_all --write-requirements",
+    pinned = {_canonical(d) for d in PINNED}
+    entries = {d: [f"{d}=={v}"] for d, v in dists.items() if _canonical(d) not in pinned}
+    entries.update((d, [f"# {d} ({p['key']}): wheel {p['wheel']} sha256={p['sha256']}", f"{d}=={p['version']}"])
+                   for d, p in PINNED.items())
+    have = {_canonical(d) for d in entries}
+    entries.update((d, [f"{d}=={v}  # declared dependency of {', '.join(by)}"])
+                   for d, (v, by) in deps.items() if _canonical(d) not in have)
+    command = "PYTHONPATH=src python -m sagmb.reproduce_all --write-requirements"
+    rewrite = []
+    if row is not None:
+        command += f" --after-freeze-row {shlex.quote(row['id'])}"
+        fz = row["freeze"]
+        rewrite = [f"# Rewritten after freeze {fz} ({row['freeze_date']}) under decision-log row {row['id']} "
+                   f"({row['status']}, dated {row['date']}); the {fz} freeze note cites the SHA-256 of the lock "
+                   f"at {fz}"]
+    lines = ["# Exact versions (name==version) of the distributions of the SAGMB pipeline:",
+             "# - those imported by src/sagmb and tests/sagmb;",
+             "# - those that a prespecified key pins whether or not a module imports them; the comment above such",
+             "#   a line records the wheel installed and its SHA-256, which pip does not check;",
+             "# - the runtime dependencies that a pinned distribution declares (first level only), at their",
+             "#   installed versions: a line that ends with '# declared dependency of <name>' for each that is",
+             "#   not pinned otherwise.",
+             f"# Generated by: {command}", *rewrite,
              f"# Python {platform.python_version()} ({platform.python_implementation()}), "
              f"{sys.platform}-{platform.machine()}",
              "# Install: python -m pip install -r requirements-sagmb.lock"]
     lines += [f"# imported but no installed distribution found: {m}" for m in missing]
-    lines += [f"{d}=={v}" for d, v in dists.items()]
+    lines += [ln for d in sorted(entries, key=str.lower) for ln in entries[d]]
     common.ensure_dir(path.parent)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text("\n".join(lines) + "\n")
@@ -1343,6 +1643,10 @@ def build_parser() -> argparse.ArgumentParser:
     ut.add_argument("--write-manifest", action="store_true")
     ut.add_argument("--check-manifest", action="store_true")
     ut.add_argument("--write-requirements", action="store_true")
+    ut.add_argument("--after-freeze-row", metavar="ROW_ID",
+                    help="with --write-requirements once F1 is written: the id of the decision-log row, dated after "
+                         "the F1 freeze, under which the existing requirements-sagmb.lock is overwritten, or a removed "
+                         "one written again (optional then; recorded in its header)")
     ut.add_argument("--write-environment", action="store_true")
     return ap
 
@@ -1351,6 +1655,8 @@ def main(argv=None, registry=None) -> int:
     a = build_parser().parse_args(argv)
     registry = STAGES if registry is None else registry
     try:
+        if a.after_freeze_row is not None and not a.write_requirements:
+            raise PipelineError("--after-freeze-row is an option of --write-requirements")
         if a.list or a.write_manifest or a.check_manifest or a.write_requirements or a.write_environment:
             return utilities(a, registry)
         return run(a, registry)
@@ -1364,7 +1670,7 @@ def utilities(a, registry) -> int:
     if a.list:
         list_stages(registry)
     if a.write_requirements:
-        print(write_requirements())
+        print(write_requirements(after_freeze_row=a.after_freeze_row))
     if a.write_environment:
         print(write_environment())
     if a.write_manifest:

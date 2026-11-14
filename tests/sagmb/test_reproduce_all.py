@@ -12,6 +12,7 @@ import copy
 import csv
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -26,15 +27,19 @@ from sagmb import stages as ST
 from sagmb.stages import IMPLEMENTED, Stage
 
 REAL_RUN_COMMAND = RA.run_command
+REAL_DISTRIBUTION = RA.md.distribution
 PY = sys.executable
 OK = dict(load1=1.0, free_gb=64.0, max_load=8.0, min_free_gb=8.0, ok=True)
 BUSY = dict(load1=440.0, free_gb=2.0, max_load=8.0, min_free_gb=8.0, ok=False)
 HEAD_A, HEAD_B = "a" * 40, "b" * 40
 CLEAN = dict(git_head=HEAD_A, dirty=False, dirty_sha256="")
 
-EXPECTED_ORDER = ["decisions", "inputs", "extract", "marginals", "pseudotime", "g1_summary", "freeze_F1", "sim_cond", "sim_leadlag",
-                  "sim_motifs", "sim_assoc", "freeze_F2", "unitstats", "blockstats", "cond_app", "leadlag_app",
-                  "motifs_app", "assoc_gate", "assoc_app", "legacy", "sensitivity", "paper_assets", "release"]
+EXPECTED_ORDER = ["decisions", "inputs", "extract", "marginals", "pseudotime", "g1_summary", "pin_inputs", "freeze_F1",
+                  "sim_cond", "sim_leadlag", "sim_motifs", "sim_assoc", "freeze_F2", "unitstats", "blockstats",
+                  "cond_app", "leadlag_app", "motifs_app", "assoc_gate", "assoc_app", "legacy", "sensitivity",
+                  "paper_assets", "release"]
+IMPLEMENTED_STAGES = ["decisions", "inputs", "extract", "marginals", "pseudotime", "g1_summary", "pin_inputs",
+                      "paper_assets"]
 
 
 def _names(sel):
@@ -100,8 +105,7 @@ def _modules_run(sb):
 def test_registry_is_consistent_and_in_dependency_order():
     assert ST.problems(ST.STAGES) == []
     assert _names(ST.STAGES) == EXPECTED_ORDER
-    assert {s.name for s in ST.STAGES if s.status == IMPLEMENTED} == {"decisions", "inputs", "extract", "marginals",
-                                                                      "pseudotime", "g1_summary", "paper_assets"}
+    assert [s.name for s in ST.STAGES if s.status == IMPLEMENTED] == IMPLEMENTED_STAGES
     assert all(s.status in ST.STATUSES and s.group in ST.GROUPS for s in ST.STAGES)
     for s in ST.STAGES:
         for c in s.commands + s.tables_commands:
@@ -148,6 +152,8 @@ def test_tables_only_path_is_light_and_skips_the_raw_data_stages():
 
 def test_problems_flags_inconsistent_registries():
     gate = Stage("freeze_F2", (("sagmb.decisions", "validate"),), "freeze", freeze="F2")
+    gate1 = Stage("freeze_F1", (("sagmb.decisions", "validate"),), "freeze", freeze="F1")
+    tc = dict(tables_only=True, tables_commands=(("sagmb.x", "check"),))
     bad = [
         ([_stage("a"), _stage("a")], "more than once"),
         ([_stage("a", two_gene=True)], "needs F2"),
@@ -159,11 +165,19 @@ def test_problems_flags_inconsistent_registries():
         ([Stage("a", ((),), "setup")], "malformed"),
         ([_stage("a", outputs=("{TABLES}/pipeline_stage_timings.csv",))], "run-specific"),
         ([_stage("a", outputs=("{TABLES}/x.csv", "{TABLES}/pipeline_release_check.csv"))], "pipeline_release_check"),
+        # frozen_after: a freeze level and tables commands, and full commands that can run before that freeze
+        ([_stage("a", frozen_after="F1")], "frozen_after 'F1' needs a freeze level and tables_commands"),
+        ([_stage("a", frozen_after="F3", **tc)], "frozen_after 'F3' needs a freeze level"),
+        ([_stage("a", freeze="F1", frozen_after="F1", **tc)], "needs F1 but is frozen after F1, so its full commands"),
+        ([_stage("a", freeze="F2", frozen_after="F1", **tc)], "needs F2 but is frozen after F1"),
+        ([gate1, _stage("a", frozen_after="F1", **tc)], "frozen after F1 but comes after the gate freeze_F1"),
     ]
     for reg, word in bad:
         errs = ST.problems(reg)
         assert any(word in e for e in errs), (word, errs)
     assert ST.problems([gate, _stage("a", group="pairwise", freeze="F2", two_gene=True)]) == []
+    assert ST.problems([_stage("a", frozen_after="F1", **tc), gate1, _stage("b", freeze="F1", frozen_after="F2", **tc),
+                        gate]) == []
 
 
 def test_s1_stage_records_declare_their_outputs():
@@ -186,6 +200,63 @@ def test_s1_stage_records_declare_their_outputs():
     except Exception as e:                              # noqa: BLE001 - the module may be mid-edit elsewhere
         pytest.skip(f"sagmb.data.marginals does not import: {e}")
     assert ST.MARGINALS_DESIGN_TABLES == tuple(marginals.DESIGN_TABLES)
+
+
+def test_pin_inputs_stage_pins_before_f1_and_checks_on_the_tables_only_path():
+    """sim.design_inputs: the pinning runs copy, then write, after g1_summary and before the F1 gate; write names the
+    run of shared.s1_reference_run (--expect-run), so it refuses marginals and pseudotime outputs of another run before
+    it writes the table.  Heavy, since copy reads the external drive (load guard, committed code only); the tables-only
+    path runs the light check, and once F1 is written every run does (frozen_after F1), because copy and write refuse
+    to overwrite then.  The outputs are the table and every copy, not the run record copy_meta.json, whose time stamp
+    would make every repeat check differ."""
+    names = _names(ST.STAGES)
+    assert names.index("g1_summary") + 1 == names.index("pin_inputs") == names.index("freeze_F1") - 1
+    pin = ST.by_name()["pin_inputs"]
+    assert ST.S1_REFERENCE_RUN == "20261027_120053_112085"
+    assert pin.commands == (("sagmb.data.pinning", "copy"),
+                            ("sagmb.data.pinning", "write", "--expect-run", "20261027_120053_112085"))
+    assert pin.commands_for(True) == (("sagmb.data.pinning", "check"),)
+    assert (pin.status, pin.group, pin.freeze, pin.two_gene, pin.tables_only) == (IMPLEMENTED, "data", None, False,
+                                                                                  True)
+    assert pin.frozen_after == "F1" and [s.name for s in ST.STAGES if s.frozen_after] == ["pin_inputs"]
+    assert pin.heavy_for(False) and not pin.heavy_for(True)
+    assert pin.modules() == pin.modules(True) == ["sagmb.data.pinning"]
+    assert "{TABLES}/sim_design_inputs.csv" in pin.outputs and not [o for o in pin.outputs if "meta" in o]
+    # the table a run writes is a pipeline record, the module is code
+    assert RA.code_changes(["data/sagmb/tables/sim_design_inputs.csv", "src/sagmb/data/pinning.py"]) == [
+        "src/sagmb/data/pinning.py"]
+    assert {"--force-busy", "--wait-busy", "--expect-run"} <= RA.module_options("sagmb.data.pinning")
+    try:
+        from sagmb.data import pinning
+    except Exception as e:                              # noqa: BLE001 - the module may be mid-edit elsewhere
+        pytest.skip(f"sagmb.data.pinning does not import: {e}")
+    pats = [RA.resolve_pattern(o) for o in pin.outputs]
+    for p in [pinning.table_path(), *pinning.copy_targets()]:      # paths only: no file is read
+        hits = [q for q in pats if Path(p).match(q)]
+        assert len(hits) == (p.name != pinning.COPY_META), (p, hits)
+
+
+S1_RUN_TEXT = f"the S1 run after gate G1: run {ST.S1_REFERENCE_RUN} "    # how shared.s1_reference_run names its run
+
+
+def test_pinning_run_is_the_run_of_shared_s1_reference_run():
+    """The run that the write command of pin_inputs names is the one that shared.s1_reference_run calls the S1 run
+    after gate G1 (not the earlier run whose extract layers that run reused).  An F1 key: checked here once it is in
+    PRESPECIFIED, and on its drafted text before F1 (-m key_files)."""
+    text = common.PRESPECIFIED["shared"].get("s1_reference_run")
+    if text is None:
+        pytest.skip("shared.s1_reference_run is not in PRESPECIFIED before F1 (-m key_files checks its drafted text)")
+    assert S1_RUN_TEXT in json.dumps(text)
+
+
+@pytest.mark.data
+@pytest.mark.key_files
+def test_pinning_run_is_the_run_of_the_drafted_shared_s1_reference_run(draft_key_files):
+    files = draft_key_files
+    sha = {p.name: common.sha256_file(p) for p in files}
+    texts = [k["text"] for p in files for k in json.loads(p.read_text(encoding="utf-8"))["keys"]
+             if k["key"] == "shared.s1_reference_run"]
+    assert len(texts) == 1 and texts[0].startswith(S1_RUN_TEXT), f"shared.s1_reference_run in the key files {sha}"
 
 
 def test_is_junk():
@@ -230,13 +301,14 @@ def test_list_and_dry_run_run_nothing(sandbox, monkeypatch, capsys):
     out = capsys.readouterr().out
     for s in ST.STAGES:
         assert s.name in out
-    assert "implemented: decisions, inputs, extract, marginals, pseudotime, g1_summary, paper_assets" in out
+    assert f"implemented: {', '.join(IMPLEMENTED_STAGES)}; planned: " in out
     assert RA.main(["--dry-run"]) == 0
     out = capsys.readouterr().out
     for s in ST.STAGES:
         assert f"== {s.name} [" in out
     for cmd in ("python -m sagmb.decisions write s0", "python -m sagmb.decisions validate",
-                "python -m sagmb.data.inputs verify", "python -m sagmb.make_paper_assets all"):
+                "python -m sagmb.data.inputs verify", "python -m sagmb.make_paper_assets all",
+                "python -m sagmb.data.pinning copy", "python -m sagmb.data.pinning write"):
         assert cmd in out
     assert "PLANNED (a run refuses it)" in out and "a run of this selection is refused" in out
     assert "freeze F1 (REFUSES: freeze F1 has not been written)" in out
@@ -725,6 +797,117 @@ def test_s1_rerun_command_path(sandbox, capsys):
     assert "which the stage reads as --force-busy" in capsys.readouterr().err
 
 
+def test_pin_inputs_stage_runs_under_the_guards(sandbox, capsys):
+    """Full path: copy, then write with the run of shared.s1_reference_run, after the load guard and on committed code
+    only, the wait passed on to copy (which checks the guard again before each copy); a refused copy stops the stage
+    before write.  Tables-only path: the check alone, light, also on a dirty tree."""
+    write = ["sagmb.data.pinning", "write", "--expect-run", "20261027_120053_112085"]
+    assert RA.main(["--only", "pin_inputs", "--wait-busy", "30"]) == 0
+    assert [c["argv"][2:] for c in sandbox.calls] == [["sagmb.data.pinning", "copy"], write]
+    assert all(c["env"]["SAGMB_WAIT_BUSY"] == "30" for c in sandbox.calls)
+    row = RA.read_timings()[-1]
+    assert (row["stage"], row["mode"], row["heavy"], row["dirty_code"]) == ("pin_inputs", "full", "True", "False")
+    assert row["commands"] == ("python -m sagmb.data.pinning copy && "
+                               "python -m sagmb.data.pinning write --expect-run 20261027_120053_112085")
+    sandbox.calls.clear()
+    sandbox.status.seq = [BUSY]
+    assert RA.main(["--only", "pin_inputs", "--no-record"]) == RA.EXIT_BUSY and sandbox.calls == []
+    sandbox.exit_codes["sagmb.data.pinning"] = 1                   # copy refuses (another extract, F1 written, ...)
+    assert RA.main(["--only", "pin_inputs", "--no-record"]) == RA.EXIT_FAIL
+    assert [c["argv"][2:] for c in sandbox.calls] == [["sagmb.data.pinning", "copy"]]
+    del sandbox.exit_codes["sagmb.data.pinning"]
+    sandbox.calls.clear()
+    sandbox.git.now = _dirty(paths=["src/sagmb/data/pinning.py"])
+    assert RA.main(["--only", "pin_inputs", "--no-record"]) == RA.EXIT_DIRTY and sandbox.calls == []
+    assert "src/sagmb/data/pinning.py" in capsys.readouterr().out
+    sandbox.status.calls = 0
+    assert RA.main(["--tables-only", "--only", "pin_inputs", "--no-record"]) == 0
+    assert [c["argv"][2:] for c in sandbox.calls] == [["sagmb.data.pinning", "check"]] and sandbox.status.calls == 0
+    # the registry names the run: --stage-args cannot replace it, since copy, which has no such option, gets it too
+    sandbox.git.now = (CLEAN, [])
+    assert RA.main(["--dry-run", "--only", "pin_inputs", "--stage-args", "pin_inputs=--expect-run r1"]) == 0
+    out = capsys.readouterr().out
+    assert "    python -m sagmb.data.pinning copy --expect-run r1\n" in out
+    assert RA.main(["--only", "pin_inputs", "--stage-args", "pin_inputs=--force"]) == RA.EXIT_USAGE
+    assert "--force (which the stage reads as --force-busy)" in capsys.readouterr().err
+
+
+def test_pin_inputs_runs_check_only_once_f1_is_written(sandbox, monkeypatch, capsys):
+    """frozen_after F1: once F1 is written copy and write refuse to overwrite the pins (exit 1, which stopped every run
+    at the stage), so every run of pin_inputs takes the light check, on the full path too (no load guard, also on a
+    dirty tree), and the run goes on past the stage; the dry run, a repeat check and the timing row see the check,
+    while the registry and --list keep copy and write.  On the full path a freeze file that cannot be read refuses a
+    selection that holds the stage before anything runs (exit 2); the tables-only path (check anyway) reads none."""
+    pin = ST.by_name()["pin_inputs"]
+    assert RA.frozen_view(pin) is pin                                 # before F1: copy and write, heavy
+    _write_f1(monkeypatch)
+    check = ["sagmb.data.pinning", "check"]
+    sandbox.git.now = _dirty(paths=["src/sagmb/data/pinning.py"])
+    sandbox.status.seq = [BUSY] * 5
+    assert RA.main(["--only", "pin_inputs", "paper_assets", "--no-record"]) == 0
+    assert [c["argv"][2:] for c in sandbox.calls] == [check, ["sagmb.make_paper_assets", "all"]]
+    assert sandbox.status.calls == 0
+    sandbox.calls.clear()
+    assert RA.main(["--only", "pin_inputs", "--repeat-check", "--no-record"]) == 0
+    assert [c["argv"][2:] for c in sandbox.calls] == [check, check]
+    sandbox.status.seq = []
+    assert RA.main(["--only", "pin_inputs"]) == 0
+    row = RA.read_timings()[-1]
+    assert (row["stage"], row["mode"], row["heavy"], row["dirty_code"], row["allow_dirty"], row["commands"]) == (
+        "pin_inputs", "full", "False", "True", "False", "python -m sagmb.data.pinning check")
+    capsys.readouterr()
+    assert RA.main(["--dry-run", "--only", "pin_inputs"]) == 0
+    out = capsys.readouterr().out
+    assert ("== pin_inputs [data; implemented; light; freeze -; tables-only yes]\n"
+            "    python -m sagmb.data.pinning check\n"
+            "    # freeze F1 is written: the stage's outputs are frozen, so the run takes its tables commands (light)\n"
+            ) in out
+    assert "python -m sagmb.data.pinning copy" not in out and "machine now" not in out and "would refuse" not in out
+    assert RA.main(["--dry-run", "--tables-only", "--only", "pin_inputs"]) == 0
+    out = capsys.readouterr().out
+    assert "    python -m sagmb.data.pinning check\n" in out and "outputs are frozen" not in out
+    assert RA.main(["--list"]) == 0
+    assert (f"python -m sagmb.data.pinning copy && python -m sagmb.data.pinning write --expect-run "
+            f"{ST.S1_REFERENCE_RUN}") in capsys.readouterr().out
+    assert ST.by_name()["pin_inputs"] == pin and pin.heavy                 # the registry is not changed
+    sandbox.calls.clear()
+    for unreadable in (b"{not json", json.dumps({"F1": {"hash": "f" * 64, "date": "2026-10-27"}}).encode("utf-16")):
+        common.FREEZE_FILE.write_bytes(unreadable)
+        for argv in (["--only", "pin_inputs", "--no-record"], ["--dry-run", "--only", "pin_inputs"]):
+            assert RA.main(argv) == RA.EXIT_USAGE, argv
+            err = capsys.readouterr().err
+            assert "pin_inputs: cannot tell whether freeze F1 is written: cannot read freeze.json: " in err, argv
+            assert str(sandbox.path) not in err, argv                    # the file's name, not its path
+    assert sandbox.calls == []
+    assert RA.main(["--tables-only", "--only", "pin_inputs", "--no-record"]) == 0
+    assert RA.main(["--only", "decisions", "--no-record"]) == 0         # a selection without the stage reads no freeze
+    n = len(ST.by_name()["decisions"].commands)
+    assert _modules_run(sandbox) == ["sagmb.data.pinning"] + ["sagmb.decisions"] * n
+
+
+def test_frozen_view_takes_the_tables_commands_once_its_freeze_is_written(tmp_log, monkeypatch):
+    """A stage frozen after L is itself until L is written, then a copy with its tables commands as the commands of
+    both paths, light, every other field kept; a stage frozen after F2, or not frozen, stays itself at F1, and so does
+    every stage of a tables-only run, which takes the tables commands anyway."""
+    tc = (("sagmb.x", "check"),)
+    st = _stage("a", group="data", heavy=True, tables_only=True, tables_commands=tc, frozen_after="F1",
+                outputs=("{TABLES}/a.csv",))
+    later = _stage("b", group="data", heavy=True, tables_only=True, tables_commands=tc, frozen_after="F2")
+    plain = _stage("c", heavy=True)
+    assert [RA.frozen_view(s) is s for s in (st, later, plain)] == [True] * 3
+    assert not any(RA.stage_frozen(s) for s in (st, later, plain))
+    _write_f1(monkeypatch)
+    v = RA.frozen_view(st)
+    assert RA.stage_frozen(st) and not RA.stage_frozen(later) and not RA.stage_frozen(plain)
+    assert (v.commands_for(False), v.commands_for(True), v.heavy_for(False), v.heavy_for(True)) == (tc, tc, False,
+                                                                                                    False)
+    assert (v.name, v.group, v.outputs, v.tables_commands, v.tables_only, v.frozen_after, v.status) == (
+        "a", "data", ("{TABLES}/a.csv",), tc, True, "F1", IMPLEMENTED)
+    assert st.commands == (("sagmb.decisions", "a"),) and st.heavy                  # the stage itself is not changed
+    assert RA.frozen_view(later) is later and RA.frozen_view(plain) is plain and RA.frozen_view(st, True) is st
+    assert RA.with_stage_args(v, ("--x",)).commands_for(False) == (("sagmb.x", "check", "--x"),)
+
+
 def test_repeat_check_real_subprocess(sandbox, tmp_path, monkeypatch):
     monkeypatch.setattr(RA, "run_command", REAL_RUN_COMMAND)
     src, dst = tmp_path / "in.json", tmp_path / "out.json"
@@ -1091,23 +1274,447 @@ def test_imported_modules_and_distributions(tmp_path):
     (d / "mod.py").write_text("import numpy as np\nimport json, os.path\nfrom pandas import DataFrame\n"
                               "import helper\nfrom . import sibling\nimport notapkg_zz9\nimport sagmb.common\n")
     (d / "helper.py").write_text("x = 1\n")
-    assert RA.imported_modules([d]) == {"numpy", "pandas", "helper", "notapkg_zz9"}
+    (d / "helpers").mkdir()                                 # a sibling package, as tests/sagmb/sim_arithmetic
+    (d / "helpers" / "__init__.py").write_text("")
+    (d / "helpers" / "h.py").write_text("x = 1\n")
+    (d / "use.py").write_text("from helpers import h\n")
+    assert RA.imported_modules([d]) == {"numpy", "pandas", "helper", "helpers", "notapkg_zz9"}
     dists, missing = RA.imported_distributions([d])
     assert "numpy" in dists and "pandas" in dists and missing == ["notapkg_zz9"]
+    assert not {"helper", "helpers"} & set(dists)           # local: neither looked up nor reported missing
     assert RA.module_distributions("numpy") == ["numpy"]                    # no top_level.txt in conda builds
     assert RA.module_distributions("notapkg_zz9") == []
 
 
-def test_requirements_lock_pins_imported_distributions(tmp_path):
+# Every test that writes a lock takes tmp_log, so that the freeze file it reads is an empty temporary one: once the
+# real configs/sagmb/freeze.json records F1, a test that overwrites its own lock would be refused (the lock is frozen)
+PIN = RA.PINNED["memento-de"]
+MEMENTO_COMMENT = f"# memento-de (cond.memento): wheel memento_de-0.1.3-py3-none-any.whl sha256={PIN['sha256']}"
+WHEEL_URL = "https://files.example.org/memento_de-0.1.3-py3-none-any.whl"
+# the runtime dependencies that memento-de 0.1.3 declares (Requires-Dist: anndata>=0.8, the others unversioned)
+MEMENTO_DEPENDS = {"anndata", "joblib", "numpy", "pandas", "scikit-learn", "scipy", "statsmodels"}
+DEPENDENCY_COMMENT = "  # declared dependency of memento-de"
+
+
+def _memento(monkeypatch, version="0.1.3", direct_url=None, installed=True, requires=None, others=None):
+    """importlib.metadata sees this memento-de: ``direct_url`` is the content of its dist-info's direct_url.json (a
+    dict, a raw string, or None for an install that leaves none, from an index), ``requires`` its Requires-Dist
+    entries (None: it declares none).  ``others`` = {name: version, or None for not installed} fakes further
+    distributions, each declaring one that is not installed (a check past the first level would refuse); every
+    other distribution is the installed one."""
+    text = json.dumps(direct_url) if isinstance(direct_url, dict) else direct_url
+    fake = SimpleNamespace(version=version, metadata={"Name": "memento-de"}, requires=requires,
+                           read_text=lambda name: text if name == "direct_url.json" else None)
+    others = {RA._canonical(n): (n, v) for n, v in (others or {}).items()}
+
+    def distribution(name):
+        c = RA._canonical(name)
+        if c == "memento-de" and installed:
+            return fake
+        if c == "memento-de" or (c in others and others[c][1] is None):
+            raise RA.md.PackageNotFoundError(name)
+        if c in others:
+            n, v = others[c]
+            return SimpleNamespace(version=v, metadata={"Name": n}, requires=["second-level-zz9"],
+                                   read_text=lambda name: None)
+        return REAL_DISTRIBUTION(name)
+    monkeypatch.setattr(RA.md, "distribution", distribution)
+
+
+def test_requirements_lock_pins_imported_distributions(tmp_path, tmp_log):
+    """The lock of this environment: one ``name==version`` line per distribution, sorted by name, memento-de
+    (pinned whether or not a module imports it) among them after the comment that records its wheel and SHA-256,
+    and every runtime dependency that memento-de declares once, at its installed version, with the dependency
+    comment unless a module imports it."""
+    assert RA.pinned_problems() == []                       # memento-de installed as pinned (README, Environment)
+    deps, probs = RA.declared_dependencies()
+    assert probs == [] and {RA._canonical(d) for d in deps} == MEMENTO_DEPENDS
     p = RA.write_requirements(tmp_path / "requirements-sagmb.lock")
     text = p.read_text()
-    pins = [ln for ln in text.splitlines() if ln and not ln.startswith("#")]
+    lines = text.splitlines()
+    pins = [ln for ln in lines if ln and not ln.startswith("#")]
     assert pins and all(ln.count("==") == 1 for ln in pins)
     names = [ln.split("==")[0] for ln in pins]
-    assert {"numpy", "pandas", "pytest"} <= {n.lower() for n in names}
-    assert names == sorted(names, key=str.lower)
+    assert {"numpy", "pandas", "pytest", "memento-de"} <= {n.lower() for n in names}
+    assert names == sorted(names, key=str.lower) and len(set(names)) == len(names)
+    # every import of this tree is a local module or package (tests/sagmb/sim_arithmetic) or an installed distribution
+    assert RA.imported_distributions()[1] == [] and "no installed distribution found" not in text
+    assert lines[lines.index("memento-de==0.1.3") - 1] == MEMENTO_COMMENT
+    assert [ln for ln in lines if "sha256=" in ln] == [MEMENTO_COMMENT]
+    scanned = {RA._canonical(d) for d in RA.imported_distributions()[0]}
+    for d, (v, by) in deps.items():                         # the line of the scan, or one with the comment
+        assert by == ["memento-de"] and v == RA.md.version(d)
+        assert [ln for ln in pins if RA._canonical(ln.split("==")[0]) == RA._canonical(d)] == [
+            f"{d}=={v}" + ("" if RA._canonical(d) in scanned else DEPENDENCY_COMMENT)]
+    assert {RA._canonical(n) for n, ln in zip(names, pins) if "#" in ln} == MEMENTO_DEPENDS - scanned
+    assert "--hash" not in text and "file:" not in text     # pip would require a hash on every line; no URL
+    for private in {sys.prefix, os.path.expanduser("~"), str(common.REPO)}:     # committed file: no local path
+        assert private not in text, private
     assert RA.write_requirements(tmp_path / "again.lock").read_text() == text          # deterministic
     assert RA.requirements_path() == common.REPO / "requirements-sagmb.lock"
+
+
+def test_pinned_memento_is_the_wheel_that_cond_memento_requires():
+    """The version and wheel SHA-256 (the digest PyPI publishes) that cond.memento requires the lock to pin and the
+    author_decision row memento_install to record."""
+    assert RA.PINNED == {"memento-de": dict(version="0.1.3", wheel="memento_de-0.1.3-py3-none-any.whl",
+                                            sha256="418c13d9607a4ab91e522fa16386fcbee176945050dfac4532c2c591ba9506a2",
+                                            key="cond.memento")}
+    for name, p in RA.PINNED.items():
+        dist, version = p["wheel"].split("-")[:2]           # wheel file name: <name>-<version>-<tags>.whl
+        assert p["wheel"].endswith(".whl") and RA._canonical(dist) == RA._canonical(name)
+        assert version == p["version"]
+        assert len(p["sha256"]) == 64 and set(p["sha256"]) <= set("0123456789abcdef")
+        assert p["key"].split(".")[0] in common.FREEZE_SECTIONS["F1"]
+
+
+def test_requirements_lock_pins_memento_with_its_wheel_hash(tmp_path, monkeypatch, tmp_log):
+    """No module imports memento: 'memento-de==0.1.3' follows the comment with its wheel and SHA-256, for an
+    install from that wheel and for one from an index (no direct_url.json).  Once a module imports memento, the
+    pinned entry replaces the imported one."""
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    (pkg / "mod.py").write_text("import json\n")
+    lock = tmp_path / "requirements-sagmb.lock"
+    wheel = {"url": WHEEL_URL, "archive_info": {"hash": f"sha256={PIN['sha256']}",
+                                                "hashes": {"sha256": PIN["sha256"]}}}       # as pip 25.3 writes it
+    for direct_url in (wheel, None):
+        _memento(monkeypatch, direct_url=direct_url)
+        assert RA.pinned_problems() == []
+        lines = RA.write_requirements(lock, roots=[pkg]).read_text().splitlines()
+        assert lines[-2:] == [MEMENTO_COMMENT, "memento-de==0.1.3"]
+        assert [ln for ln in lines if not ln.startswith("#")] == ["memento-de==0.1.3"]
+        assert not [ln for ln in lines if "--hash" in ln or "example.org" in ln or "file:" in ln]
+    (pkg / "sim.py").write_text("import memento\n")
+    monkeypatch.setattr(RA, "_packages_distributions", lambda: {"memento": ["memento_de"]})   # a non-normal spelling
+    assert RA.imported_distributions([pkg])[0] == {"memento_de": "0.1.3"}
+    lines = RA.write_requirements(lock, roots=[pkg]).read_text().splitlines()
+    assert lines[-2:] == [MEMENTO_COMMENT, "memento-de==0.1.3"]
+    assert [ln for ln in lines if not ln.startswith("#")] == ["memento-de==0.1.3"]
+
+
+def test_requirements_lock_pins_the_runtime_dependencies_that_memento_declares(tmp_path, monkeypatch, tmp_log):
+    """memento-de's declared dependencies at their installed versions, first level only: a line with the dependency
+    comment for each that the scan does not pin, none for one that it pins (also under another spelling).  An entry
+    that needs an extra or whose marker is false here is skipped (neither is installed), one whose marker holds is
+    kept; an installed pre-release satisfies the specifier, as in pip check."""
+    requires = ["anndata>=0.8", "joblib", "numpy", "pandas", "scikit-learn", "scipy",
+                'statsmodels; python_version >= "3.8"', 'pytest-zz9; extra == "test"', 'dask-zz9; python_version < "3"']
+    _memento(monkeypatch, requires=requires,
+             others={"anndata": "0.12.0rc1", "joblib": "1.5.3", "numpy": "1.26.4", "pandas": "2.3.3",
+                     "scikit-learn": "1.7.2", "scipy": "1.15.2", "statsmodels": "0.14.6", "pytest-zz9": None,
+                     "dask-zz9": None})
+    scan = {m: [m] for m in ("anndata", "numpy", "pandas", "scipy")}       # module -> distributions providing it
+    monkeypatch.setattr(RA, "_packages_distributions", lambda: scan)
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    (pkg / "mod.py").write_text("import anndata, numpy, pandas, scipy\n")
+    deps, probs = RA.declared_dependencies()
+    assert probs == [] and list(deps) == ["anndata", "joblib", "numpy", "pandas", "scikit-learn", "scipy",
+                                          "statsmodels"]
+    assert deps["joblib"] == ("1.5.3", ["memento-de"]) and deps["anndata"] == ("0.12.0rc1", ["memento-de"])
+    lock = tmp_path / "requirements-sagmb.lock"
+    lines = RA.write_requirements(lock, roots=[pkg]).read_text().splitlines()
+    assert [ln for ln in lines if not ln.startswith("#")] == [
+        "anndata==0.12.0rc1", "joblib==1.5.3" + DEPENDENCY_COMMENT, "memento-de==0.1.3", "numpy==1.26.4",
+        "pandas==2.3.3", "scikit-learn==1.7.2" + DEPENDENCY_COMMENT, "scipy==1.15.2",
+        "statsmodels==0.14.6" + DEPENDENCY_COMMENT]
+    assert not [ln for ln in lines if "zz9" in ln]
+    (pkg / "fit.py").write_text("import sklearn\n")
+    scan["sklearn"] = ["Scikit_Learn"]                                     # the scan now pins it, spelled otherwise
+    lines = RA.write_requirements(lock, roots=[pkg]).read_text().splitlines()
+    assert [ln for ln in lines if ln.lower().startswith("scikit")] == ["Scikit_Learn==1.7.2"]
+
+
+def _refused(tmp_path, monkeypatch, capsys, reason) -> str:
+    """write_requirements refuses with ``reason``: nothing is written and an earlier lock is kept; the CLI exits 2
+    with the reason.  Returns the message of the PipelineError."""
+    lock = tmp_path / "requirements-sagmb.lock"
+    lock.write_text("earlier lock\n")
+    with pytest.raises(RA.PipelineError, match=re.escape(reason)) as e:
+        RA.write_requirements(lock, roots=[tmp_path])
+    assert lock.read_text() == "earlier lock\n" and [f.name for f in tmp_path.iterdir()] == [lock.name]
+    monkeypatch.setattr(common, "REPO", tmp_path)          # the CLI writes requirements_path(), this lock
+    assert RA.main(["--write-requirements"]) == RA.EXIT_USAGE
+    err = capsys.readouterr().err
+    assert err.startswith("reproduce_all: requirements lock not written: ") and reason in err
+    assert lock.read_text() == "earlier lock\n"
+    return str(e.value)
+
+
+OTHER = "0" * 64
+
+
+@pytest.mark.parametrize("memento, reason", [
+    (dict(installed=False), "memento-de is not installed"),
+    (dict(version="0.1.4"), "memento-de 0.1.4 is installed"),
+    (dict(direct_url={"url": WHEEL_URL, "archive_info": {"hashes": {"sha256": OTHER}}}),
+     f"memento-de was installed from an archive with sha256 {OTHER}"),
+    (dict(direct_url={"url": WHEEL_URL, "archive_info": {"hash": f"sha256={OTHER}"}}),         # the older field
+     f"memento-de was installed from an archive with sha256 {OTHER}"),
+    (dict(direct_url={"url": WHEEL_URL, "archive_info": {"hash": f"sha256={PIN['sha256']}",
+                                                         "hashes": {"sha256": OTHER}}}),       # one of two differs
+     f"memento-de was installed from an archive with sha256 {OTHER};"),
+    (dict(direct_url={"url": WHEEL_URL, "archive_info": {}}), "records no sha256 of its archive"),
+    (dict(direct_url={"url": WHEEL_URL, "archive_info": {"hash": "md5=" + "0" * 32, "hashes": {"md5": "0" * 32}}}),
+     "records no sha256 of its archive"),                   # pip's record of a URL with an '#md5=' fragment
+    (dict(direct_url={"url": "file:///src/memento", "dir_info": {"editable": True}}),
+     "memento-de was not installed from an archive"),
+    (dict(direct_url="{not json"), "the direct_url.json of memento-de cannot be read"),
+], ids=["not_installed", "other_version", "other_hash", "other_legacy_hash", "pinned_and_other_hash", "no_sha256",
+        "md5_only", "not_an_archive", "unreadable"])
+def test_requirements_lock_refuses_a_memento_other_than_the_pinned_one(tmp_path, monkeypatch, capsys, tmp_log, memento,
+                                                                       reason):
+    """Nothing is written and an earlier lock is kept; the CLI exits 2 with the reason; no recorded URL is quoted."""
+    _memento(monkeypatch, **memento)
+    msg = _refused(tmp_path, monkeypatch, capsys, reason)
+    assert msg.endswith(f"the lock pins memento-de 0.1.3 (wheel memento_de-0.1.3-py3-none-any.whl, sha256 "
+                        f"{PIN['sha256']}) for cond.memento")
+    assert "example.org" not in msg and "file:" not in msg
+
+
+@pytest.mark.parametrize("requires, others, reason", [
+    (["anndata>=0.8", "joblib"], {"anndata": "0.11.4", "joblib": None},
+     "joblib is not installed; memento-de 0.1.3 declares joblib"),
+    (["anndata>=0.8", "joblib"], {"anndata": "0.7.8", "joblib": "1.5.3"},
+     "anndata 0.7.8 is installed; memento-de 0.1.3 declares anndata>=0.8"),
+    (["anndata>=0.8"], {"anndata": "unknown"},                                # not a PEP 440 version
+     "anndata unknown is installed; memento-de 0.1.3 declares anndata>=0.8"),
+    (["anndata>=0.8", "joblib (>=1"], {"anndata": "0.11.4"},
+     "memento-de 0.1.3 declares a dependency that cannot be parsed: 'joblib (>=1'"),
+], ids=["missing", "unsatisfied", "not_a_version", "unparseable"])
+def test_requirements_lock_refuses_a_declared_dependency_that_is_missing_or_unsatisfied(tmp_path, monkeypatch,
+                                                                                        capsys, tmp_log, requires,
+                                                                                        others, reason):
+    """A runtime dependency that memento-de declares is not installed, or its installed version does not satisfy
+    the declared specifier: refused as a memento-de other than the pinned one is."""
+    _memento(monkeypatch, requires=requires, others=others)
+    _refused(tmp_path, monkeypatch, capsys, reason)
+
+
+# ----------------------------------------------------------------------------- the lock after F1 (cond.memento)
+F1_DAY = "2026-10-27"                                   # the date of the freeze that _write_f1 writes
+LOCK_ROWS = [dict(id="lock_rewrite", date="2026-10-28", status="module_design", item="a module imports x", note=""),
+             dict(id="lock_freeze_day", date=F1_DAY, status="author_decision", item="on the freeze day", note=""),
+             dict(id="lock_before", date="2026-10-26", status="author_decision", item="before the freeze", note=""),
+             dict(id="lock_old", date="2026-10-29", status="superseded", item="no longer in force", note="")]
+
+
+def _lock_world(tmp_path, monkeypatch, freeze=True):
+    """memento-de 0.1.3 installed as pinned (fake: no direct_url.json, no dependencies), a source tree that imports
+    json only, the CLI's lock at ``tmp_path/repo/requirements-sagmb.lock``, the rows ``LOCK_ROWS`` in tmp_log's
+    decision log and, with ``freeze``, F1 written on F1_DAY (``_write_f1``).  Returns the lock path and the source
+    roots that the CLI scans."""
+    _memento(monkeypatch)
+    src = tmp_path / "src"
+    (src / "sagmb").mkdir(parents=True)
+    (src / "sagmb" / "mod.py").write_text("import json\n")
+    (tmp_path / "repo").mkdir()
+    monkeypatch.setattr(RA, "SRC", src)
+    monkeypatch.setattr(common, "REPO", tmp_path / "repo")
+    if freeze:
+        _write_f1(monkeypatch)
+    decisions.write_module_rows("t2", LOCK_ROWS)
+    return RA.requirements_path(), [src / "sagmb"]
+
+
+def test_lock_is_frozen_once_f1_is_written(tmp_path, monkeypatch, capsys, tmp_log):
+    """cond.memento: the F1 freeze note cites the SHA-256 of the lock.  After F1 a missing lock is written without a
+    row; an existing one is kept (PipelineError, nothing written, CLI exit 2) unless a row authorises the rewrite,
+    whatever the environment would give."""
+    lock, roots = _lock_world(tmp_path, monkeypatch)
+    text = RA.write_requirements(lock, roots=roots).read_text()                # no lock yet: no row needed
+    assert "after freeze" not in text.lower() and "--after-freeze-row" not in text
+    assert [ln for ln in text.splitlines() if not ln.startswith("#")] == ["memento-de==0.1.3"]
+    with pytest.raises(RA.PipelineError) as e:
+        RA.write_requirements(lock, roots=roots)
+    msg = str(e.value)
+    assert msg.startswith(f"requirements lock not written: freeze F1 is written ({F1_DAY}) and its note cites the "
+                          "SHA-256 of requirements-sagmb.lock (cond.memento), so the existing lock is kept")
+    assert f"--after-freeze-row ROW_ID, the id of a decision-log row dated after {F1_DAY}" in msg
+    assert lock.read_text() == text and not lock.with_name(lock.name + ".tmp").exists()
+    assert RA.main(["--write-requirements"]) == RA.EXIT_USAGE
+    assert capsys.readouterr().err == f"reproduce_all: {msg}\n" and lock.read_text() == text
+    _memento(monkeypatch, version="0.1.4")                     # the frozen lock is refused before the environment
+    with pytest.raises(RA.PipelineError, match=re.escape(msg)):
+        RA.write_requirements(lock, roots=roots)
+
+
+@pytest.mark.parametrize("at_f1", ["lock at F1\n", None], ids=["existing", "removed"])
+@pytest.mark.parametrize("row, reason", [
+    ("lock_missing", "--after-freeze-row 'lock_missing': no row with that id in analysis_decisions.csv"),
+    ("lock_before", f"--after-freeze-row 'lock_before' is dated 2026-10-26, not after freeze F1 ({F1_DAY})"),
+    ("lock_freeze_day", f"--after-freeze-row 'lock_freeze_day' is dated {F1_DAY}, not after freeze F1 ({F1_DAY})"),
+    ("lock_old", "--after-freeze-row 'lock_old' is superseded (no longer in force)"),
+    ("", "--after-freeze-row '' is not a row id"),
+    ("a\nb", "--after-freeze-row 'a\\nb' is not a row id"),
+    ("a\x0cb", "--after-freeze-row 'a\\x0cb' is not a row id"),
+], ids=["missing", "before_freeze", "freeze_day", "superseded", "empty", "multi_line", "form_feed"])
+def test_lock_rewrite_after_f1_needs_a_row_dated_after_the_freeze(tmp_path, monkeypatch, capsys, tmp_log, row,
+                                                                   reason, at_f1):
+    """A row that is missing, dated on or before the freeze day (a row of that day may predate the freeze) or no
+    longer in force authorises nothing: refused, the lock of F1 kept, CLI exit 2.  A lock that was removed needs no
+    row, but a row named for it all the same is checked as for an existing lock: refused, nothing written."""
+    lock, roots = _lock_world(tmp_path, monkeypatch)
+    if at_f1 is not None:
+        lock.write_text(at_f1)
+    with pytest.raises(RA.PipelineError, match=re.escape(reason)):
+        RA.write_requirements(lock, roots=roots, after_freeze_row=row)
+    assert (lock.read_text() if lock.exists() else None) == at_f1
+    assert not lock.with_name(lock.name + ".tmp").exists()
+    assert RA.main(["--write-requirements", "--after-freeze-row", row]) == RA.EXIT_USAGE
+    assert reason in capsys.readouterr().err and (lock.read_text() if lock.exists() else None) == at_f1
+
+
+def test_lock_rewrite_refuses_a_decision_log_that_cannot_be_read(tmp_path, monkeypatch, capsys, tmp_log):
+    """A decision log without the log's columns, not UTF-8, empty or not a file shows no row: refused as an
+    unreadable freeze file is (PipelineError, CLI exit 2), the lock of F1 kept.  The message names the exception
+    type only, since the text of an OSError holds the path of the log on this machine."""
+    lock, roots = _lock_world(tmp_path, monkeypatch)
+    lock.write_text("lock at F1\n")
+    log, _ = tmp_log
+    for content, kind in ((b"module,id,date\nt2,lock_rewrite,2026-10-28\n", "KeyError"),
+                          (log.read_text().encode("utf-16"), "UnicodeDecodeError"),
+                          (b"", "EmptyDataError"),
+                          (None, "IsADirectoryError")):
+        if content is None:
+            log.unlink()
+            log.mkdir()
+        else:
+            log.write_bytes(content)
+        reason = f"--after-freeze-row 'lock_rewrite': cannot read analysis_decisions.csv ({kind})"
+        with pytest.raises(RA.PipelineError, match=re.escape(reason)) as e:
+            RA.write_requirements(lock, roots=roots, after_freeze_row="lock_rewrite")
+        assert str(tmp_path) not in str(e.value) and lock.read_text() == "lock at F1\n"
+        assert RA.main(["--write-requirements", "--after-freeze-row", "lock_rewrite"]) == RA.EXIT_USAGE
+        assert capsys.readouterr().err == f"reproduce_all: {e.value}\n" and lock.read_text() == "lock at F1\n"
+
+
+# the line boundaries of str.splitlines, with which pip splits a requirements file
+LINE_BOUNDARIES = ("\n", "\r", "\r\n", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029")
+
+
+def test_lock_rewrite_row_id_is_one_line_as_pip_splits_the_file(tmp_path, monkeypatch, tmp_log):
+    """The header records the row id on comment lines (the command and the rewrite line), so an id with any line
+    boundary of pip's split would put a line that is not a comment into the lock, which pip then refuses to install:
+    refused before the log is read, also for an existing row id followed by a boundary."""
+    lock, _ = _lock_world(tmp_path, monkeypatch)
+    lock.write_text("lock at F1\n")
+    assert all(f"a{sep}b".splitlines() == ["a", "b"] for sep in LINE_BOUNDARIES)
+    monkeypatch.setattr(RA, "read_log", lambda *a, **k: pytest.fail("the decision log was read"))
+    for row in [f"a{sep}b" for sep in LINE_BOUNDARIES] + [f"lock_rewrite{sep}" for sep in LINE_BOUNDARIES]:
+        with pytest.raises(RA.PipelineError, match=re.escape(f"--after-freeze-row {row!r} is not a row id")):
+            RA.lock_rewrite_row(lock, row)
+    assert lock.read_text() == "lock at F1\n"
+
+
+def test_lock_rewrite_refuses_a_row_whose_status_is_not_a_log_status(tmp_path, monkeypatch, capsys, tmp_log):
+    """A row dated after the freeze whose status is not one of the decision log's (decisions.validate rejects it)
+    authorises nothing: the header records the status on a comment line, so a status with a line boundary would put
+    a line that is not a comment into the lock (here one that starts with numpy==0.0.1 and that pip cannot parse).
+    Refused, the lock of F1 kept, CLI exit 2; a row of any other status of the log but superseded is taken."""
+    lock, roots = _lock_world(tmp_path, monkeypatch)
+    lock.write_text("lock at F1\n")
+    log, _ = tmp_log
+    with open(log, "a") as fh:
+        fh.write('t3,lock_split,2026-10-28,"module_design\nnumpy==0.0.1",x,\nt3,lock_draft,2026-10-28,draft,x,\n')
+    for row, status in (("lock_split", "'module_design\\nnumpy==0.0.1'"), ("lock_draft", "'draft'")):
+        reason = f"--after-freeze-row {row!r} has status {status}, not a status of the decision log"
+        with pytest.raises(RA.PipelineError, match=re.escape(reason)):
+            RA.write_requirements(lock, roots=roots, after_freeze_row=row)
+        assert lock.read_text() == "lock at F1\n"
+        assert RA.main(["--write-requirements", "--after-freeze-row", row]) == RA.EXIT_USAGE
+        assert reason in capsys.readouterr().err and lock.read_text() == "lock at F1\n"
+    others = sorted(decisions.STATUSES - {"superseded"})
+    with open(log, "a") as fh:
+        fh.writelines(f"t4,lock_{s},2026-10-28,{s},x,\n" for s in others)
+    assert [RA.lock_rewrite_row(lock, f"lock_{s}")["status"] for s in others] == others
+
+
+def test_lock_rewrite_after_f1_records_its_row(tmp_path, monkeypatch, capsys, tmp_log):
+    """A row dated after the freeze day, of any status of the decision log but superseded, authorises the rewrite: the
+    header records the row and the command that regenerates the file, and a rewrite under the same row gives the
+    same bytes."""
+    lock, roots = _lock_world(tmp_path, monkeypatch)
+    lock.write_text("lock at F1\n")
+    assert RA.lock_rewrite_row(lock, "lock_rewrite") == dict(id="lock_rewrite", module="t2", status="module_design",
+                                                             date="2026-10-28", freeze="F1", freeze_date=F1_DAY)
+    text = RA.write_requirements(lock, roots=roots, after_freeze_row="lock_rewrite").read_text()
+    lines = text.splitlines()
+    i = lines.index("# Generated by: PYTHONPATH=src python -m sagmb.reproduce_all --write-requirements "
+                    "--after-freeze-row lock_rewrite")
+    assert lines[i + 1] == (f"# Rewritten after freeze F1 ({F1_DAY}) under decision-log row lock_rewrite "
+                            "(module_design, dated 2026-10-28); the F1 freeze note cites the SHA-256 of the lock at F1")
+    assert [ln for ln in lines if "rewritten" in ln.lower()] == [lines[i + 1]]
+    assert [ln for ln in lines if not ln.startswith("#")] == ["memento-de==0.1.3"]
+    assert RA.write_requirements(lock, roots=roots, after_freeze_row="lock_rewrite").read_text() == text
+    lock.write_text("lock at F1\n")
+    assert RA.main(["--write-requirements", "--after-freeze-row", "lock_rewrite"]) == 0
+    assert lock.read_text() == text and capsys.readouterr().out.strip() == str(lock)
+    log, _ = tmp_log                                            # an id listed twice is no authorisation
+    with open(log, "a") as fh:
+        fh.write("t3,lock_rewrite,2026-10-30,module_design,again,\n")
+    with pytest.raises(RA.PipelineError, match="'lock_rewrite': 2 rows with that id in analysis_decisions.csv"):
+        RA.write_requirements(lock, roots=roots, after_freeze_row="lock_rewrite")
+    assert lock.read_text() == text
+
+
+def test_lock_removed_after_f1_records_a_row_named_for_it(tmp_path, monkeypatch, capsys, tmp_log):
+    """After F1 a lock that does not exist needs no row (test_lock_is_frozen_once_f1_is_written), but a row named for
+    it all the same is checked as for an existing lock (refusals: the test above) and recorded: the lock that the F1
+    note cites was removed, and the header records the row under which it was replaced, in the bytes of a rewrite of
+    the existing lock under that row.  Without the row the header records no replacement."""
+    lock, roots = _lock_world(tmp_path, monkeypatch)
+    lock.write_text("lock at F1\n")
+    rewritten = RA.write_requirements(lock, roots=roots, after_freeze_row="lock_rewrite").read_text()
+    lock.unlink()
+    assert RA.lock_rewrite_row(lock, "lock_rewrite") == dict(id="lock_rewrite", module="t2", status="module_design",
+                                                             date="2026-10-28", freeze="F1", freeze_date=F1_DAY)
+    text = RA.write_requirements(lock, roots=roots, after_freeze_row="lock_rewrite").read_text()
+    assert text == rewritten
+    assert (f"# Rewritten after freeze F1 ({F1_DAY}) under decision-log row lock_rewrite (module_design, dated "
+            "2026-10-28); the F1 freeze note cites the SHA-256 of the lock at F1") in text.splitlines()
+    assert [ln for ln in text.splitlines() if not ln.startswith("#")] == ["memento-de==0.1.3"]
+    lock.unlink()
+    assert RA.main(["--write-requirements", "--after-freeze-row", "lock_rewrite"]) == 0
+    assert lock.read_text() == text and capsys.readouterr().out.strip() == str(lock)
+    lock.unlink()
+    plain = RA.write_requirements(lock, roots=roots).read_text()
+    assert "rewritten" not in plain.lower() and "--after-freeze-row" not in plain
+    assert [ln for ln in plain.splitlines() if not ln.startswith("#")] == ["memento-de==0.1.3"]
+    with pytest.raises(RA.PipelineError, match="so the existing lock is kept"):     # it exists again: a row is needed
+        RA.lock_rewrite_row(lock, None)
+    lock.unlink()
+    assert RA.lock_rewrite_row(lock, None) is None
+
+
+def test_lock_before_f1_takes_no_row(tmp_path, monkeypatch, capsys, tmp_log):
+    """Before F1 the lock is rewritten without a row, and --after-freeze-row is refused (there is no frozen lock to
+    rewrite), as is the option without --write-requirements; a freeze file that cannot be read refuses the lock."""
+    lock, roots = _lock_world(tmp_path, monkeypatch, freeze=False)
+    lock.write_text("earlier lock\n")
+    text = RA.write_requirements(lock, roots=roots).read_text()
+    assert text != "earlier lock\n" and "--after-freeze-row" not in text
+    reason = "--after-freeze-row 'lock_rewrite' authorises a rewrite after freeze F1, which is not written"
+    with pytest.raises(RA.PipelineError, match=re.escape(reason)):
+        RA.write_requirements(lock, roots=roots, after_freeze_row="lock_rewrite")
+    assert RA.main(["--write-requirements", "--after-freeze-row", "lock_rewrite"]) == RA.EXIT_USAGE
+    assert reason in capsys.readouterr().err and lock.read_text() == text
+    assert RA.main(["--list", "--after-freeze-row", "lock_rewrite"]) == RA.EXIT_USAGE
+    assert "--after-freeze-row is an option of --write-requirements" in capsys.readouterr().err
+    _, ff = tmp_log
+    for content, reason in ((b"{not json", "cannot read freeze.json: "),
+                            (json.dumps({"F1": {"hash": "f" * 64, "date": F1_DAY}}).encode("utf-16"),
+                             "cannot read freeze.json: "),                    # not UTF-8
+                            (json.dumps({"F1": {"date": F1_DAY}}).encode(), "freeze.json is malformed")):
+        ff.write_bytes(content)
+        with pytest.raises(RA.PipelineError, match=re.escape(f"whether freeze F1 is written: {reason}")) as e:
+            RA.write_requirements(lock, roots=roots)
+        assert str(tmp_path) not in str(e.value) and lock.read_text() == text      # the file's name, not its path
+    ff.write_text(json.dumps({"F1": {"hash": "f" * 64, "date": "27 Oct 2026"}}))   # not a day: nothing follows it
+    with pytest.raises(RA.PipelineError, match=re.escape("freeze F1 is dated '27 Oct 2026', not YYYY-MM-DD")):
+        RA.write_requirements(lock, roots=roots, after_freeze_row="lock_rewrite")
+    assert lock.read_text() == text
 
 
 def test_environment_record(tmp_path, monkeypatch):

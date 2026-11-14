@@ -10,7 +10,10 @@ nothing is typed by hand (adapted from subproject 24 ``src/r2/paper_assets``).
   ``numbers_<part>.py``);
 * ``bibliography``       per-document reference lists ``references_<doc>.tex`` from the curated ``references.tex``
   (only cited entries print) and the reference rules of the checker;
-* ``checker``            literal numbers, forbidden words and the SAGMB format rules.
+* ``checker``            literal numbers, forbidden words and the SAGMB format rules;
+* ``licensed``           the licensed sentences of the result slots (``shared.wording_rule``): the guard that selects
+  the sentence of every slot for the macro values of an outcome, and the exactly-one enumeration of every slot over
+  the declared value domains (CLI ``python -m sagmb.paper_assets.licensed check [--key-dir DIR]``).
 
 CLI: ``cd repo && PYTHONPATH=src python -m sagmb.make_paper_assets {numbers [--check],tables,figures,refs [--check],``
 ``check,all}``

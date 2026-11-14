@@ -157,6 +157,11 @@ IDENT_ALLOW: list[tuple[str, str]] = [
     (r"CP10k", "normalisation name (counts per 10,000)"),
     (r"Smart-seq2", "assay name"),
     (r"SHA-256", "hash algorithm of the input checksums"),
+    # the extension that shared.wording_rule names for the licensed sentences (F1, before their guards)
+    (r"M1[0-3]", "the C2 methods M10 to M13"),
+    (r"M7c", "the cell-half form of M7 (C2)"),
+    (r"AT[12]", "the alveolar type 1 and type 2 cell states of the AT2-to-AT1 lineage"),
+    (r"A[1-4]", "the arm-A cells of the C3 simulation"),
 ]
 # Equation constants in inline or display math other than the integers 0-3: (file or '*', regex, reason).
 MATH_ALLOW: list[tuple[str, str, str]] = [

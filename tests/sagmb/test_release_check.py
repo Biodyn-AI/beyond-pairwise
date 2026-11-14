@@ -507,6 +507,47 @@ def test_table_check_with_archive_and_inputs(fake_repo, tmp_path, monkeypatch):
     assert row["archive_sha256"] == common.sha256_file(arch) and row["result"] == "pass"
 
 
+def test_pinned_inputs_table_is_kept_in_the_copy_and_compared(fake_repo, tmp_path, monkeypatch):
+    """sim_design_inputs.csv is written once, before F1, by the full pin_inputs stage; its tables-only command
+    (``pinning check``) reads it and writes nothing.  The copy therefore keeps it: moved aside, it would be missing
+    after the run (a failed comparison), and pinning check in the copy would fail on the missing table.  It is
+    compared like any table, so a run that changed it would fail the check."""
+    _no_import_check(monkeypatch)
+    pins = "path,sha256,rows\n{TABLES}/design_blocks.csv," + "0" * 64 + ",3\n"
+    _write(fake_repo, {"data/sagmb/tables/sim_design_inputs.csv": pins})
+    regenerated = {Path(k).name: v for k, v in TABLES.items() if "analysis_decisions" not in k}
+    monkeypatch.setattr(RC, "_python", FakeRun(tables=regenerated))        # writes no sim_design_inputs.csv
+    dest = tmp_path / "copy"
+    assert RC.main(["--dest", str(dest)]) == 0
+    marker = RC.read_marker(dest)
+    assert "sim_design_inputs" in marker["kept_tables"] and "sim_design_inputs" not in marker["tables_moved_aside"]
+    assert (dest / "data" / "sagmb" / "tables" / "sim_design_inputs.csv").read_text() == pins
+    st = {r["table"]: r for r in _csv(RC.result_dir() / "compare.csv")}
+    assert (st["sim_design_inputs"]["status"], st["sim_design_inputs"]["regenerated"]) == ("identical", "False")
+    monkeypatch.setattr(RC, "_python", FakeRun(tables={**regenerated, "sim_design_inputs.csv": pins + "x,y,1\n"}))
+    assert RC.main(["--dest", str(tmp_path / "copy2")]) == 1
+    st = {r["table"]: r for r in _csv(RC.result_dir() / "compare.csv")}
+    assert st["sim_design_inputs"]["status"] == "differs"
+    # without the entry the table is moved aside and, never rewritten, missing in the copy
+    monkeypatch.setattr(RC, "KEEP_TABLES", RC.KEEP_TABLES - {"sim_design_inputs"})
+    monkeypatch.setattr(RC, "_python", FakeRun(tables=regenerated))
+    assert RC.main(["--dest", str(tmp_path / "copy3")]) == 1
+    st = {r["table"]: r for r in _csv(RC.result_dir() / "compare.csv")}
+    assert (st["sim_design_inputs"]["status"], st["sim_design_inputs"]["regenerated"]) == ("missing_in_copy", "True")
+
+
+def test_kept_tables_follow_the_pinning_module_and_its_stage():
+    """The kept table is the one sagmb.data.pinning writes, and the tables-only command of its stage only checks it."""
+    assert RC.KEEP_TABLES == {"analysis_decisions", "pipeline_stage_timings", "pipeline_release_check",
+                              "sim_design_inputs"}
+    pinning = pytest.importorskip("sagmb.data.pinning")
+    assert Path(pinning.TABLE_NAME).stem in RC.KEEP_TABLES
+    stages = pytest.importorskip("sagmb.stages")
+    pin = stages.by_name()["pin_inputs"]
+    assert pin.tables_only and pin.commands_for(True) == (("sagmb.data.pinning", "check"),)
+    assert f"{{TABLES}}/{pinning.TABLE_NAME}" in pin.outputs
+
+
 def test_failed_run_and_outside_reads_fail_the_check(fake_repo, tmp_path, monkeypatch):
     _no_import_check(monkeypatch)
     regenerated = {Path(k).name: v for k, v in TABLES.items() if "analysis_decisions" not in k}

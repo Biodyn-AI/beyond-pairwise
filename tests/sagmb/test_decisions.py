@@ -192,6 +192,25 @@ def test_writer_rows_match_no_private_pattern(module):
     assert not [p for p in PRIVATE_PATTERNS if re.search(p, text)]
 
 
+def repeats(name: str, public: str) -> bool:
+    """Whether ``public`` repeats a private name: the full name anywhere, its last name anywhere when it has more than
+    three letters, and a last name of three letters or fewer only as a whole word (case-sensitive, not next to a
+    letter), which an ordinary word that starts with it is not ('Qatar' for a last name 'Qa')."""
+    last = name.split()[-1]
+    if name in public or (len(last) > 3 and last in public):
+        return True
+    return len(last) <= 3 and re.search(rf"(?<![^\W\d_]){re.escape(last)}(?![^\W\d_])", public) is not None
+
+
+def test_a_short_last_name_repeats_only_as_a_word():
+    """The rule of the private-name test on synthetic names: a last name of three letters or fewer counts as a whole
+    word only, a longer one and the full name anywhere."""
+    assert repeats("Jane Qa", "see Qa et al. (2020)") and repeats("Jane Qa", "(Qa)") and repeats("Jane Qa", "Qa1")
+    assert not repeats("Jane Qa", "Qatar") and not repeats("Jane Qa", "IQa") and not repeats("Jane Qa", "qa")
+    assert repeats("Jane Qa", "Jane Qa wrote") and repeats("Ana Zorvex", "Zorvexian")
+    assert not repeats("Ana Zorvex", "zorvex")
+
+
 @pytest.mark.data
 def test_public_log_repeats_nothing_from_the_private_log():
     """Names of people (e.g. suggested referees) and manuscript ids of the private log stay out of the public one."""
@@ -205,7 +224,7 @@ def test_public_log_repeats_nothing_from_the_private_log():
         names += [n.strip().removeprefix("alternate").strip() for n in re.split(r"[;,]", body) if n.strip()]
     assert names, "no referee names parsed from the private log"
     for n in names:
-        assert n not in public and n.split()[-1] not in public, n
+        assert not repeats(n, public), n
     for item in priv["item"]:
         for mid in re.findall(r"SAGMB\.\d{4}\.\d{4}|PONE-D-\d{2}-\d{5}", item):
             assert mid not in public, mid

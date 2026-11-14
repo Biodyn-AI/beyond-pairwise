@@ -308,6 +308,14 @@ def test_lone_math_integer_is_a_count():
     assert lits(r"We found $3$ optima and $x_{1}$ and $\{0,1\}$.") == ["3"]
 
 
+def test_licensed_sentence_identifiers():
+    """The identifiers that shared.wording_rule adds for the licensed sentences pass; their near misses do not."""
+    ok = r"Methods M10, M11, M12, M13 and M7c; the AT2 to AT1 lineage; the arm-A cells A1, A2, A3 and A4."
+    assert lits(ok) == []
+    near = r"Not M14, M7d, M10b, AT3, A0 or A5, while M2, N1b and C4 stay identifiers."
+    assert lits(near) == ["M14", "M7d", "M10b", "AT3", "A0", "A5"]
+
+
 def test_literal_refs():
     probs = K.scan_literals("sec_x.tex", r"See Figure 2, Table~S3 and Section~\ref{sec:a}; Appendix A.")
     assert [p.kind for p in probs] == ["literal-ref", "literal-ref"]

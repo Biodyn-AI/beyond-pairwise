@@ -15,8 +15,9 @@ Simulates a fresh clone without committing anything.  It
    and may not overwrite a repository file, and every extracted file must match the member list
    ``outputs/SUPPORTING_OUTPUTS.sha256``;
 3. moves the committed tables of ``data/sagmb/tables`` out of the copy's table directory (except
-   ``KEEP_TABLES``, which a run updates rather than writes), so that a table counts as reproduced only if the
-   run wrote it again;
+   ``KEEP_TABLES``: those a run updates rather than writes, and ``sim_design_inputs.csv``, which the tables-only
+   path checks against the pinned files but never writes), so that a table counts as reproduced only if the run
+   wrote it again;
 4. checks that the copy imports its own ``sagmb`` package with every output path inside the copy, then runs
    ``python -m sagmb.reproduce_all --tables-only`` in the copy, with the selection and machine-load options
    given here (``--only``, ``--skip``, ``--force-busy``, ``--wait-busy``, ``--trace-inputs``) passed on;
@@ -51,7 +52,9 @@ it).  Every listed file under ``SAGMB_OUT`` / ``SAGMB_OUT_EXT`` becomes a member
 the archive extracts at the root of a clone); files of the repository, fetched reference inputs, the Python
 environment and files elsewhere are not archived and are reported (``outside`` and untracked repository
 files: a fresh clone lacks them, exit code 1).  ``--archive-extra`` adds globs in the archive layout
-(``outputs/sagmb/...``).  Written with it: the SHA-256 sidecar, the member list with the SHA-256 of every file
+(``outputs/sagmb/...``), e.g. for the files a stage opens only through a C library, which the trace does not see:
+the pinned count copies ``outputs/sagmb/pinned/*/counts_decontx_screened_E.h5``, which the tables-only check of the
+pin_inputs stage reads with h5py.  Written with it: the SHA-256 sidecar, the member list with the SHA-256 of every file
 (also inside the archive), a README and a JSON record.  The archive bytes depend only on the members and
 their modification times (sorted members, normalised owners and modes, gzip header time 0).
 
@@ -124,8 +127,10 @@ JUNK_SUFFIXES = (".tmp", ".lock", ".pyc", ".mismatch")    # .mismatch: a downloa
 # RUN_SPECIFIC_TABLES (imported from .stages) is the one list shared with reproduce_all
 # The decision log: each module replaces its own rows, so a rerun may change only the row order.
 ROW_SET_TABLES = {"analysis_decisions"}
-# Committed tables a run updates rather than writes from scratch; all others are moved aside in the copy.
-KEEP_TABLES = {"analysis_decisions", "pipeline_stage_timings", "pipeline_release_check"}
+# Committed tables a run updates rather than writes from scratch, and the pinned simulation inputs: only the full
+# pin_inputs stage writes sim_design_inputs (sagmb.data.pinning write, before F1), and its tables-only command
+# (pinning check) reads it without writing.  All other tables are moved aside in the copy.
+KEEP_TABLES = {"analysis_decisions", "pipeline_stage_timings", "pipeline_release_check", "sim_design_inputs"}
 # Columns that record when or how fast something ran, not an analysis result.
 TIMING_COL = re.compile(r"(^|_)(runtime|wall_time|elapsed|timestamp|written|started|finished|checked_at|built_at|"
                         r"build_time|time_s|seconds)(_|$)", re.I)
