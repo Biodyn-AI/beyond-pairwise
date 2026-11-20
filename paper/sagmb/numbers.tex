@@ -39,9 +39,9 @@
 % analysis_decisions.csv | module == 's0' and status == 'pre_freeze_look' | id | count -- disclosed looks at application data before the freeze [helper]
 \newcommand{\nDecLooksSzero}{five}
 % analysis_decisions.csv | status == 'prespecified' and id.str.startswith('pre.shared.') | id | count -- prespecified shared keys with a decision-log row (all modules) -- requires ('every shared key has a dated row'): {nSharedKeys} == {nSharedKeysSpec} [helper]
-\newcommand{\nSharedKeys}{48}
+\newcommand{\nSharedKeys}{67}
 % PRESPECIFIED:shared | len -- top-level keys of PRESPECIFIED['shared'] [helper]
-\newcommand{\nSharedKeysSpec}{48}
+\newcommand{\nSharedKeysSpec}{67}
 % analysis_decisions.csv | module == 's0' and id.str.startswith('pre.shared.') | id | count -- pre.shared rows written at S0 (prespecified or later superseded) [helper]
 \newcommand{\nSharedRowsSzero}{34}
 % = {nDecRowsSzero} - {nDecAuthorSzero} - {nDecRetiredSzero} - {nDecLooksSzero} - {nSharedRowsSzero} -- S0 rows outside the four groups -- requires (the S0 rows are exactly these four groups): {nDecOtherSzero} == 0 [helper]

@@ -16,7 +16,7 @@ def test_committed_log_is_valid():
     assert decisions.validate(df) == []
 
 
-@pytest.mark.parametrize("module", ["s0", "s1", "g1"])
+@pytest.mark.parametrize("module", ["s0", "s1", "g1", "f1"])
 def test_committed_log_matches_the_writer(module):
     """The committed rows of the snapshot modules are those of their writer (python -m sagmb.decisions write <m>)."""
     df = decisions.read_log()
@@ -185,7 +185,7 @@ def test_public_log_matches_no_private_pattern():
     assert not [p for p in PRIVATE_PATTERNS if re.search(p, text)]
 
 
-@pytest.mark.parametrize("module", ["s0", "s1", "g1"])
+@pytest.mark.parametrize("module", ["s0", "s1", "g1", "f1"])
 def test_writer_rows_match_no_private_pattern(module):
     rows = importlib.import_module(f"sagmb.decisions_{module}").rows()
     text = "\n".join(f"{r['id']} {r['item']} {r['note']}" for r in rows)

@@ -224,8 +224,12 @@ def test_prespecified_keys_read_exist_and_exclude_the_f1_keys():
     not_read = {"root_segment_sensitivity", "confirmatory", "placebo_reporting", "control_pools",
                 "monotonicity_class", "half_rise_position"}
     assert not_read <= set(LL) and not set(pt.PSEUDOTIME_KEYS) & not_read
-    # every key the S1 stage reads is in the tuple; every other leadlag key is one of the F1 keys above
-    assert set(LL) - set(pt.PSEUDOTIME_KEYS) == not_read
+    # every key the S1 stage reads is in the tuple; every other leadlag key is one of the G1 keys above, which
+    # no S1 stage reads, or a key of the F1 write (the F1 write adds no key that an S1 stage reads)
+    from sagmb import decisions_f1
+    f1 = decisions_f1.PRE
+    assert set(LL) - set(pt.PSEUDOTIME_KEYS) == not_read | set(f1["leadlag"])
+    assert not set(pt.PSEUDOTIME_KEYS) & set(f1["leadlag"]) and not set(pt.SHARED_KEYS) & set(f1["shared"])
     # the state rule reads shared.state_map and shared.excluded_states (sagmb.data.states); the descriptive
     # shared.state_definition is read by no part of this stage
     assert {"state_map", "excluded_states", "dominant_gene_regex", "library_genes"} <= set(pt.SHARED_KEYS)

@@ -64,10 +64,13 @@ def test_freeze_guard_requires_a_matching_freeze(tmp_log, monkeypatch):
     from sagmb import decisions
     with pytest.raises(common.FreezeError):
         common.freeze_guard("F1")
-    with pytest.raises(ValueError):                         # sections still pending
+    pending = copy.deepcopy(common.PRESPECIFIED)            # the real list is empty once the F1 keys are written
+    pending["pending_f1"] = ["sim"]
+    monkeypatch.setattr(common, "PRESPECIFIED", pending)
+    with pytest.raises(ValueError, match="sections still pending"):
         decisions.write_freeze("F1", "test")
     mod = _complete_f1(monkeypatch)
-    with pytest.raises(ValueError):                         # keys without a prespecified row
+    with pytest.raises(ValueError, match="no prespecified row"):     # keys without a prespecified row
         decisions.write_freeze("F1", "test")
     decisions.write_module_rows("t", _rows_for("F1"))
     decisions.write_freeze("F1", "test", today="2026-10-27")

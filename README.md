@@ -5,8 +5,9 @@
 Analysis code and manuscript sources for a statistical paper in preparation for *Statistical Applications in
 Genetics and Molecular Biology* (I. Kendiukhov, University of Tübingen).
 
-> **Status: in development.** The S1 data layer is built and has passed its design gate, G1. The F1 write, which
-> fixes the simulation and analysis sections of `PRESPECIFIED` before any simulation runs, is in progress. No
+> **Status: in development.** The S1 data layer is built and has passed its design gate, G1. The F1 write is done:
+> the simulation and analysis sections of `PRESPECIFIED` are written, with one dated row per key in the decision
+> log. The F1 freeze, which locks these sections by hash before any simulation runs, is the next step. No
 > simulation has run, so no result exists yet. The earlier version of this repository ("Beyond Pairwise Edges" /
 > "Cell-State Conditionality, Temporal Fidelity, and Circuit Architecture in scGPT-Derived Gene Regulatory
 > Networks") is retired; see [LEGACY.md](LEGACY.md). It remains available at the tag `legacy-genes-genomics-2026`
@@ -196,9 +197,10 @@ python -m sagmb.paper_assets.licensed check --key-dir DIR  # the same on drafted
 python -m sagmb.paper_assets.licensed check --slots        # also one line per slot (with or without --key-dir)
 ```
 
-Before F1 the four keys are not in `PRESPECIFIED`, so `check` without `--key-dir` reports them missing and exits 1.
-`--key-dir` reads drafted key texts, not yet in `PRESPECIFIED`, from the files `keys_*.json` of DIR: each an object
-with a list `keys` of `{key, text}` items.
+Since the F1 write the four keys are in `PRESPECIFIED`, and `check` without `--key-dir` checks them as written (before
+the write it reported them missing and exited 1). `--key-dir` reads key texts from the files `keys_*.json` of DIR
+instead, the drafted key files from which the keys were written: each an object with a list `keys` of `{key, text}`
+items.
 
 The check enumerates, slot by slot, assignments of points of the declared domains in two passes. An assignment is
 admissible when it satisfies the joint constraints that apply to the slot, and the check prints the counts of
@@ -247,6 +249,18 @@ Tests: `python -m pytest -q tests/sagmb/test_licensed_sentences.py`. The check o
 are outside the repository, is deselected by default; it runs with
 `python -m pytest -q -m key_files tests/sagmb/test_licensed_sentences.py` when `SAGMB_DRAFT_KEY_DIR` names their
 folder, and is skipped otherwise.
+
+The written F1 keys. `python -m pytest -q tests/sagmb/test_prespecified_f1.py` checks the keys as `PRESPECIFIED` holds
+them: their formats, the declared domains and joint constraints, exactly one sentence per slot in every admissible
+outcome, no macro with two specifications (the component parts of `numbers.tex` are not written yet), and the
+constants that code reads from key texts. Run as a script
+(`PYTHONPATH=src python tests/sagmb/test_prespecified_f1.py`), the file prints the counts it records. The rows of the
+F1 write in the decision log are those of the row module `f1` (`python -m sagmb.decisions write f1`, also part of
+`write all`); `python -m pytest -q tests/sagmb/test_decisions_f1.py` checks them: one row per key with the value
+written, the rows of the author's decisions, public wording, and that every key and row that a row cites exists. The
+write also changes four rows of the row module `paper_assets`: it restates `pa_wording_exactly_one` (the earlier text
+stays as `pa_wording_exactly_one~s0`, superseded), adds `pa_assoc_outcome_labels` and extends the note of
+`pa_tost_outcomes`; `python -m pytest -q tests/sagmb/test_paper_assets_decisions.py` checks them.
 
 Stage S1 (data layer; marginal and design quantities only, before F1). The three heavy stages need the Tabula
 Sapiens files and wait for the load guard; `g1_summary` rebuilds the design tables and the gate-G1 summary
@@ -306,10 +320,11 @@ guard and runs only on committed code. The tables-only path runs `python -m sagm
 light, recomputes every row, writes nothing and exits 1 on any difference; before the pinning has run, it reports
 the table missing.
 
-Once F1 is written, `copy` and `write` refuse to overwrite the pins, so every run of the stage takes `check`, on
-the full path too. The stage is then light, with no load guard and no dirty guard. The dry run shows the check,
-while `--list` shows the registered commands. On the full path (a run or a dry run), a freeze file that cannot be
-read refuses any selection that holds the stage, before anything runs (exit 2).
+Once the F1 freeze is written (`configs/sagmb/freeze.json` records F1; the write of the F1 keys does not count),
+`copy` and `write` refuse to overwrite the pins, so every run of the stage takes `check`, on the full path too. The
+stage is then light, with no load guard and no dirty guard. The dry run shows the check, while `--list` shows the
+registered commands. On the full path (a run or a dry run), a freeze file that cannot be read refuses any selection
+that holds the stage, before anything runs (exit 2).
 
 `--repeat-check` compares `data/sagmb/tables/sim_design_inputs.csv` and these copies under
 `../outputs/sagmb/pinned/`:
@@ -461,12 +476,13 @@ python -m pytest -q -m key_files tests/sagmb/test_c4_model.py    # drafted F1 ke
 - The key-file test checks that the model's numbers occur in the drafted F1 key texts, among them the truncated law
   in register entry 10 and `assoc.kappa_se_rule` with the truncation constants 7, -0.5 and 0.999.
 
-Design-threshold checks (`sagmb.sim.design_thresholds`, `sim.replicate_policy` (D)). Before `PRESPECIFIED` is
-written, the module computes by planning arithmetic, with no simulator code and no application outcome, the design
-quantities on which the operating characteristics of register entries 1, 2, 3 and 6 of `sim.switch_register`
-depend. It compares each with the boundary count that its rule key gives (2,061 and 2,003 of 3,000, 50 of 500), the
-largest FDP SD (0.06935, printed 0.069) or its trigger (s_F1 < 0.453, strict); an expected count is rounded to six
-decimals before the comparison.
+Design-threshold checks (`sagmb.sim.design_thresholds`, `sim.replicate_policy` (D)). The module computes by planning
+arithmetic, with no simulator code and no application outcome, the design quantities on which the operating
+characteristics of register entries 1, 2, 3 and 6 of `sim.switch_register` depend. It compares each with the boundary
+count that its rule key gives (2,061 and 2,003 of 3,000, 50 of 500), the largest FDP SD (0.06935, printed 0.069) or
+its trigger (s_F1 < 0.453, strict); an expected count is rounded to six decimals before the comparison.
+`sim.replicate_policy` (D) asks for these checks before `PRESPECIFIED` is written; they ran on the pinned inputs
+before the F1 write (rows `f1w_thresholds_pass` and `sim_cap_01` of the decision log).
 - Entry 1 (`cond.j_min_rule`): the expected testable count (CR2 df >= 4) of each of the 30 check cells at J = 5
   and J = 16, from the key's design Monte Carlo, computed twice: on the stream of the planning run that the key
   names (2,000 replicates per cell), and at 300,000 replicates per cell with the seed label and the draws of the
@@ -523,15 +539,15 @@ planning stage-2 fit cost of 0.5 ms; the cost at the 3 ms sensitivity is listed 
 same id, it is named `id (module)`, so both figures keep their values and verdicts. The report lists this case
 among its cross-module problems, and the records of the entry hold that problem too.
 
-Pinned files are read only through `sagmb.data.pinning.pinned_path`, so entries 3 and 6 need the pinning step
-first; entries 1, 2, 10, 11 and 13 read no pinned input. A refused or malformed input stops the run before any
-computation: the command prints `refused: ...; nothing written` and exits 1. The report is refused when it is not
-one of the arithmetic test's from format 2 on, when its thresholds are not the module's, and when the figures with
-a flag role of an entry that the run copies are missing, malformed or held twice for one module. Entries 10, 11 or
-13 without the report, or the report without one of them, is a usage error (exit 2). Paths are written as
-`{TABLES}/...`, `{OUT}/...`, `{INPUTS}/...` or `{REPO}/...`, a report outside these by its file name. Entry 1's two
-computations take about two minutes of CPU on one thread and entry 2 under a second (entries 3 and 6 have not run
-on the pinned inputs yet); entries 10, 11 and 13 compute no figure.
+Pinned files are read only through `sagmb.data.pinning.pinned_path`, so entries 3 and 6 need the pinning step first;
+entries 1, 2, 10, 11 and 13 read no pinned input. A refused or malformed input stops the run before any computation:
+the command prints `refused: ...; nothing written` and exits 1. The report is refused when it is not one of the
+arithmetic test's from format 2 on, when its thresholds are not the module's, and when the figures with a flag role of
+an entry that the run copies are missing, malformed or held twice for one module. Entries 10, 11 or 13 without the
+report, or the report without one of them, is a usage error (exit 2). Paths are written as `{TABLES}/...`,
+`{OUT}/...`, `{INPUTS}/...` or `{REPO}/...`, a report outside these by its file name. Entry 1's two computations take
+about two minutes of CPU on one thread and entry 2 under a second; a run of entries 1, 2, 3 and 6 on the pinned inputs
+took about two and a half minutes in all; entries 10, 11 and 13 compute no figure.
 
 The tests compare entry 1's recomputation with the arithmetic test's entry module at 2,000 replicates per cell. At
 that size every cell is one batch, so the test also compares the two modules' batch formula, max(5,000,
@@ -722,9 +738,9 @@ runs it:
 
 ```bash
 python -m pytest -q tests/sagmb/test_sim_arithmetic.py      # the harness tests (seconds)
-SAGMB_ARITHMETIC_KEY_DIR=<directory of the drafted keys_*.json> SAGMB_ARITHMETIC_REPORT=<report.json> \
+SAGMB_ARITHMETIC_REPORT=<report.json> \
     OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 nice -n 10 \
-    python -m pytest -q -m arithmetic tests/sagmb/test_sim_arithmetic.py      # before F1: every entry module
+    python -m pytest -q -m arithmetic tests/sagmb/test_sim_arithmetic.py      # every entry module, on PRESPECIFIED
 ```
 
 Run times on one thread, measured on `-k` runs of the entry modules: register entry 12 about 1 h 38 min, almost all
@@ -737,16 +753,16 @@ itself. The other modules take seconds. A full run takes the sum, roughly two an
 it loads every entry module, checks that every anchor and every threshold clause resolves in the key source, and
 checks the rules over the entry modules.
 
-Key source. Before F1, while `pending_f1` of `PRESPECIFIED` is not empty, the test reads two sources together:
-the keys that `PRESPECIFIED` already holds, and the drafted key files `keys_*.json` of the directory that
-`SAGMB_ARITHMETIC_KEY_DIR` names. Each file is an object with a list `keys` of `{key, text}` items. The texts are
-therefore those that `PRESPECIFIED` will hold after the write.
+Key source. Since the F1 write, `pending_f1` of `PRESPECIFIED` is empty and the test reads `PRESPECIFIED` only:
+run the command above without `SAGMB_ARITHMETIC_KEY_DIR`. Setting the variable is now an error. What counts here
+is the write of the keys, not the F1 freeze. Before the write, while `pending_f1` was not empty, the test read two
+sources together: the keys that `PRESPECIFIED` already held, and the drafted key files `keys_*.json` of the
+directory that `SAGMB_ARITHMETIC_KEY_DIR` named. Each file is an object with a list `keys` of `{key, text}` items.
+The texts were therefore those that `PRESPECIFIED` holds since the write. In that state:
 - A drafted key that `PRESPECIFIED` already holds is an error. So is a key drafted twice, a directory without a
   file `keys_*.json`, and a file that is not JSON or holds no list `keys`.
 - The drafted files are read only through that variable, never by default. Without it, or when it names no
   directory, the tests skip and write no report.
-- After F1 the test reads `PRESPECIFIED` only: run the same command without `SAGMB_ARITHMETIC_KEY_DIR`. Setting it
-  then is an error.
 
 Report. The JSON report goes to the file that `SAGMB_ARITHMETIC_REPORT` names; name a file outside the
 repository. Without the variable it goes to `arithmetic_report.json` in pytest's temporary directory. It holds one

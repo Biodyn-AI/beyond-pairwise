@@ -1,11 +1,19 @@
 """Decision-log rows of the paper-assets machinery (module ``paper_assets``): implementation choices of the number
 binding, the manuscript checker, the tables and the figure export that do not depend on any result.
 
-    python -m sagmb.decisions write paper_assets      # once ``paper_assets`` is listed in decisions.ROW_MODULES
+``DESIGN_F1`` holds the two rows that the keys of the F1 write name (dated ``DATE_F1``).  ``shared.wording_rule``
+gives the exactly-one enumeration of the licensed-sentence slots to the row ``pa_wording_exactly_one``, which is
+restated to cover it and the guard.  ``assoc.decision`` asks for a row that supersedes ``pa_tost_outcomes`` for
+the C4 application outcomes: ``pa_assoc_outcome_labels``.  A row whose text they change keeps its 2026-10-26
+version as ``<id>~s0`` (superseded), as in decisions_pipeline.  ``pa_tost_outcomes`` is superseded for those
+outcomes only: it keeps its date, status and text, and its note names the new row (``SUPERSEDED_IN_PART``).
+
+    python -m sagmb.decisions write paper_assets
 """
 from __future__ import annotations
 
 DATE = "2026-10-26"
+DATE_F1 = "2026-11-20"
 SRC = "src/sagmb/paper_assets"
 
 DESIGN = [
@@ -14,8 +22,6 @@ DESIGN = [
      "other macros or a prespecified wording rule; each macro carries a provenance comment, and guards ('require') "
      "fail the build when regenerated values no longer license the wording",
      f"{SRC}/prose_numbers.py (adapted from subproject 24 src/r2/paper_assets/prose_numbers.py)"),
-    ("pa_wording_exactly_one", "A wording macro takes the text of the single case whose condition holds; "
-     "overlapping conditions, or no condition and no 'otherwise', are build errors", f"{SRC}/prose_numbers.py"),
     ("pa_bradley_labels", "Simulation size labels (calibrated / anti-conservative / conservative / unclear) are "
      "computed by prose_numbers.bradley from the band parsed out of PRESPECIFIED shared.bradley_rule, which is "
      "checked against Bradley's liberal criterion [alpha/2, 3 alpha/2] at shared.alpha",
@@ -71,6 +77,62 @@ DESIGN = [
      "tests/sagmb/test_paper_assets_style.py"),
 ]
 
+# 2026-10-26 (S0) versions of rows that DESIGN_F1 restates (kept as <id>~s0, superseded)
+SUPERSEDED = [
+    ("pa_wording_exactly_one", "A wording macro takes the text of the single case whose condition holds; "
+     "overlapping conditions, or no condition and no 'otherwise', are build errors", f"{SRC}/prose_numbers.py"),
+]
+
+# rows of DESIGN that a DESIGN_F1 row supersedes for a part of what they cover: id -> (that part, the new row)
+SUPERSEDED_IN_PART = {"pa_tost_outcomes": ("the C4 application outcomes", "pa_assoc_outcome_labels")}
+
+DESIGN_F1 = [
+    ("pa_wording_exactly_one", "Exactly one text or sentence per outcome. A wording macro takes the text of the "
+     "single case whose condition holds; overlapping conditions, or no condition and no 'otherwise', are build "
+     "errors. A result slot of the four licensed_sentences keys takes the single sentence whose condition holds: "
+     "licensed.guard takes the macro values of one outcome and raises on a missing value, a value outside its "
+     "declared domain, a violated joint constraint (also one that applies to no slot), a slot with no or several "
+     "true conditions, and a selected sentence that prints NaN, an infinite number, a boolean or 'none'. "
+     "licensed.check enumerates this for every slot, on the declared domains of the macros that its conditions "
+     "read: a set as declared (a template member by filled instances), an interval at, between and beyond the "
+     "literals that the slot compares the macro with, integers for a count, NaN where declared, and macros "
+     "compared with each other at shared points; an assignment is admissible when it satisfies every joint "
+     "constraint all of whose macros the slot reads. Two passes take their points from the slot's conditions and, "
+     "in the second pass, also from those constraints; a slot passes when both passes find exactly one true "
+     "condition on every admissible assignment and no selected sentence prints such a value. Conditions are "
+     "evaluated as prose_numbers evaluates a wording case, so a comparison with NaN is false",
+     f"{SRC}/prose_numbers.py; {SRC}/licensed.py (python -m sagmb.paper_assets.licensed check), written before the "
+     "F1 keys; PRESPECIFIED shared.wording_rule names this row for the enumeration; the module states two limits "
+     "of the enumeration (an order comparison of a wording macro with a template member; a joint constraint that "
+     "names a macro that the slot does not read); tests/sagmb/test_licensed_sentences.py and "
+     "tests/sagmb/test_prespecified_f1.py; restates the row of 2026-10-26 (pa_wording_exactly_one~s0), which "
+     "covered the wording macros only"),
+    ("pa_assoc_outcome_labels", "The labels of the C4 application outcomes are printed from the outcome code that "
+     "assoc_app stores, never from the printed intervals: the wording macros wAssocOutcomeCL, wAssocOutcomeCM, "
+     "wAssocOutcomeLM and wAssocPartOutcomeCL read the column code of assoc_outcomes.csv (the rows of family "
+     "marginal and pairs CL, CM and LM, and the row of family partial and pair CL; 'none' when assoc_app did not "
+     "run), and the conditions of the slots of assoc.licensed_sentences select the sentence of each code "
+     "(associated, equivalent, associated_within, inconclusive, not_assessable; for the partial pair also "
+     "reported_untested). The code is the decision of the Holm-adjusted tests of assoc.decision over the pairs of a "
+     "family, which the unadjusted 95% and 90% intervals of one pair, printed next to the label, do not determine. "
+     "This row supersedes pa_tost_outcomes for the C4 application outcomes: prose_numbers.tost, which derives an "
+     "outcome from two intervals and the margin, prints none of them",
+     f"PRESPECIFIED assoc.decision (asks for this row) and assoc.licensed_sentences; {SRC}/licensed.py selects the "
+     "sentences; the specifications of the four macros are written with the C4 part of numbers.tex, before any "
+     "simulation runs; pa_tost_outcomes stays as the record of prose_numbers.tost"),
+]
+
+
+def _note(row_id: str, note: str) -> str:
+    if row_id not in SUPERSEDED_IN_PART:
+        return note
+    part, new = SUPERSEDED_IN_PART[row_id]
+    return f"{note}; superseded for {part} on {DATE_F1} ({new})"
+
 
 def rows() -> list[dict]:
-    return [dict(id=i, date=DATE, status="module_design", item=it, note=n) for i, it, n in DESIGN]
+    out = [dict(id=i, date=DATE, status="module_design", item=it, note=_note(i, n)) for i, it, n in DESIGN]
+    out += [dict(id=f"{i}~s0", date=DATE, status="superseded", item=it, note=f"{n}; superseded on {DATE_F1} ({i})")
+            for i, it, n in SUPERSEDED]
+    out += [dict(id=i, date=DATE_F1, status="module_design", item=it, note=n) for i, it, n in DESIGN_F1]
+    return out
