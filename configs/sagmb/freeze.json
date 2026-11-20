@@ -1,0 +1,16 @@
+{
+  "F1": {
+    "hash": "030c1ccef7452f50e329dddaeacefc96e8f6a9ada00ef99b8e91836376cebe2f",
+    "sections": [
+      "shared",
+      "sim",
+      "cond",
+      "leadlag",
+      "motifs",
+      "assoc"
+    ],
+    "date": "2026-11-20",
+    "git_head": "e67056b9529da6cbd1c42cac9fc0ac982e22f073",
+    "note": "F1: the sections shared, sim, cond, leadlag, motifs and assoc of PRESPECIFIED as written on 2026-11-20. SHA-256 of data/sagmb/tables/sim_design_inputs.csv: 5efbc48d2b61ba21abe557d4d6d6b3463c13c3da1f6b46ad995bfc0e67e924b8. SHA-256 of requirements-sagmb.lock: 9cf349c63fb4c5671a842994e666a5df35f754135b5fffc48056dd2562d05a77."
+  }
+}

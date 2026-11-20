@@ -1,3 +1,4 @@
+8e3c5c9c4e12621553a11ed56b8b2df4e38f3d4b902290faae10fe02fecd981a  configs/sagmb/freeze.json
 3b8333ddc5c500f79e8c09657eba5c647e4063cff1b39997da07ba08aafddc93  data/sagmb/inputs/inputs_manifest.json
 35d59dcd05c0f53c214701746daec9e1210287f162ef931ef6cfb804bffce008  data/sagmb/tables/analysis_decisions.csv
 f579e4c7e2fc7cc84a0524d3168c382f3ef7adccd890355b7748e894d7c81845  data/sagmb/tables/design_blocks.csv
