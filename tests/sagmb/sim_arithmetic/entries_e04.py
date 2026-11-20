@@ -12,9 +12,10 @@ d^2)/R), d = (n10 - n01)/R (the plug-in dataset-bootstrap SD; z = z_0.975 for th
   summation of the trinomial pmf over the (n10, n01) lattice.  'P((b) in all three' is that figure cubed (the null
   cells are different datasets); P(switch) = P(a) x it (the alternative and null cells are different datasets), and
   with one null cell at 0.075 the switch bound is that cell's figure times the other two cells' (P(a) <= 1).
-* Protection at equal power and size ('about 0.025 per candidate and at most about 0.05 for both'): P(a) at equal
-  powers, its smallest and largest value over the base powers and phi 0, 0.3, 0.5 and 0.7, and twice the largest for
-  both candidates (their union).
+* Protection at equal power and size ('about 0.025-0.027 per candidate and at most about 0.05 for both'): P(a) at
+  equal powers over the base powers and phi 0, 0.3, 0.5 and 0.7; the two ends of the printed range are its smallest
+  and its largest value, each compared at the range's unit (one 'about' governs both ends), and the bound for both
+  candidates is twice the largest (their union).
 * phi ranges ('phi 0-0.7') are taken on the grid 0, 0.05, ..., 0.7 of the planning arithmetic; base powers
   '0.3-0.8' at 0.3, 0.5 and 0.8 (the planning arithmetic's), a decision correlation infeasible for a cell's marginals
   dropping that cell (phi 0.7 at base power 0.8 for g = 0.10).
@@ -209,17 +210,18 @@ def register(reg):
 
 
 def _protection(reg):
-    equal = ("P(switch | equal power and size at every candidate) about 0.025 per candidate and at most about 0.05 for "
-             "both, before (b)")
+    equal = ("P(switch | equal power and size at every candidate) about 0.025-0.027 per candidate and at most about "
+             "0.05 for both, before (b)")
+    ends = ("0.025", "0.027")                # one 'about' governs the range: both ends at its finest unit
+    unit = min(about_resolution(ends))
 
     def equal_power(ctx):
         law = Law(ctx)
         return [cond_a(law.R1, p, p, phi) for p in BASE_POWERS for phi in (0.0, 0.3, 0.5, 0.7)]
-    _fig(reg, "e04.equal_power.min", equal, "0.025", lambda ctx: min(equal_power(ctx)), kind="about",
-         resolution=about_resolution("0.025"),
-         note="the smallest P(a) at equal powers over the base powers and phi 0, 0.3, 0.5, 0.7")
-    _fig(reg, "e04.equal_power.max", equal, "0.025", lambda ctx: max(equal_power(ctx)), kind="about",
-         resolution=about_resolution("0.025"))
+    _fig(reg, "e04.equal_power.min", equal, ends[0], lambda ctx: min(equal_power(ctx)), kind="about",
+         resolution=unit, note="the smallest P(a) at equal powers over the base powers and phi 0, 0.3, 0.5, 0.7")
+    _fig(reg, "e04.equal_power.max", equal, ends[1], lambda ctx: max(equal_power(ctx)), kind="about",
+         resolution=unit, note="the largest P(a) at equal powers over the base powers and phi 0, 0.3, 0.5, 0.7")
     _fig(reg, "e04.equal_power.both", equal, "0.05", lambda ctx: 2 * max(equal_power(ctx)), kind="bound", op="<=",
          note="the union of the two candidates")
     one = "P(switch | size 0.075 at L' in one null cell, 0.05 at 0.10) <= 0.034 at decision correlations phi 0-0.7"
@@ -304,13 +306,13 @@ def _correlations(reg):
         return min(vals), max(vals)
     _fig(reg, "e04.own_phi_switch", alt, ("0.57", "0.68"), own_phi_switch, kind="range")
     thr = ("Low resolution in its switching direction (sim.replicate_policy (D): P(switch | g = 0.10) < 0.50) unless "
-           "phi >= about 0.32 (about 0.60 at R = 500; statistic correlations of about 0.73 and 0.92)")
+           "phi >= about 0.32 (about 0.60 at R = 500; statistic correlations of about 0.72 and 0.92)")
 
     def r500(ctx):
         return int(ctx.numbers(H.REGISTER, OC, thr)[4])
     for fid, p, f in (("e04.threshold.r1085", "0.32", lambda ctx: Law(ctx).phi_threshold()),
                       ("e04.threshold.r500", "0.60", lambda ctx: Law(ctx).phi_threshold(r500(ctx))),
-                      ("e04.threshold.r1085.stat", "0.73", lambda ctx: r_for_null_phi(Law(ctx).phi_threshold())),
+                      ("e04.threshold.r1085.stat", "0.72", lambda ctx: r_for_null_phi(Law(ctx).phi_threshold())),
                       ("e04.threshold.r500.stat", "0.92",
                        lambda ctx: r_for_null_phi(Law(ctx).phi_threshold(r500(ctx))))):
         _fig(reg, fid, thr, p, f, kind="about", resolution=about_resolution(p))

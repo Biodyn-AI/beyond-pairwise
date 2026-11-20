@@ -38,9 +38,10 @@ non-coverage of (ii)), and the veto factor of the point-null joint figures at th
 (<= 10, and 20 in its parenthesis) and its calls at its |mu|; the point-null extreme joint figures at J* = 5, 8 and 12,
 which name no between-profile SD, at SD 0, and only those of J* = 16 at the SDs of their parenthesis; the (iii) checks
 at the J that the (iii) passage names; the low-resolution case and its fix at their J* and design effect, the costs of
-the fix at the J* they name; the restatements of the boundary clause at the design effect and SD it states.  The J* of a
-per-J* figure is its place in a list that the entry states at J* = 5 / 8 / 12 / 16 (or the J* that the boundary clause
-names for a restated figure), fixed at registration with the figure's id.
+the fix at the J* they name; the restatements of the boundary clause at the design effect and SD it states, and those
+of its sentence on 'every J* = 5 joint figure stated to three decimals', which states neither, at those of their first
+statements.  The J* of a per-J* figure is its place in a list that the entry states at J* = 5 / 8 / 12 / 16 (or the J*
+that the boundary clause names for a restated figure), fixed at registration with the figure's id.
 
 Exact components (binomial and normal arithmetic under shared.mc_interval, independent cells):
 
@@ -65,7 +66,7 @@ Exact components (binomial and normal arithmetic under shared.mc_interval, indep
   'P(J = 5 check passes | nominal)', at the generator-weight testable fractions, which the entry states only as a
   range: it is entry 1's Monte Carlo of those fractions, recomputed by the code of ``entries_e01`` on the run's shared
   draws ('e01.cr2_testable', 300,000 draws per cell), with its interval (the range over the cells' intervals); the
-  fractions that the entry quotes (0.78-1.00 at J = 5 and 1.000 at J = 16) are those of the same draws;
+  fractions that the entry quotes (0.77-1.00 at J = 5 and 1.000 at J = 16) are those of the same draws;
 * the S5 HTZ veto: P(Bin(n, p) >= x_min(n)), x_min the smallest count with a Clopper-Pearson lower limit > 0.075, at
   integer effective counts n; its largest false-veto probability over the counts n = 1, ..., 2,000 that the null arm
   can give, summed in rational arithmetic at the maximum (29/4000 at n = 3, a rounding tie at the printed 0.0001); the
@@ -96,20 +97,35 @@ and the largest estimate over its laws.
 Joint figures, by the rule the entry states: products of the component probabilities, independent cells, each exactly
 computed component unrounded and each (ii) at its Monte Carlo estimate, so a product with a (ii) factor is a Monte Carlo
 figure whose 95% interval is the other factors times the Clopper-Pearson interval of that (ii) over its 300,000 runs,
-and a bound on it holds when that whole interval satisfies it.  Meaningful: T0 T1 T2 T3 (iii) (ii); point-null: T0, the
-point-null T1, T2, T3, (iii), (ii) and 1 - P(false veto), at the effective count 500 (the largest false-veto probability
-of the counts 500 / 1,000 / 2,000 at which the entry states it, and gives the joint figures) and, 'at any count', at the
-largest false-veto probability over the counts; T0 to T3 at the limits of the family's clause of the criterion (the
-point-null T2 and T3 otherwise 'as for the meaningful family': its FDR, calls and design effect); T2 and T3 at the
-design effect of the passage that states the joint figure (the joint rule's 10, the low-resolution case's 10, the 20
-outside the planning bound, the 20 of the boundary clause's point-null figure).  At J* = 5 the (iii) factor enters at
-its recomputed estimate (entry 1's Monte Carlo of the testable fractions; the rule names (iii) among the computed
-components), and the interval of a product is that of its (ii) alone, as the rule gives it.  The design effects above
-which the J* = 16 joint figures fall below 0.90 are Monte Carlo figures in the same way: the design effect at the
-estimate of the planning (ii), with the design effects at the ends of its interval as their interval.  The extreme (ii)
-case is the perfectly correlated two-point mix at J* = 5, 8 and 12 and the one-contrast law at J* = 16; a point-null
-figure that names no between-profile SD takes the extreme case at SD 0, and the package not chosen its extreme case at
-SD 0 (and only its planning figure at J* = 16, the one the entry states there).
+and a bound on it holds when that whole interval satisfies it; at J* = 5 the interval also carries that of (iii)
+(below).  Meaningful: T0 T1 T2 T3 (iii) (ii); point-null: T0, the point-null T1, T2, T3, (iii), (ii) and 1 - P(false
+veto), at the effective count 500 (the largest false-veto probability of the counts 500 / 1,000 / 2,000 at which the
+entry states it, and gives the joint figures) and, 'at any count', at the largest false-veto probability over the
+counts; T0 to T3 at the limits of the family's clause of the criterion (the point-null T2 and T3 otherwise 'as for the
+meaningful family': its FDR, calls and design effect); T2 and T3 at the design effect of the passage that states the
+joint figure (the joint rule's 10, the low-resolution case's 10, the 20 outside the planning bound, the 20 of the
+boundary clause's point-null figure).  At J* = 5 the (iii) factor is a Monte Carlo factor too, as the interval clause of
+the joint rule states it ('(iii) at J* = 5 is a Monte Carlo factor too: ... every J* = 5 product and bound takes the
+interval from the other factors times the lower limits of (iii) and of that (ii) to the other factors times their upper
+limits'): it enters every J* = 5 product and bound at its recomputed estimate (entry 1's Monte Carlo of the testable
+fractions).  The other factors are the factors of the product but (iii) and the (ii): the exactly computed components
+(T0 to T3 and, for the point-null family, 1 - P(false veto)), in the code the product of the factors but the (ii)
+(:func:`base`, which holds (iii) at its estimate) over the (iii) estimate.  The interval of a J* = 5 product or bound
+runs from the other factors x the lower limit of (iii) x the lower limit of the (ii) to the other factors x the upper
+limit of (iii) x the upper limit of the (ii), the interval of (iii) being that of entry 1's J = 5 check (the range of
+its pass probability over the 95% Clopper-Pearson intervals of the fractions, ``entries_e01._check_pass``); such an
+interval is no normal interval, and its result carries no standard error.  This holds for the planning and the extreme
+figures, the bounds 'at any count', the figures at the design effect 20, the copies of the boundary clause and the
+figures of the package not chosen, at J* = 5 only: at J* = 8 and 12 (iii) is 1 and at J* = 16 it is exact, and the
+interval of a product is that of its (ii) alone (the other factors x the limits of the (ii)).  The clause is read
+(:func:`iii_interval`): the J* and the J of the check that it names, its two levels and its replicates per cell must be
+those of the computation (ValueError otherwise, so that a change of the clause is seen), and a Monte Carlo (iii) at a J*
+that the clause does not name raises too.  The design effects above which the J* = 16 joint figures fall below 0.90 are
+Monte Carlo figures in the same way: the design effect at the estimate of the planning (ii), with the design effects at
+the ends of its interval as their interval.  The extreme (ii) case is the perfectly correlated two-point mix at J* = 5,
+8 and 12 and the one-contrast law at J* = 16; a point-null figure that names no between-profile SD takes the extreme
+case at SD 0, and the package not chosen its extreme case at SD 0 (and only its planning figure at J* = 16, the one the
+entry states there).
 
 Flags (sim.replicate_policy (D)): the meaningful and point-null planning joint figures carry the nominal role (low
 resolution below 0.90), at the design effect 10 and at 20; the entry's low-resolution cases are J* = 16 at the design
@@ -128,8 +144,21 @@ again at the clause (``e03.boundary.*``), by the computation of its first statem
 states for it (the design effect 20 of a point-null figure, the SD 0.10 of a (ii) range end; it names the others by
 their value and J*, as their first statement does) and on the same shared draws, so that the two copies cannot drift
 apart; the bracketed probabilities and 'one set contradicts it', which describe the planning runs and not a quantity
-of the keys, are not recomputed.  Not registered here: the |E1(J*)| that sim.cond_s4b, shared.edge_sets and assoc.e4
-quote as S1 values (``entries_s1``) and cond.fdr_claim_rule's false-veto bound 0.0073 (``entries_reference``).
+of the keys, are not recomputed.  Its sentence on the J* = 5 joint figures names four of them by their value alone
+('every J* = 5 joint figure stated to three decimals (0.978, 0.981, 0.877 and 0.880 among them)'): they are registered
+again in the same way, each by the computation of the one J* = 5 joint figure that the entry states with that value,
+at the parameters of that first statement (the meaningful and the point-null planning figures at the joint rule's
+design effect, 0.978 and 0.981, and the two at the design effect 20 outside the planning bound, 0.877 and 0.880; the
+sentence states no design effect).  The sentence after it names the J* = 5 joint figures 0.919, 0.789 and 0.922 again
+and says that their brackets, and 'one set contradicts it' at 0.789, are those of the planning runs, 'with (iii) at
+its planning estimate (2,000 replicates per cell) and the interval of their (ii) alone, without the interval of
+(iii)'.  It describes the planning runs, as the brackets do, and states no quantity to recompute: no figure is
+registered on it and its numbers are not read.  The three figures keep the copies of their own statements in the
+clause, whose intervals carry that of (iii), as that of every J* = 5 product of the test does.  What the clause says
+of its figures (that the 95% interval of each, and that of (iii), holds a rounding boundary) is a statement on these
+intervals and is not compared: the committed test compares each figure with its print.  Not registered here: the
+|E1(J*)| that sim.cond_s4b, shared.edge_sets and assoc.e4 quote as S1 values (``entries_s1``) and
+cond.fdr_claim_rule's false-veto bound 0.0073 (``entries_reference``).
 """
 from __future__ import annotations
 
@@ -202,7 +231,7 @@ EXT = ("0.940 / 0.920 / 0.807 at J* = 5 and 8 and 0.938 / 0.917 / 0.801 at J* = 
 J16_KE = "at J* = 16 every E1 edge has K_e = 2, so a replicate has one contrast"
 J16 = "0.995 / 0.993 / 0.958 at a between-profile SD of 0 / 0.02 / 0.05 (0.73 at 0.10)"
 PROTECTION = "0.025 / 0.025 / 0.025 / 0.021 at a non-coverage of 0.075 (planning case)"
-III = ("(iii): 0.991 / 1 / 1 / 0.997 (J* = 5: the J = 5 check at the generator-weight testable fractions 0.78-1.00; "
+III = ("(iii): 0.991 / 1 / 1 / 0.997 (J* = 5: the J = 5 check at the generator-weight testable fractions 0.77-1.00; "
        "J* = 8 and 12: no label applies; J* = 16: the J = 16 check at testable fraction 1.000)")
 EDGES = "T2 has 632 / 630 / 565 / 311 meaningful non-null edges (5% of E1; T3 10%: 1,264 / 1,260 / 1,129 / 622)"
 CALLS = ("power >= 0.5 at |mu| = 0.3 and a design effect <= 10 give >= 158 / 157.5 / 141.25 / 77.75 expected calls (T3 "
@@ -212,6 +241,11 @@ PASS10 = "and T2 0.995 / 0.995 / 0.991 / 0.892, T3 about 1 / about 1 / about 1 /
 PASS20 = ("(at a design effect of 20, outside that bound: T2 0.897 / 0.896 / 0.862 / 0.619, T3 0.995 / 0.995 / 0.991 / "
           "0.892)")
 JOINT_RULE = "Meaningful jointly (products of the component probabilities, independent cells, design effect 10;"
+III_INTERVAL = ("(iii) at J* = 5 is a Monte Carlo factor too: the J = 5 check is computed at testable fractions "
+                "estimated by Monte Carlo, so its 95% interval is the range of its pass probability over the 95% "
+                "Clopper-Pearson intervals of those fractions in a recomputation at 300,000 replicates per cell, and "
+                "every J* = 5 product and bound takes the interval from the other factors times the lower limits of "
+                "(iii) and of that (ii) to the other factors times their upper limits")
 JOINT = ("0.978 / 0.987 / 0.982 / 0.871 (planning: K_e = 6 / 6 / 5 / 2, independent contrasts, between-profile SD "
          "0.02)")
 JOINT_EXT = ("in the extreme (ii) case at a between-profile SD of 0 / 0.05: 0.919 / 0.789 at J* = 5, 0.928 / 0.796 at "
@@ -225,7 +259,7 @@ PN_JOINT = ("jointly 0.981 / 0.990 / 0.986 / 0.874 (planning) and 0.922 / 0.931 
 COUNT = ("The veto is read at every effective count (expected 200 f to 2,000 f; >= 50 at every design effect <= 10 "
          "only if f >= 0.25)")
 FALSE_VETO = "P(veto | 0.05) <= 0.0073 at any count (7.6e-4 at n_eff 50, 7.2e-5 at 200)"
-ANY_COUNT = ("so point-null jointly >= 0.973 / 0.982 / 0.978 / 0.867 (planning) and >= 0.914 / 0.923 / 0.916 (extreme "
+ANY_COUNT = ("so point-null jointly >= 0.972 / 0.982 / 0.978 / 0.867 (planning) and >= 0.913 / 0.923 / 0.915 (extreme "
              "(ii) case; 0.836 at J* = 16 at a between-profile SD of 0.05) at any count")
 VETO_POWER = "P(veto | 0.10) = 0.058 / 0.20 at n_eff 50 / 200 and P(veto | 0.15) = 0.33 / 0.90"
 VETO_075 = "P(veto | 0.075) <= 0.025 at every count, so the veto is low-protection (sim.replicate_policy (D))"
@@ -246,7 +280,8 @@ B_MEANINGFUL = ("meaningful jointly 0.919 (0.01) and 0.789 (0.07; one set contra
 B_POINT_NULL = ("point-null jointly 0.922 (0.02) at J* = 5, 0.924 (0.01) at J* = 12, and 0.876 (0.02), 0.844 (0.04) "
                 "and, at a design effect of 20, 0.544 (0.06) at J* = 16")
 B_DE = "the design effects 9.06 (0.03) and 9.16 (0.01)"
-B_BOUNDS = "the bounds at any count >= 0.923 at J* = 8 (0.13) and >= 0.916 at J* = 12 (0.32), each missed by one set"
+B_BOUNDS = "the bound at any count >= 0.923 at J* = 8 (0.13), missed by one set"
+B_J5 = "every J* = 5 joint figure stated to three decimals (0.978, 0.981, 0.877 and 0.880 among them)"
 FALLBACK = ("At T0, T1 and S5 at R = 1,000 (not chosen): meaningful 0.78 (planning) to 0.53 (extreme) at J* = 5, 0.79 "
             "to 0.53 at J* = 8, 0.78 to 0.53 at J* = 12 and 0.61 at J* = 16, low resolution")
 F1W = "at every J* at the design effect 10 (threshold 0.069)"
@@ -555,7 +590,7 @@ def mix_support(ctx, J: int) -> tuple[int, int]:
 def iii_check_j(ctx, J: int) -> int:
     """The J of the check that the (iii) passage names at J* ('J* = 5: the J = 5 check', 'J* = 16: the J = 16
     check')."""
-    v = ctx.numbers(H.REGISTER, OC, III)            # [0.991, 1, 1, 0.997, 5, 5, 0.78, 1.00, 8, 12, 16, 16, 1.000]
+    v = ctx.numbers(H.REGISTER, OC, III)            # [0.991, 1, 1, 0.997, 5, 5, 0.77, 1.00, 8, 12, 16, 16, 1.000]
     checks = {int(v[4]): int(v[5]), int(v[10]): int(v[11])}
     if J not in checks:
         raise ValueError(f"the (iii) passage names no check at J* = {J}")
@@ -568,15 +603,42 @@ def iii(ctx, J: int):
     and the R and cells of entry 1's check cells (``entries_e01.check_design``)."""
     if J not in {int(ctx.numbers(J_MIN_SIZE, None, a)[0]) for a in LABELS}:
         return Fraction(1)
-    v = ctx.numbers(H.REGISTER, OC, III)            # [0.991, 1, 1, 0.997, 5, 5, 0.78, 1.00, 8, 12, 16, 16, 1.000]
+    v = ctx.numbers(H.REGISTER, OC, III)            # [0.991, 1, 1, 0.997, 5, 5, 0.77, 1.00, 8, 12, 16, 16, 1.000]
     if J == int(v[10]):
         return E01.check(ctx, iii_check_j(ctx, J), v[12])               # every check cell at testable fraction 1.000
     return E01._check_pass(ctx, iii_check_j(ctx, J))
 
 
-def iii_value(ctx, J: int) -> float:
-    r = iii(ctx, J)
+def iii_value(ctx, J: int, r=None) -> float:
+    """The (iii) factor of a product at J*: its estimate where it is a Monte Carlo result (``r``: the result, when the
+    caller has computed it)."""
+    r = iii(ctx, J) if r is None else r
     return float(r.estimate) if isinstance(r, H.MonteCarlo) else float(r)
+
+
+def iii_interval(ctx, J: int, r) -> tuple[float, float] | None:
+    """The 95% interval with which the (iii) result ``r`` of J* enters a joint product or bound, by the interval clause
+    of the joint rule: None where (iii) is exact (the interval of a product is then that of its (ii) alone); at the J*
+    that the clause names, where (iii) is a Monte Carlo factor, the interval of entry 1's check, the range of its pass
+    probability over the 95% Clopper-Pearson intervals of the testable fractions (``entries_e01._check_pass``).
+    ValueError unless the clause states this computation, so that a change of it is seen: (iii) a Monte Carlo result at
+    the J* it names and at no other, its products and bounds at the same J*, the check that of the (iii) passage at
+    that J*, both levels the level of ``sagmb.sim.intervals`` and the replicates per cell the draws of the result."""
+    v = ctx.numbers(H.REGISTER, OC, III_INTERVAL)                        # [5, 5, 95, 95, 300,000, 5]
+    j_star = int(v[0])
+    if isinstance(r, H.MonteCarlo) != (J == j_star):
+        raise ValueError(f"the interval clause states (iii) as a Monte Carlo factor at J* = {j_star}; at J* = {J} its "
+                         f"recomputation is {'a Monte Carlo' if isinstance(r, H.MonteCarlo) else 'an exact'} result")
+    if J != j_star:
+        return None
+    stated = (int(v[1]), int(v[5]), Fraction(v[2]) / 100, Fraction(v[3]) / 100, int(v[4]))
+    computed = (iii_check_j(ctx, J), J, Fraction(str(I.LEVEL)), Fraction(str(I.LEVEL)), int(r.draws))
+    if stated != computed:
+        raise ValueError(f"the interval clause states the J = {stated[0]} check, products and bounds at J* = "
+                         f"{stated[1]}, the levels {float(stated[2])} and {float(stated[3])} and {stated[4]:,} "
+                         f"replicates per cell; the recomputation has the J = {computed[0]} check at J* = {J}, the "
+                         f"level {I.LEVEL} and {computed[4]:,} replicates per cell")
+    return float(r.lower), float(r.upper)
 
 
 def testable_fractions(ctx, J: int) -> list:
@@ -714,19 +776,19 @@ def scaled(base: float, r: H.MonteCarlo, what: str) -> H.MonteCarlo:
                         None if r.se is None else base * r.se, f"{what} x (ii) ({r.method})")
 
 
-def base(ctx, J: int, family: str, de: float, veto: str = "plain", fallback: bool = False) -> float:
-    """The exactly computed factors of a joint figure: T0, T1 (the point-null T1), T2 and T3 at the design effect,
-    each at its family's limit of the criterion (the point-null T2 and T3 otherwise as for the meaningful family),
-    (iii) at its estimate and, for the point-null family, 1 - P(false veto) at the effective count 500 and the
-    non-coverage of the veto statement ('plain'), or at the largest false-veto probability over the counts at the
-    non-coverage of the false-veto bound ('any')."""
+def base(ctx, J: int, family: str, de: float, veto: str = "plain", fallback: bool = False, third=None) -> float:
+    """The factors of a joint figure but its (ii): T0, T1 (the point-null T1), T2 and T3 at the design effect, each at
+    its family's limit of the criterion (the point-null T2 and T3 otherwise as for the meaningful family), (iii) at
+    its estimate (``third``: its result, when the caller has computed it) and, for the point-null family,
+    1 - P(false veto) at the effective count 500 and the non-coverage of the veto statement ('plain'), or at the
+    largest false-veto probability over the counts at the non-coverage of the false-veto bound ('any')."""
     inp = Inputs(ctx)
     if family == "meaningful":
         t0 = t1 = inp.t0(fallback)
         limit = inp.limit_t23
     else:
         t0, t1, limit = inp.t0_point_null(fallback), inp.t1_point_null(), inp.limit_pn
-    out = t0 * t1 * inp.t23(J, "T2", de, limit) * inp.t23(J, "T3", de, limit) * iii_value(ctx, J)
+    out = t0 * t1 * inp.t23(J, "T2", de, limit) * inp.t23(J, "T3", de, limit) * iii_value(ctx, J, third)
     if family == "point_null":
         pv = p_veto(inp.n_veto, inp.veto_nc, inp.limit_veto) if veto == "plain" else \
             float(false_veto_max(inp.fv_nc, inp.limit_veto, inp.r_s5))
@@ -736,8 +798,23 @@ def base(ctx, J: int, family: str, de: float, veto: str = "plain", fallback: boo
 
 def joint(ctx, J: int, family: str, ii: H.MonteCarlo, de: float | None = None, veto: str = "plain",
           fallback: bool = False) -> H.MonteCarlo:
+    """A joint figure: the product of its factors, each (ii) and a Monte Carlo (iii) at its estimate.  Its interval is
+    the other factors times the interval of the (ii), the other factors being those of :func:`base` (all but the
+    (ii)); at the J* at which (iii) is a Monte Carlo factor (5, by the interval clause of the joint rule,
+    :func:`iii_interval`) it runs from the other factors times the lower limits of (iii) and of the (ii) to the other
+    factors times their upper limits, the other factors then being those of :func:`base` over the (iii) estimate
+    (all but (iii) and the (ii)); that result carries no standard error."""
     d = Inputs(ctx).de if de is None else de
-    return scaled(base(ctx, J, family, d, veto, fallback), ii, f"{family} components")
+    third = iii(ctx, J)
+    b = base(ctx, J, family, d, veto, fallback, third)
+    limits = iii_interval(ctx, J, third)
+    if limits is None:
+        return scaled(b, ii, f"{family} components")
+    others = b / float(third.estimate)
+    return H.MonteCarlo(b * ii.estimate, others * limits[0] * ii.lower, others * limits[1] * ii.upper,
+                        min(int(ii.draws), int(third.draws)), None,
+                        f"{family} components x (iii) x (ii) ({ii.method}); interval: the other factors times the "
+                        "lower limits of (iii) and (ii) to the other factors times their upper limits")
 
 
 def joint_planning(ctx, J: int, family: str, de: float | None = None, veto: str = "plain") -> H.MonteCarlo:
@@ -775,8 +852,13 @@ def de_star(ctx, family: str, q: float) -> float:
 
 def de_threshold(ctx, family: str) -> H.MonteCarlo:
     """The design effect above which the joint figure of the low-resolution case (J* = 16) is below 0.90: at the
-    estimate of its planning (ii), with the design effects at the ends of the (ii) interval as its interval."""
-    r = ii_const(ctx, plan_ke(ctx)[Inputs(ctx).j_lowres], plan_sd(ctx))
+    estimate of its planning (ii), with the design effects at the ends of the (ii) interval as its interval (the
+    entry states no interval of a design effect at a J* whose (iii) is a Monte Carlo factor: ValueError there)."""
+    J = Inputs(ctx).j_lowres
+    if iii_interval(ctx, J, iii(ctx, J)) is not None:
+        raise ValueError(f"(iii) is a Monte Carlo factor at J* = {J}, the J* of the low-resolution case, and the "
+                         "entry states the interval of a design effect through its (ii) alone")
+    r = ii_const(ctx, plan_ke(ctx)[J], plan_sd(ctx))
     lo, est, hi = (de_star(ctx, family, q) for q in (r.lower, r.estimate, r.upper))
     return H.MonteCarlo(est, lo, hi, r.draws, None, "the design effect at the (ii) estimate; interval: at the ends of "
                                                     "its interval")
@@ -954,7 +1036,7 @@ def _iii(reg):
     def fractions(ctx):
         j5 = testable_fractions(ctx, iii_check_j(ctx, 5))
         return min(j5, key=lambda r: r.estimate), max(j5, key=lambda r: r.estimate)
-    reg.figure("e03.iii.j5.fractions", key=H.REGISTER, field=OC, anchor=III, printed=("0.78", "1.00"), kind="range",
+    reg.figure("e03.iii.j5.fractions", key=H.REGISTER, field=OC, anchor=III, printed=("0.77", "1.00"), kind="range",
                recompute=fractions, note="entry 1's generator-weight testable fractions at J = 5")
     reg.figure("e03.iii.j16.fraction", key=H.REGISTER, field=OC, anchor=III, printed="1.000", kind="monte_carlo",
                recompute=lambda ctx: min(testable_fractions(ctx, iii_check_j(ctx, 16)), key=lambda r: r.upper),
@@ -1063,10 +1145,10 @@ def _point_null(reg, pinned):
                    kind="monte_carlo", recompute=lambda ctx, J=J, k=k: joint_extreme(ctx, J, "point_null", k, pinned),
                    pinned_inputs=pinned and J != J_STARS[-1])
     # at any count: the largest false-veto probability over the counts
-    for J, p in zip(J_STARS, ("0.973", "0.982", "0.978", "0.867")):
+    for J, p in zip(J_STARS, ("0.972", "0.982", "0.978", "0.867")):
         reg.figure(f"e03.joint.point_null.any_count.j{J}", key=H.REGISTER, field=OC, anchor=ANY_COUNT, printed=p,
                    kind="bound", op=">=", recompute=lambda ctx, J=J: joint_planning(ctx, J, "point_null", veto="any"))
-    for J, p in ((5, "0.914"), (8, "0.923"), (12, "0.916"), (16, "0.836")):
+    for J, p in ((5, "0.913"), (8, "0.923"), (12, "0.915"), (16, "0.836")):
         reg.figure(f"e03.joint.point_null.any_count.extreme.j{J}", key=H.REGISTER, field=OC, anchor=ANY_COUNT,
                    printed=p, kind="bound", op=">=", recompute=lambda ctx, J=J: any_count_extreme(ctx, J, pinned),
                    pinned_inputs=pinned and J != J_STARS[-1])
@@ -1199,7 +1281,8 @@ def _low_resolution(reg):
 
 def _boundary(reg, pinned):
     """The figures that the boundary clause restates, each by the computation of its first statement at the parameters
-    that the clause states for it (no role: the first statement carries it)."""
+    that the clause states for it, or at those of its first statement where the clause names it by its value and J*
+    alone (no role: the first statement carries it)."""
     def fig(fid, anchor, printed, recompute, kind="monte_carlo", tables=False, **kw):
         reg.figure(f"e03.boundary.{fid}", key=H.REGISTER, field=OC, anchor=anchor, printed=printed, kind=kind,
                    recompute=recompute, pinned_inputs=pinned and tables, **kw)
@@ -1230,9 +1313,15 @@ def _boundary(reg, pinned):
     fig("de20.point_null.j16", B_POINT_NULL, "0.544", de20_point_null)
     for family, p in (("meaningful", "9.06"), ("point_null", "9.16")):
         fig(f"lowres.de_joint.{family}", B_DE, p, lambda ctx, family=family: de_threshold(ctx, family))
-    for J, p in ((8, "0.923"), (12, "0.916")):
-        fig(f"joint.point_null.any_count.extreme.j{J}", B_BOUNDS, p, lambda ctx, J=J: any_count_extreme(ctx, J, pinned),
-            kind="bound", op=">=", tables=True)
+    fig("joint.point_null.any_count.extreme.j8", B_BOUNDS, "0.923", lambda ctx: any_count_extreme(ctx, 8, pinned),
+        kind="bound", op=">=", tables=True)
+    # the sentence on the J* = 5 joint figures names four of them by their value: the planning figures of the two
+    # families at the joint rule's design effect and at the design effect 20 of their first statements (it states
+    # none); the sentence after it, on the brackets of 0.919, 0.789 and 0.922, describes the planning runs: no figure
+    for family, p, p20 in (("meaningful", "0.978", "0.877"), ("point_null", "0.981", "0.880")):
+        fig(f"joint.{family}.j5", B_J5, p, lambda ctx, family=family: joint_planning(ctx, 5, family))
+        fig(f"de20.{family}.j5", B_J5, p20,
+            lambda ctx, family=family: joint_planning(ctx, 5, family, de=Inputs(ctx).de20))
 
 
 def _fallback(reg, pinned):

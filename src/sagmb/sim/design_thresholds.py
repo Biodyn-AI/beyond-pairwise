@@ -23,32 +23,35 @@ error.
   detection pair and no rho0: the 30 cells of a J take the fractions of their (nbar, tau).  The fractions are
   computed twice, and the record holds both computations:
 
-  - the planning stream: 2,000 replicates per (J, nbar, tau), drawn from the stream the stated fractions come from
-    (``CR2_SEED``, the same order of draws), so that it reproduces them; a cell passes at its fraction;
+  - the planning stream: 2,000 replicates per (J, nbar, tau), drawn from the stream of the planning run that the
+    key names (``CR2_SEED``, the same order of draws), so that it reproduces its fractions (0.777 at J = 5, nbar
+    200, tau 0); a cell passes at its fraction;
   - the recomputation: 300,000 replicates per cell, the minimum of the comparison rule of the committed arithmetic
     test, from ``common.seed_for(CR2_RECOMPUTATION_LABEL)``, the seed label and the order of draws of that test's
     recomputation of the same fractions, so that the two give one figure; the df by its closed form for one unit
     per donor and state (``cr2_df_closed``), checked against the matrix formulas on the first designs of every
-    cell.  By the bound clause of the comparison rule, a cell passes when the whole 95% Clopper-Pearson interval of
-    its expected count is >= 2,061 and that of its fraction >= 0.5, fails when the whole interval misses, and is
-    undecided otherwise.
+    cell (the key's low end 0.77 of the J = 5 fractions is this computation's value, 0.768).  By the bound clause
+    of the comparison rule, a cell passes when the whole 95% Clopper-Pearson interval of its expected count is
+    >= 2,061 and that of its fraction >= 0.5, fails when the whole interval misses, and is undecided otherwise.
 
   A check whose verdict differs between the two computations is 'undecided'.  The R that restores a cell is the
   larger of the two computations' (the recomputation's at the lower limit of the fraction's interval).  The
-  equal-weight df range at J = 4 is also given over every design (by the closed form; the planning stream draws 200
-  designs).
+  equal-weight df range at J = 4 is also given over every design (by the closed form: the 3.00-3.92 of
+  sim.cond_j_min_size; the planning stream draws 200 designs, whose range is 3.15-3.92).
 * **Entry 2** (cond.l_scale_switch): each of the 24 named cells (R = 3,000, scale L) needs an expected L-testable
   count of at least 2,003 of 3,000 and a decided fraction of at least 0.5; each of the 42 veto cells is read only if
   its expected L-testable count among its first 500 replicates is >= 50 (sim.switch_rules (iii)), and the no-veto,
   one-cell and licensing figures are restated on the cells read.  Planning model: a unit is L-eligible with
   probability q, independently over donors; a state is L-eligible when at least 5 of its J donors are; the contrast is
   testable when state 1 and at least one other state are (df >= 4 taken as given).  q is the planning unit
-  L-eligibility 0.75 x 0.71 = 0.5325 (a probe of detection-passing units on the 20k-cell subset at about 120 cells),
-  0.50 x 0.71 in states 2-4 of S1 factors (i) and (ii) and 0.80 in state 1 of factor (ii).  The keys state no value
-  at the low detection pair (None in ``UNIT_L_ELIGIBILITY``), so the 18 low-pair veto cells take the median-pair
-  value, as the stated counts do, and the veto record lists them in ``not_computed_at_own_pair``: their outcome is
-  the planning count, not the count at their own pair that the key's check asks for.  Each veto cell also gives the
-  q below which it would not be read.
+  L-eligibility 0.5325 = 0.75 x 0.71, the planning shares of L-eligible units of the TF and of the target (a probe
+  of detection-passing units on the 20k-cell subset at about 120 cells), 0.50 x 0.71 in states 2-4 of the S1 cells
+  of factors (i) and (ii) and 0.80 in state 1 of the factor (ii) cells, as the entry states them.  The entry states
+  one value for both detection pairs, the pooled planning unit L-eligibility 0.5325, because no design quantity
+  gives a pair-specific value (``UNIT_L_ELIGIBILITY``): the 18 low-pair veto cells are computed at it, as the
+  stated counts 179 / 430 / 489 are.  A pair that is given no value (None) takes the value of the median pair, and
+  the veto record then lists its cells in ``not_computed_at_own_pair``; at the stated values the list is empty.
+  Each veto cell also gives the q below which it would not be read.
 * **Entry 3** (cond.fdr_claim_rule): the per-replicate FDP SD of the S4b truth cells T2 and T3 (R = 100) at every
   J* in {5, 8, 12, 16} and at the design effect 10 must not exceed the largest SD with P(replicate-bootstrap 95%
   upper limit of the mean FDP <= 0.075 | FDR 0.05) >= 0.95 under the normal approximation (0.06935, printed 0.069).
@@ -165,7 +168,7 @@ R_S0 = 3000                      # R of the entry-1 check cells and the entry-2 
 # ----------------------------------------------------------------------------
 ENTRY1_BOUNDARY = 2061           # P(30 check cells pass | 0.05) >= 0.90 at every testable count from 2,061 of 3,000
 ENTRY1_CHECK_JS = (5, 16)
-CR2_SEED = 20261027              # the planning stream: the stream of the stated testable fractions
+CR2_SEED = 20261027              # the planning stream: the stream of the planning run that the key names
 CR2_REPS = 2000                  # replicates per (J, nbar, tau)
 CR2_VALIDATION_JS = (4, 5, 8)    # the stream opens with 200 equal-weight draws per J at nbar 200, tau 0
 CR2_VALIDATION_REPS = 200        # (no J = 4 contrast of them reaches df 4)
@@ -206,10 +209,11 @@ L_ELIGIBLE_DONORS = 5            # a state is L-eligible when >= 5 of its donors
 Q_TF, Q_TARGET = 0.75, 0.71      # planning shares of L-eligible units of the TF and of the target
 Q_TF_LOW = 0.50                  # TF at detection 0.1 (S1 factor (i)) or at the smallest depth (factor (ii))
 Q_HIGH_DEPTH = 0.80              # a unit at the largest depth (factor (ii), state 1)
-Q_UNIT = Q_TF * Q_TARGET         # 0.5325, the stated 0.53
-# planning unit L-eligibility of the S0 cells per detection pair; None: no value stated (the keys state none at the
-# low pair), so the pair's cells take the median-pair value, as the stated counts 179 / 430 / 489 do
-UNIT_L_ELIGIBILITY = {"median": Q_UNIT, "low": None}
+Q_UNIT = Q_TF * Q_TARGET         # the stated unit L-eligibility 0.5325 = 0.75 x 0.71
+# planning unit L-eligibility of the S0 cells per detection pair: the entry states the pooled planning value 0.5325
+# for both detection pairs, because no design quantity gives a pair-specific value (the stated counts 179 / 430 /
+# 489 use it too); a pair given as None has no value and takes that of the median pair
+UNIT_L_ELIGIBILITY = {"median": Q_UNIT, "low": Q_UNIT}
 S1_FACTORS = ("i", "ii", "iii", "baseline")
 S1_RHO0S = (0, 0.3, 0.6)
 S1_STATE_Q = {"i": (Q_UNIT,) + (Q_TF_LOW * Q_TARGET,) * 3,
@@ -482,8 +486,8 @@ class CR2Run:
 
 
 def cr2_testable_counts(seed: int = CR2_SEED, reps: int = CR2_REPS, n_cells: int | None = None) -> CR2Run:
-    """The planning stream: the design Monte Carlo of the testable fractions in the order of draws of the stream that
-    the stated fractions come from, the equal-weight draws of ``CR2_VALIDATION_JS``, then the cells J x nbar x tau of
+    """The planning stream: the design Monte Carlo of the testable fractions in the order of draws of the planning
+    run that the key names, the equal-weight draws of ``CR2_VALIDATION_JS``, then the cells J x nbar x tau of
     ``CR2_JS``, ``NBARS`` and ``TAUS``, one design per draw by the matrix formulas.  ``n_cells`` stops after that many
     cells (a prefix of the same stream)."""
     rng = np.random.default_rng(seed)
@@ -718,8 +722,8 @@ def check_entry1(cr2: CR2Run, J: int, recomputation: CR2Run) -> dict:
             "planning_stream": {
                 "verdict": plan_v, "figure": low_p["planning_stream"]["expected_count"],
                 "figure_cell": low_p["cell"], "seed": cr2.seed, "reps_per_cell": cr2.reps,
-                "method": "the stream of the stated fractions (the same seed and order of draws), one design per "
-                          "draw by the matrix formulas; a cell passes at its fraction"},
+                "method": "the stream of the planning run that the key names (the same seed and order of draws), "
+                          "one design per draw by the matrix formulas; a cell passes at its fraction"},
             "recomputation": {
                 "verdict": rec_v, "figure": low_r["recomputation"]["expected_count"],
                 "figure_interval": low_r["recomputation"]["expected_count_interval"], "figure_cell": low_r["cell"],
@@ -732,7 +736,7 @@ def check_entry1(cr2: CR2Run, J: int, recomputation: CR2Run) -> dict:
                           "undecided otherwise"}},
         "cells": cells,
         "method": f"share of df >= 4 in the design Monte Carlo of the key, computed twice: the planning stream "
-                  f"({cr2.reps:,} replicates per J, nbar and tau, the stream of the stated fractions) and the "
+                  f"({cr2.reps:,} replicates per J, nbar and tau, the stream of the key's planning run) and the "
                   f"recomputation ({recomputation.reps:,} per cell); the figure is the recomputation's, the verdict "
                   f"'undecided' when the two verdicts differ; a cell's R is the larger of the two computations' "
                   f"(the recomputation's at the lower limit of its fraction); no detection pair and no rho0 in the "
@@ -765,11 +769,11 @@ def q_at_count(J: int, count: float = VETO_MIN_COUNT, replicates: int = VETO_REP
 
 
 def pair_l_eligibility(q_by_pair: dict | None = None) -> tuple[dict, list[str]]:
-    """The unit L-eligibility of each detection pair (``UNIT_L_ELIGIBILITY`` unless given), a pair without a stated
-    value (None) at the median-pair value, and the pairs without one."""
+    """The unit L-eligibility of each detection pair (``UNIT_L_ELIGIBILITY`` unless given), a pair without a value
+    (None) at the value of the median pair, and the pairs without one."""
     qp = UNIT_L_ELIGIBILITY if q_by_pair is None else q_by_pair
     if qp.get("median") is None:
-        raise ValueError("the median-pair unit L-eligibility must be given")
+        raise ValueError("the unit L-eligibility of the median pair must be given")
     return {p: qp["median"] if q is None else q for p, q in qp.items()}, [p for p, q in qp.items() if q is None]
 
 
@@ -864,8 +868,8 @@ def check_entry2(q_by_pair: dict | None = None) -> list[dict]:
         "inputs": {},
     }
     not_read = [c["cell"] for c in veto if not c["read"]]
-    # the cells of a pair without a stated value are counted at the median-pair value (the planning shortcut), not at
-    # their own pair as the key's check asks: their outcome, read or not, is the planning count
+    # the cells of a pair that was given no value are counted at the value of the median pair, not at a value of
+    # their own pair: the record lists them (none at the stated values, which give both pairs the pooled value)
     shortcut = [c["cell"] for c in veto if c["pair"] in unstated]
     low_v = min(veto, key=lambda c: c["expected_count"])
     veto_rec = {
@@ -890,9 +894,10 @@ def check_entry2(q_by_pair: dict | None = None) -> list[dict]:
                 [min(licensing), max(licensing)] if licensing else None},
         "cells": veto,
         "method": "planning L-testability at the cell's J with the unit L-eligibility of its detection pair"
-                  + (f"; the keys state none at the {' and '.join(unstated)} pair, so its cells take the median-pair "
-                     "value, as the stated counts 179 / 430 / 489 do, and are listed in not_computed_at_own_pair"
-                     if shortcut else "")
+                  + ("; the entry states the pooled planning unit L-eligibility for both detection pairs, because "
+                     "no design quantity gives a pair-specific value" if q_by_pair is None else "")
+                  + (f"; no value is given at the {' and '.join(unstated)} pair, so its cells take the value of the "
+                     "median pair and are listed in not_computed_at_own_pair" if shortcut else "")
                   + "; q_below_which_not_read is the unit L-eligibility at an expected count of 50",
         "unit_l_eligibility": qp,
         "inputs": {},
@@ -1539,8 +1544,8 @@ def _summary(c: dict) -> str:
         for x in cells:
             q_min.setdefault(x["J"], x["q_below_which_not_read"])
         qs = " / ".join(f"{half_up(q, 3):.3f}" for q in q_min.values())
-        line += (f"; {len(nc)} {pairs}-pair cells at the median-pair unit L-eligibility (no {pairs}-pair value "
-                 f"stated; not read below {qs} at J = {' / '.join(str(j) for j in q_min)})")
+        line += (f"; {len(nc)} {pairs}-pair cells at the unit L-eligibility of the median pair (no {pairs}-pair "
+                 f"value given; not read below {qs} at J = {' / '.join(str(j) for j in q_min)})")
     return line
 
 

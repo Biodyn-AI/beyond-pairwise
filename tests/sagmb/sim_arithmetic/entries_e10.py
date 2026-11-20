@@ -50,44 +50,51 @@ figures), 300,000 for every other set.  A rate is the share of its draws (Cloppe
 candidate passes its criteria (i)-(v), P(floor = c), P(floor <= c), P(none) or P(the floor is above c or 'none').
 Scenarios: nominal; the arm-H dependence bound (the (L, M) pair's events those of the (C, L) pair, Korn-Graubard pools,
 ``h_dep='full'``); 1.5 x nominal non-coverage in all units of level <= 0.15, in the level-0.10 units, in the arm-F and
-arm-H units of level 0.25, in the arm-A units of level 0.25, in the arm-F units, in the arm-H (L, M) pairs or in one
-unit of level 0.25 or 0.50; the claim rate 0.075 in every claim unit.  'One unit of level 0.25 or 0.50' ranges over
-all 24 such units through one representative of each class of units that the model treats alike
+arm-H units of level 0.25, in the arm-A units of level 0.25, in the arm-F units, in the arm-H (L, M) pairs of level 0.25
+or in one unit of level 0.25 or 0.50; the claim rate 0.075 in every claim unit.  The level of the arm-H (L, M) pairs is
+read from the protection paragraph ('arm-H pair (L, M) at level 0.25'), and a passage that names it again (the J* = 16
+list, the rule key) must name the same level (:func:`hlm_level` raises otherwise, an 'error').  'One unit of level 0.25
+or 0.50' ranges over all 24 such units through one representative of each class of units that the model treats alike
 (:func:`one_unit_classes`: same arm, the two arm-H pairs alike under independence, same design reliabilities, R and
-claim status; omega and a non-claim rho enter no share, pool or veto of the model).  A value printed for several J*
-('at J* = 5 and 8', 'at every J*') is one figure per n_eff; a range over n_eff, scenarios or units has as its endpoints
-the results with the smallest and the largest estimate (both compared with a single printed value: the one-unit
-'0.97'); a bound over several n_eff takes the result with the largest upper limit.  The stated 95% Monte Carlo
-intervals are compared endpoint by endpoint with the Clopper-Pearson limits of the recomputation, each as a Monte
-Carlo figure with the Monte Carlo error of its rate (the estimate's standard error, ``H.mc_normal``); a statement on
-such an interval ('below 0.90', 'containing 0.90') is checked on the recomputation's own interval, and so is the most
-likely nominal floor that the entry names in words (:func:`modal_floor`: the candidate with the largest P(floor = c),
-its interval the candidates whose intervals of P(floor = c) reach its own).
+claim status; omega and a non-claim rho enter no share, pool or veto of the model).  A value printed for several J* ('at
+J* = 5 and 8', 'at every J*') is one figure per n_eff; a range over n_eff, scenarios or units has as its endpoints the
+results with the smallest and the largest estimate (both compared with a single printed value: the one-unit '0.97'); a
+bound over several n_eff takes the result with the largest upper limit.  The stated 95% Monte Carlo intervals are
+compared endpoint by endpoint with the Clopper-Pearson limits of the recomputation, each as a Monte Carlo figure with
+the Monte Carlo error of its rate (the estimate's standard error, ``H.mc_normal``); a statement on such an interval
+('both below 0.90', 'ends within Monte Carlo error of 0.90') is checked on the recomputation's own interval, and so is
+the most likely nominal floor that the entry names in words (:func:`modal_floor`: the candidate with the largest P(floor
+= c), its interval the candidates whose intervals of P(floor = c) reach its own).
 
 Readings of the texts (each with the alternative not taken):
 
-* 'arm-H pair (L, M)' (the one-arm-or-level defect, and the rule key's 'the arm-H pair (L, M)'): the (L, M) pairs of
-  every arm-H cell, at rel 0.25 and 0.50; not the level-0.25 pairs only.
+* 'arm-H pair (L, M) at level 0.25' (the one-arm-or-level defect, and the rule key's 'the arm-H pair (L, M) at level
+  0.25'): the (L, M) pairs of the arm-H cells at rel 0.25, the two units of that level; not the (L, M) pairs of every
+  arm-H cell (rel 0.25 and 0.50).
 * 'one unit of level 0.25 or 0.50': each of the 24 units of these levels, the range over all of them; not a subset of
   representative units.
 * 'every claim unit at TOST size 0.075': the claim rate 0.075 in the units with a nominal claim rate (the rho = 0.2
   units of level >= 0.50), 0 elsewhere as at nominal; not 0.075 in every rho = 0.2 unit.
-* 'the exclusion count requires rel^ of about 0.14-0.17 for an equal pair' (J* = 5): the rel^ of both properties at
+* 'the exclusion count requires rel^ of about 0.14-0.19 for an equal pair' (J* = 5): the rel^ of both properties at
   which the union count passes (at most 25 of B = 500) with probability 0.5, over n_eff 482-964.
 * 'at any count' (the per-unit veto): every count n = 1, ..., 1,000, the largest R of a unit.
-* 'up to 0.05 at J* = 16' (entry 11, P(floor = 0.50)): a bound (a limit that the text states), registered with the
-  value of its extreme, the largest P(floor = 0.50) over the n_eff of J* = 16.
-* 'the first below 0.90 and the second containing 0.90' (the intervals at n_eff 482): both halves are statements on
-  the recomputation's own 95% intervals, the first the bound '< 0.90' on candidate 0.15's pass rate (its whole
-  interval), the second the bounds '<= 0.90' on the lower and '>= 0.90' on the upper limit of the interval of
-  P(floor <= 0.15) (:func:`own_limit`); not statements on the printed intervals alone (whose endpoints are compared
-  besides), and not bounds on each limit with the Monte Carlo error of its rate, which the two limits of a
-  recomputation meet together only at an estimate within about 1e-6 of 0.90.
-* 'so that the floor is most likely 0.25 rather than 0.15' (the low-resolution statement at J* = 16) and 'at J* = 16,
-  where the floor is mostly 0.25' (the protection paragraph): statements on the nominal floor at each n_eff of
-  J* = 16, as neither names an n_eff, the first that 0.25 is the more likely of the floors 0.15 and 0.25, the second
-  that 0.25 is the most likely outcome of the rule, 'none' included (:func:`modal_floor`); not the first at n_eff 237
-  and 297 only (the n_eff that the clause before it names) nor as the most likely outcome of all (the same outcome
+* 'about 0.05 at J* = 16 (above)' (entry 11, the probability of a floor of 0.50): one 'about' figure at the unit of
+  its last nonzero digit (0.01), the largest P(floor = 0.50 | nominal) over the n_eff of J* = 16, the first of the
+  three values that the same entry prints 'above' (0.054 / 0.037 / 0.006 at n_eff 237 / 297 / 475); the text states
+  no limit, so no bound.  Not one figure per n_eff (0.037 and 0.006 would not agree with 0.05), and not their range.
+* 'both below 0.90 on the draws of the committed test of the F1 write, the second a boundary figure whose interval
+  ends within Monte Carlo error of 0.90' (the intervals at n_eff 482): statements on the recomputation's own 95%
+  intervals.  'Both below 0.90' is the bound '< 0.90' on candidate 0.15's pass rate and on P(floor <= 0.15), each on
+  its whole interval.  'Ends within Monte Carlo error of 0.90' is read on the upper limit of the interval of
+  P(floor <= 0.15): with the Monte Carlo error that the stated limits are compared with (1.96 standard errors of the
+  rate, :func:`limits`) added, it reaches 0.90 (:func:`limit_reach`, the bound '>= 0.90').  Not statements on the
+  printed intervals alone (whose endpoints are compared besides, each as a Monte Carlo figure), and not 'within Monte
+  Carlo error' as within one standard error of the rate (the same outcome here).
+* 'so that at n_eff 237 and 297 the floor is most likely 0.25 rather than 0.15' (the low-resolution statement at
+  J* = 16) and 'at J* = 16, where the floor is mostly 0.25 at n_eff 237 and 297' (the protection paragraph): statements
+  on the nominal floor at the two n_eff that each names (read from its anchor, the first two n_eff of J* = 16), the
+  first that 0.25 is the more likely of the floors 0.15 and 0.25, the second that 0.25 is the most likely outcome of
+  the rule, 'none' included (:func:`modal_floor`); not the first as the most likely outcome of all (the same outcome
   here), not 'mostly' as P(floor = 0.25) > 0.5 (the same outcome here), and not the floor under the one-arm-or-level
   defects whose P(floor <= 0.25) the second sentence gives.
 
@@ -174,6 +181,7 @@ LVL10 = "all level-0.10 units:"
 FH25 = "arms F and H at level 0.25:"
 CLAIM = "every claim unit at TOST size 0.075:"
 A25 = "arm-A level 0.25:"
+HLM = "arm-H pair (L, M) at level 0.25:"
 
 
 # ----------------------------------------------------------------------------- number tokens of the anchors
@@ -335,6 +343,17 @@ def _defect_rate(dz: Design) -> float:
     return float(dz.factor * Decimal(str(dz.p0)))
 
 
+def hlm_level(ctx, key: str = H.REGISTER, field: str | None = OC, anchor: str = HLM, index: int = 0) -> float:
+    """The level of the arm-H (L, M) pairs of the one-arm-or-level defect, as the protection paragraph states it ('arm-H
+    pair (L, M) at level 0.25').  A passage that names the level again (the ``index``-th number of ``anchor``) must
+    name the same one; ValueError otherwise."""
+    level = ctx.numbers(H.REGISTER, OC, HLM)[0]
+    v = ctx.numbers(key, field, anchor)[index]
+    if v != level:
+        raise ValueError(f"{key} names the arm-H pair (L, M) at level {v}, the protection paragraph at level {level}")
+    return _f(level)
+
+
 def scenario(ctx, name, dz: Design):
     """(label, p_fun, q_fun, h_dep) of a scenario: 'nominal', 'armh', 'claim075', a defect of the protection paragraph
     ('low15', 'lvl10', 'fh25', 'a25', 'armf', 'hlm') or ('one', unit)."""
@@ -359,7 +378,7 @@ def scenario(ctx, name, dz: Design):
                "a25": lambda: functools.partial(_selects, arms=("A",),
                                                 levels=(_f(ctx.numbers(H.REGISTER, OC, A25)[0]),)),
                "armf": lambda: functools.partial(_selects, arms=("F",)),
-               "hlm": lambda: functools.partial(_selects, arms=("HLM",))}[name]()
+               "hlm": lambda: functools.partial(_selects, arms=("HLM",), levels=(hlm_level(ctx),))}[name]()
         label = name
     return label, functools.partial(_defect, base=dz.p0, defect=_defect_rate(dz), select=sel), q0, "indep"
 
@@ -425,22 +444,22 @@ def limits(ctx, name, neff: int, what: str, cand: float | None = None) -> tuple:
     return H.mc_normal(r.lower, r.se, r.draws), H.mc_normal(r.upper, r.se, r.draws)
 
 
-def own_limit(ctx, name, neff: int, what: str, cand: float | None, j: int) -> H.MonteCarlo:
-    """Limit ``j`` (0 the lower, 1 the upper) of the 95% Clopper-Pearson interval of a rate, as a statement on the
-    recomputation's own interval reads it ('containing 0.90'): the limit itself, with no Monte Carlo error around it
-    (the interval is the Monte Carlo error of the rate)."""
-    r = rate(ctx, name, neff, what, cand)
-    v = (r.lower, r.upper)[j]
-    return H.MonteCarlo(v, v, v, r.draws, None, f"the {('lower', 'upper')[j]} limit of the recomputed Clopper-Pearson "
-                                                "interval")
+def limit_reach(ctx, name, neff: int, what: str, cand: float | None = None) -> H.MonteCarlo:
+    """How far the upper limit of the 95% Clopper-Pearson interval of a rate reaches with its Monte Carlo error, as a
+    statement on the recomputation's own interval reads it: the upper end of the limit taken as a Monte Carlo figure
+    (:func:`limits`: the limit + 1.96 standard errors of the rate), a point with no further error around it.  An
+    interval below a value 'ends within Monte Carlo error' of it when this point is at least the value."""
+    up = limits(ctx, name, neff, what, cand)[1]
+    return H.MonteCarlo(up.upper, up.upper, up.upper, up.draws, None,
+                        "the upper limit of the recomputed Clopper-Pearson interval + 1.96 SE of its rate")
 
 
 def modal_floor(ctx, neff: int, cands: tuple, none: bool = False) -> H.MonteCarlo:
     """The most likely nominal floor among the candidates ``cands`` at n_eff, a statement on the recomputation's own
-    intervals (:func:`own_limit`): the candidate with the largest P(floor = c), its interval the candidates whose
-    Clopper-Pearson interval of P(floor = c) reaches that candidate's own (a point when none does).  With ``none`` the
-    outcome 'none' competes too.  ValueError when the interval of P(none) reaches that of the most likely floor, or
-    when the candidates that reach it are not adjacent in ``cands`` (their interval would hold one that does not)."""
+    intervals: the candidate with the largest P(floor = c), its interval the candidates whose Clopper-Pearson interval
+    of P(floor = c) reaches that candidate's own (a point when none does).  With ``none`` the outcome 'none' competes
+    too.  ValueError when the interval of P(none) reaches that of the most likely floor, or when the candidates that
+    reach it are not adjacent in ``cands`` (their interval would hold one that does not)."""
     cands = tuple(sorted(cands))
     c = counts(ctx, "nominal", neff)
     rs = [H.mc_rate(events(c, "eq", x), c["n"]) for x in cands]
@@ -612,11 +631,12 @@ def _range(reg, fid, key, field, anchor, toks, recompute, kind="range", **kw):
 
 
 # --- flags (sim.replicate_policy (D)) ----------------------------------------
-LR5 = ("J* = 5 (n_eff 482-964): candidates 0.10 (the exclusion count requires rel^ of about 0.14-0.17 for an equal "
+LR5 = ("J* = 5 (n_eff 482-964): candidates 0.10 (the exclusion count requires rel^ of about 0.14-0.19 for an equal "
        "pair), 0.50 and 0.80")
 LR5_LOW = ("and candidate 0.15 at the low end of that range (at n_eff 482 it passes with 0.8966 and P(floor <= 0.15) "
-           "= 0.8998, 95% Monte Carlo intervals 0.8962-0.8970 and 0.8995-0.9002, the first below 0.90 and the second "
-           "containing 0.90; 0.97 and 0.98 at the planning value n_eff 602)")
+           "= 0.8998, 95% Monte Carlo intervals 0.8962-0.8970 and 0.8995-0.9002, both below 0.90 on the draws of the "
+           "committed test of the F1 write, the second a boundary figure whose interval ends within Monte Carlo error "
+           "of 0.90; 0.97 and 0.98 at the planning value n_eff 602)")
 LR8 = "J* = 8 (n_eff 480-961): the same candidates"
 LR8_LOW = ("with candidate 0.15 at the low end (at n_eff 480 it passes with 0.8933 and P(floor <= 0.15) = 0.8967, 95% "
            "Monte Carlo intervals 0.8930-0.8937 and 0.8963-0.8971)")
@@ -626,7 +646,7 @@ LR12_LOW = ("and at the low end candidates 0.15 and 0.25 (at n_eff 431 they pass
 LR16 = ("J* = 16 (n_eff 237-475): candidates 0.10, 0.15 (0.21 / 0.38 / 0.89 at n_eff 237 / 297 / 475), 0.50 and 0.80 "
         "over the whole range")
 LR16_LOW = "and candidate 0.25 at n_eff 237 and 297 (0.8694 and 0.8842; 0.9081 at 475)"
-LR16_MODE = "so that the floor is most likely 0.25 rather than 0.15"
+LR16_MODE = "so that at n_eff 237 and 297 the floor is most likely 0.25 rather than 0.15"
 LR16_END = "the rule ends above 0.25 (in 0.50, 0.80 or 'none') with 0.11 at n_eff 237"
 LR400 = "At n_eff 400 (|E4(J*)| = 3,320) candidates 0.15 and 0.25 pass with less than 0.90 (0.7174 and 0.8933)"
 LR_WHOLE = {5: LR5, 8: LR8, 12: LR12, 16: LR16}
@@ -791,7 +811,7 @@ def _units(reg):
 PASS = {  # (J*, i): the anchor and its figures at r = 0.10 / 0.15 / 0.25 / 0.50 / 0.80; its last number is the n_eff
     (5, 0): ("0.09 / 0.90 / 0.91 / 0.50 / 0.06 at n_eff 482", ("0.09", "0.90", "0.91", "0.50", "0.06")),
     (5, 1): ("0.19 / 0.97 / 0.94 / 0.50 / 0.06 at 602", ("0.19", "0.97", "0.94", "0.50", "0.06")),
-    (5, 2): ("0.67 / 0.99 / 0.98 / 0.50 / 0.06 at 964", ("0.67", "0.99", "0.98", "0.50", "0.06")),
+    (5, 2): ("0.68 / 0.99 / 0.98 / 0.50 / 0.06 at 964", ("0.68", "0.99", "0.98", "0.50", "0.06")),
     (8, 0): ("0.09 / 0.89 / 0.91 / 0.50 / 0.06 at n_eff 480", ("0.09", "0.89", "0.91", "0.50", "0.06")),
     (8, 1): ("0.18 / 0.97 / 0.94 / 0.50 / 0.06 at 600", ("0.18", "0.97", "0.94", "0.50", "0.06")),
     (8, 2): ("0.67 / 0.99 / 0.98 / 0.50 / 0.06 at 961", ("0.67", "0.99", "0.98", "0.50", "0.06")),
@@ -815,9 +835,9 @@ def _nominal(reg):
 
 # --- nominal: the floor --------------------------------------------------------
 FLOOR = {
-    5: ("P(floor = 0.10) = 0.09 / 0.19 / 0.67, P(floor <= 0.15) = 0.90 / 0.98 / 0.994, P(floor <= 0.25) = 0.988 / "
+    5: ("P(floor = 0.10) = 0.09 / 0.19 / 0.68, P(floor <= 0.15) = 0.90 / 0.98 / 0.994, P(floor <= 0.25) = 0.988 / "
         "0.998 / > 0.999, P(floor = 0.50) = 0.006 / 0.001 / < 0.001, P(none) = 0.006 / 0.001 / < 0.001",
-        (("0.09", "0.19", "0.67"), ("0.90", "0.98", "0.994"), ("0.988", "0.998", "0.999"),
+        (("0.09", "0.19", "0.68"), ("0.90", "0.98", "0.994"), ("0.988", "0.998", "0.999"),
          ("0.006", "0.001", "0.001"), ("0.006", "0.001", "0.001"))),
     8: ("P(floor = 0.10) = 0.09 / 0.18 / 0.67, P(floor <= 0.15) = 0.90 / 0.97 / 0.994, P(floor <= 0.25) = 0.988 / "
         "0.998 / > 0.999, P(floor = 0.50) = 0.006 / 0.001 / < 0.001, P(none) = 0.006 / 0.001 / < 0.001",
@@ -854,12 +874,12 @@ def _floor(reg):
 
 # --- the low-resolution statement ------------------------------------------------
 def _low_resolution(reg):
-    # the exclusion threshold of an equal pair over the n_eff of J* = 5 ('about 0.14-0.17')
+    # the exclusion threshold of an equal pair over the n_eff of J* = 5 ('about 0.14-0.19')
     def thresholds(ctx):
         dz = design(ctx)
         xs = sorted(exclusion_threshold(ne, dz.a) for ne in dz.neff[5])
         return xs[0], xs[-1]
-    toks = takes(LR5, 4, "0.14", "0.17")
+    toks = takes(LR5, 4, "0.14", "0.19")
     _range(reg, "e10.lowres.j5.exclusion_threshold", H.REGISTER, OC, LR5, toks, thresholds, kind="about",
            resolution=about_resolution(tuple(t.printed for t in toks)),
            note="the rel^ at which an equal pair passes the exclusion rule with probability 0.5, over n_eff 482-964")
@@ -877,16 +897,21 @@ def _low_resolution(reg):
         _range(reg, f"e10.lowres.j{J}.le015.interval", H.REGISTER, OC, anchor, takes(anchor, 8, *values[4:6]),
                lambda ctx, at=at: limits(ctx, "nominal", at(ctx), "le", 0.15), note=note)
     j5 = lambda ctx: stated(ctx, H.REGISTER, OC, LR5_LOW, 1, 5, 0)  # noqa: E731
-    _fig(reg, "e10.lowres.j5.first_below", H.REGISTER, OC, LR5_LOW, take(LR5_LOW, 10, "0.90"),
+    # 'both below 0.90': the whole recomputed 95% interval of candidate 0.15's pass rate and of P(floor <= 0.15) (the
+    # second with no role, as the other P(floor <= 0.15) figures)
+    below = take(LR5_LOW, 10, "0.90")
+    _fig(reg, "e10.lowres.j5.first_below", H.REGISTER, OC, LR5_LOW, below,
          lambda ctx: rate(ctx, "nominal", j5(ctx), "pass", 0.15), op="<",
-         note="'the first below 0.90': the whole interval of candidate 0.15's pass rate", **_nominal_role(5, 0, 0.15))
-    # 'and the second containing 0.90': the recomputed 95% interval of P(floor <= 0.15) has its lower limit at most
-    # and its upper limit at least 0.90 (no role, as the other P(floor <= 0.15) figures)
-    for end, j, op in (("lower", 0, "<="), ("upper", 1, ">=")):
-        _fig(reg, f"e10.lowres.j5.le015.contains090.{end}", H.REGISTER, OC, LR5_LOW, take(LR5_LOW, 11, "0.90"),
-             lambda ctx, j=j: own_limit(ctx, "nominal", j5(ctx), "le", 0.15, j), op=op,
-             note="'the second containing 0.90': the " + end + " limit of the recomputed 95% interval of "
-                  "P(floor <= 0.15) at n_eff 482")
+         note="'both below 0.90', the first: the whole interval of candidate 0.15's pass rate",
+         **_nominal_role(5, 0, 0.15))
+    _fig(reg, "e10.lowres.j5.second_below", H.REGISTER, OC, LR5_LOW, below,
+         lambda ctx: rate(ctx, "nominal", j5(ctx), "le", 0.15), op="<",
+         note="'both below 0.90', the second: the whole interval of P(floor <= 0.15) at n_eff 482")
+    # 'the second a boundary figure whose interval ends within Monte Carlo error of 0.90'
+    _fig(reg, "e10.lowres.j5.second_within_error", H.REGISTER, OC, LR5_LOW, take(LR5_LOW, 11, "0.90"),
+         lambda ctx: limit_reach(ctx, "nominal", j5(ctx), "le", 0.15), op=">=",
+         note="'ends within Monte Carlo error of 0.90': the upper limit of the recomputed 95% interval of "
+              "P(floor <= 0.15) at n_eff 482, with 1.96 standard errors of the rate added, reaches 0.90")
     n602 = lambda ctx: stated(ctx, H.REGISTER, OC, LR5_LOW, 14, 5, 1)  # noqa: E731
     _fig(reg, "e10.lowres.j5.n602.pass015", H.REGISTER, OC, LR5_LOW, take(LR5_LOW, 12, "0.97"),
          lambda ctx: rate(ctx, "nominal", n602(ctx), "pass", 0.15), **_nominal_role(5, 1, 0.15))
@@ -914,10 +939,11 @@ def _low_resolution(reg):
              lambda ctx, i=i, x=index: rate(ctx, "nominal", stated(ctx, H.REGISTER, OC, LR16_LOW, x, 16, i), "pass",
                                             0.25),
              **_nominal_role(16, i, 0.25))
-    for i in range(3):
-        _fig(reg, f"e10.lowres.j16.n{i}.mode", H.REGISTER, OC, LR16_MODE, take(LR16_MODE, 0, "0.25"),
-             lambda ctx, i=i: modal_floor(ctx, neff_at(ctx, 16, i), (0.15, 0.25)),
-             note="'most likely 0.25 rather than 0.15': the more likely of the two nominal floors")
+    for i, at in enumerate(takes(LR16_MODE, 0, *NEFF_PRINTED[16][:2])):          # the two n_eff the clause names
+        _fig(reg, f"e10.lowres.j16.n{i}.mode", H.REGISTER, OC, LR16_MODE, take(LR16_MODE, 2, "0.25"),
+             lambda ctx, i=i: modal_floor(ctx, stated(ctx, H.REGISTER, OC, LR16_MODE, i, 16, i), (0.15, 0.25)),
+             note=f"'at n_eff 237 and 297 the floor is most likely 0.25 rather than 0.15': the more likely of the two "
+                  f"nominal floors at n_eff {at.printed}")
     _fig(reg, "e10.lowres.j16.above025", H.REGISTER, OC, LR16_END, take(LR16_END, 3, "0.11"),
          lambda ctx: rate(ctx, "nominal", stated(ctx, H.REGISTER, OC, LR16_END, 4, 16, 0), "above", 0.25),
          note="P(the floor is 0.50, 0.80 or 'none') = 1 - P(floor <= 0.25)")
@@ -980,8 +1006,8 @@ PROT = {  # name: the anchor, the index of the first figure of each triple, the 
     "armf.le015": ("arm F: 0.83 / 0.90 / 0.91 at J* = 5 and 8, 0.75 / 0.88 / 0.91 at J* = 12 and 0.20 / 0.36 / 0.82 "
                    "at J* = 16", (0, 5, 9),
                    (("0.83", "0.90", "0.91"), ("0.75", "0.88", "0.91"), ("0.20", "0.36", "0.82")), "armf", "le", 0.15),
-    "hlm.le015": ("arm-H pair (L, M): 0.78 / 0.87 / 0.95 at J* = 5 and 8, 0.69 / 0.84 / 0.94 at J* = 12 and 0.10 / "
-                  "0.27 / 0.77 at J* = 16", (0, 5, 9),
+    "hlm.le015": (HLM + " 0.78 / 0.87 / 0.95 at J* = 5 and 8, 0.69 / 0.84 / 0.94 at J* = 12 and 0.10 / 0.27 / 0.77 at "
+                  "J* = 16", (1, 6, 10),
                   (("0.78", "0.87", "0.95"), ("0.69", "0.84", "0.94"), ("0.10", "0.27", "0.77")), "hlm", "le", 0.15),
 }
 LVL10_FIG = ("all level-0.10 units: P(floor = 0.10) = 0.01 / 0.02 / 0.02 at J* = 5, 8 and 12 and < 0.001 / < 0.001 / "
@@ -989,9 +1015,9 @@ LVL10_FIG = ("all level-0.10 units: P(floor = 0.10) = 0.01 / 0.02 / 0.02 at J* =
 FH25_FIG = ("arms F and H at level 0.25: P(floor <= 0.25) = 0.04 at J* = 5, 8 and 12 and 0.02-0.04 at J* = 16, "
             "P(none) = 0.45 at J* = 5 and 8, 0.45-0.46 at J* = 12 and 0.46 at J* = 16")
 CLAIM_FIG = "every claim unit at TOST size 0.075: P(none) = 0.96 at every J*"
-J16_MOSTLY = "at J* = 16, where the floor is mostly 0.25"
+J16_MOSTLY = "at J* = 16, where the floor is mostly 0.25 at n_eff 237 and 297"
 J16_LE025 = ("P(floor <= 0.25) = 0.20 / 0.34 / 0.76 (arm-A level 0.25), 0.85 / 0.88 / 0.91 (arm F) and 0.34 / 0.47 / "
-             "0.83 (arm-H pair (L, M))")
+             "0.83 (arm-H pair (L, M) at level 0.25)")
 J16_LE025_TRIPLES = (("a25", 1, ("0.20", "0.34", "0.76")), ("armf", 5, ("0.85", "0.88", "0.91")),
                      ("hlm", 8, ("0.34", "0.47", "0.83")))
 OWN_LEVEL = ("(a level-0.10 equal pair has 0-15 assessable replicates at its own level at J* = 5 and 8, 0-8 at J* = 12 "
@@ -1027,14 +1053,20 @@ def _protection(reg):
         for i in range(3):
             _fig(reg, f"e10.prot.claim075.none.j{J}.n{i}", H.REGISTER, OC, CLAIM_FIG, tok,
                  lambda ctx, J=J, i=i: rate(ctx, "claim075", neff_at(ctx, J, i), "none"))
+    take(J16_LE025, 11, "0.25")              # the level of the arm-H pair (L, M), which the list names again
     for name, start, values in J16_LE025_TRIPLES:
         for i, tok in enumerate(takes(J16_LE025, start, *values)):
-            _fig(reg, f"e10.prot.{name}.le025.j16.n{i}", H.REGISTER, OC, J16_LE025, tok,
-                 lambda ctx, n=name, i=i: rate(ctx, n, neff_at(ctx, 16, i), "le", 0.25))
-    for i in range(3):
+            def le025(ctx, n=name, i=i):
+                if n == "hlm":
+                    hlm_level(ctx, H.REGISTER, OC, J16_LE025, 11)
+                return rate(ctx, n, neff_at(ctx, 16, i), "le", 0.25)
+            _fig(reg, f"e10.prot.{name}.le025.j16.n{i}", H.REGISTER, OC, J16_LE025, tok, le025)
+    for i, at in enumerate(takes(J16_MOSTLY, 2, *NEFF_PRINTED[16][:2])):         # the two n_eff the clause names
         _fig(reg, f"e10.prot.j16.n{i}.mostly", H.REGISTER, OC, J16_MOSTLY, take(J16_MOSTLY, 1, "0.25"),
-             lambda ctx, i=i: modal_floor(ctx, neff_at(ctx, 16, i), M.CANDIDATES, none=True),
-             note="'where the floor is mostly 0.25': the most likely outcome of the nominal rule, 'none' included")
+             lambda ctx, i=i: modal_floor(ctx, stated(ctx, H.REGISTER, OC, J16_MOSTLY, 2 + i, 16, i), M.CANDIDATES,
+                                          none=True),
+             note=f"'where the floor is mostly 0.25 at n_eff 237 and 297': the most likely outcome of the nominal "
+                  f"rule, 'none' included, at n_eff {at.printed}")
     # the design-expected assessable count of a level-0.10 equal pair at its own level
     for J, toks in ((5, takes(OWN_LEVEL, 1, "0", "15")), (8, takes(OWN_LEVEL, 1, "0", "15")),
                     (12, takes(OWN_LEVEL, 5, "0", "8"))):
@@ -1119,11 +1151,13 @@ def _low_protection(reg):
 # --- the figures of entry 10 that other key texts quote -------------------------------
 RULE_LP = ("P(floor <= 0.15) = 0.77-0.95, and with one unit of level 0.25 or 0.50 at 1.5 times nominal 0.88-0.97, "
            "against 0.90-0.994 at nominal, at n_eff 482-964, the planning range at J* = 5")
+RULE_LP_ARM = ("the arm-H pair (L, M) at level 0.25 at 1.5 times the nominal non-coverage, P(floor <= 0.15) = "
+               "0.77-0.95")
 FLOOR50 = ("P(floor = 0.50 | nominal) <= 0.006 at J* = 5, <= 0.007 at J* = 8, <= 0.013 at J* = 12 and 0.054 / 0.037 / "
            "0.006 at n_eff 237 / 297 / 475 at J* = 16 (entry 10)")
 FLOOR50_QUOTES = (("e11.a", E11_OC, "where " + FLOOR50), ("e11.b", E11_OC, "outcome; " + FLOOR50),
                   ("e13", E13_OC, FLOOR50))
-UP_TO = "at a floor of 0.50, which has a probability of up to 0.05 at J* = 16 (above)"
+ABOUT_J16 = "at a floor of 0.50, which has a probability of about 0.05 at J* = 16 (above)"
 E12_FLOOR10 = ("so that at n_eff 237, where P(floor = 0.10 | nominal) < 0.001 (entry 10), the level-0.10 cells do not "
                "enter")
 NEFF_STATED = ("at every J* over the n_eff that entry 10 states (482-964 at J* = 5, 480-961 at J* = 8, 431-861 at J* = "
@@ -1132,8 +1166,11 @@ PLANNING_RANGE = "at a floor <= 0.25 over n_eff 482-964, the planning range at J
 
 
 def _quotes(reg):
-    _range(reg, "e10.rule.lowprot.arm", RULE, None, RULE_LP, takes(RULE_LP, 1, "0.77", "0.95"),
-           lambda ctx: arm_spread(ctx, 5, 0.15), **_one_cell(5, "one arm or level"))
+    def rule_arm(ctx):
+        hlm_level(ctx, RULE, None, RULE_LP_ARM, 0)           # the rule key names the level of the arm-H pair (L, M)
+        return arm_spread(ctx, 5, 0.15)
+    _range(reg, "e10.rule.lowprot.arm", RULE, None, RULE_LP_ARM, takes(RULE_LP_ARM, 3, "0.77", "0.95"), rule_arm,
+           **_one_cell(5, "one arm or level"))
     _range(reg, "e10.rule.lowprot.unit", RULE, None, RULE_LP, takes(RULE_LP, 6, "0.88", "0.97"),
            lambda ctx: spread(r for ne in design(ctx).neff[5] for r in one_unit(ctx, ne, "le", 0.15)),
            **_one_cell(5, "one unit"))
@@ -1148,12 +1185,11 @@ def _quotes(reg):
             _fig(reg, f"e10.quote.{qid}.floor050.j16.n{i}", H.REGISTER, field, anchor, tok,
                  lambda ctx, a=anchor, f=field, i=i: rate(ctx, "nominal", stated(ctx, H.REGISTER, f, a, 10 + i, 16, i),
                                                           "eq", 0.50))
-    up_to = lambda ctx: [rate(ctx, "nominal", ne, "eq", 0.50) for ne in design(ctx).neff[16]]  # noqa: E731
-    tok = take(UP_TO, 1, "0.05")
-    _fig(reg, "e10.quote.e11.floor050.j16.up_to", H.REGISTER, E11_OC, UP_TO, tok,
-         lambda ctx: largest_upper(up_to(ctx)), op="<=", note="'up to 0.05': a bound over the n_eff of J* = 16")
-    _fig(reg, "e10.quote.e11.floor050.j16.largest", H.REGISTER, E11_OC, UP_TO, tok, lambda ctx: spread(up_to(ctx))[1],
-         note="the largest P(floor = 0.50) at J* = 16, the value of the extreme that 'up to' states")
+    tok = take(ABOUT_J16, 1, "0.05")
+    _fig(reg, "e10.quote.e11.floor050.j16.largest", H.REGISTER, E11_OC, ABOUT_J16, tok,
+         lambda ctx: spread(rate(ctx, "nominal", ne, "eq", 0.50) for ne in design(ctx).neff[16])[1], kind="about",
+         resolution=about_resolution(tok.printed),
+         note="'about 0.05 at J* = 16': the largest P(floor = 0.50 | nominal) over the n_eff of J* = 16")
     _fig(reg, "e10.quote.e12.floor010.n237", H.REGISTER, E12_OC, E12_FLOOR10, take(E12_FLOOR10, 2, "0.001"),
          lambda ctx: rate(ctx, "nominal", stated(ctx, H.REGISTER, E12_OC, E12_FLOOR10, 0, 16, 0), "eq", 0.10))
     for qid, field in (("e11", E11_OC), ("e12", E12_OC)):

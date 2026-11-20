@@ -3,16 +3,18 @@
 * Clopper-Pearson pass and veto counts and the count boundaries the keys give: x <= 196 / 126 / 2 at 3,000 / 2,000 /
   100, veto from 22 / 44 / 49 events at 179 / 430 / 489 (the counts of sagmb.sim.intervals where it exists), the
   boundaries 2,061 (30 cells) and 2,003 (24 cells) of 3,000 and 1,051 (one pooled cell, 1,000-2,319);
-* entry 1, the planning stream (the stream of the stated fractions, 2,000 replicates per cell): it reproduces the
-  planning figures, as the stream's values and not the design's (its 200 equal-weight draws give df 3.15-3.92 at
-  J = 4, 4.30-5.27 at J = 5 and 7.63-8.77 at J = 8; its first J = 5 cells 0.945 / 0.955 / 0.9795 / 0.777; at its
-  counts the check gives 2,331, 0.991 and 0.997);
+* entry 1, the planning stream (the stream of the planning run that the key names, 2,000 replicates per cell): it
+  reproduces the planning figures, as the stream's values and not the design's (its 200 equal-weight draws give df
+  3.15-3.92 at J = 4, 4.30-5.27 at J = 5 and 7.63-8.77 at J = 8; its first J = 5 cells 0.945 / 0.955 / 0.9795 /
+  0.777, the last the 0.777 that the key gives for the planning run; at its counts the check gives 2,331, 0.991 and
+  0.997);
 * entry 1, the recomputation (300,000 replicates per cell), asserted on its own: the draws and counts of the
   committed arithmetic test's computation of the same fractions (its seed label, its batches, compared in the
   source of both, the comparison rule's minimum);
-  the J = 5 cell at nbar 200, tau 0 at 0.768 (95% 0.7667-0.7698: no value rounds to the printed 0.78), its count
-  2,304.75; the closed-form df against the matrix formulas; the equal-weight df range at J = 4 over every design,
-  3.000-3.924 (the printed 3.15-3.92 is the range of the planning stream's 200 drawn designs);
+  the J = 5 cell at nbar 200, tau 0 at 0.768 (95% 0.7667-0.7698: every value rounds to the printed low end 0.77,
+  none to the 0.78 of the planning run's 0.777), its count 2,304.75; the closed-form df against the matrix formulas;
+  the equal-weight df range at J = 4 over every design, 3.000-3.924 (the printed 3.00-3.92; 3.15-3.92 is the range
+  of the planning stream's 200 drawn designs);
 * entry 1, the record: both computations (on a synthetic recomputation that differs from the stream, so that the
   record's figure is seen to be the recomputation's), a recomputed cell by the whole 95% interval of its count
   (pass, fail, undecided), a check whose two verdicts differ 'undecided'; a count of exactly 2,061 passes, one
@@ -20,10 +22,12 @@
   a check holding such a cell, alone or next to cells that an R restores, is not restorable and has no cost;
 * entry 2: the planning fractions 0.9788 / 0.9585 / 0.9792 (counts 2,936 / 2,875 / 2,938), the veto counts
   179 / 430 / 489, the unit L-eligibility at a count of 50 (0.418 / 0.270 / 0.200), the restated figures (0.9974,
-  0.9981, 0.9954, 0.024, 0.015 / 0.023 / 0.025, 0.9987 without the 6 low-pair J = 8 cells); the 18 low-pair veto
-  cells listed as not computed at their own pair (no low-pair value stated), in the record and its summary line,
-  unless a value is given; a count of exactly 2,003 passes; veto cells below 50 are listed as not read; named cells
-  below every passing count (fewer than 48 L-testable replicates) give a failing, not restorable record;
+  0.9981, 0.9954, 0.024, 0.015 / 0.023 / 0.025, the licensing figure 0.971-0.980, 0.9987 without the 6 low-pair
+  J = 8 cells); both detection pairs at the pooled planning unit L-eligibility 0.5325, as the entry states it, so
+  that no veto cell is listed as not computed at its own pair; the 18 low-pair veto cells listed so, in the record
+  and its summary line, when the low pair is given no value; a count of exactly 2,003 passes; veto cells below 50
+  are listed as not read; named cells below every passing count (fewer than 48 L-testable replicates) give a
+  failing, not restorable record;
 * entry 3: the 0.0690 bound of the planning grid and the closed form 0.06935; the FDP SDs 0.055 / 0.055 / 0.058 /
   0.078 (T3 0.039 / 0.039 / 0.041 / 0.055) at the design effect 10, T2 0.995 / 0.995 / 0.991 / 0.892, the failure at
   J* = 16 with R = 128 (threshold 0.0785) and its cost, paid at whatever J* results: 0.024-0.049 CPU-h over every J*
@@ -82,7 +86,7 @@ from sagmb import common
 from sagmb.sim import design_thresholds as DT
 from sagmb.sim import intervals
 
-# testable counts (of 2,000) of the J = 5 cells in the planning stream, the stream of the stated fractions, nbar x
+# testable counts (of 2,000) of the J = 5 cells in the planning stream, the stream of the key's planning run, nbar x
 # tau: the stream's values (the recomputation at 300,000 replicates per cell gives 0.768 at nbar 200, tau 0)
 J5_TESTABLE = {(5, 50, 0): 1890, (5, 50, 0.05): 1910, (5, 50, 0.1): 1959, (5, 200, 0): 1554, (5, 200, 0.05): 1741,
                (5, 200, 0.1): 1960, (5, 800, 0): 1997, (5, 800, 0.05): 2000, (5, 800, 0.1): 2000}
@@ -164,7 +168,9 @@ def test_planning_stream_reproduces_the_stated_fractions():
     """The planning stream (seed 20261027, 2,000 replicates per cell) reproduces the planning figures, which are the
     stream's values: its 200 equal-weight draws give df 3.15-3.92 at J = 4 (none of them reaches df 4), 4.30-5.27 at
     J = 5 and 7.63-8.77 at J = 8, and its first J = 5 cells 0.945 / 0.955 / 0.9795 / 0.777 (the lowest, nbar 200 and
-    tau 0).  The design's own figures are those of the recomputation and of the enumeration (tests below)."""
+    tau 0: the 0.777 that the key gives for the planning run of 2,000 replicates per cell).  The design's own
+    figures are those of the recomputation and of the enumeration (tests below), which the key prints (0.77 and df
+    3.00-3.92)."""
     run = DT.cr2_testable_counts(n_cells=4)
     v = {J: (round(lo, 2), round(hi, 2), share) for J, (lo, hi, share) in run.validation.items()}
     assert v == {4: (3.15, 3.92, 0.0), 5: (4.30, 5.27, 1.0), 8: (7.63, 8.77, 1.0)}
@@ -175,15 +181,17 @@ def test_planning_stream_reproduces_the_stated_fractions():
 
 def test_recomputation_at_300000_replicates():
     """The recomputation (300,000 replicates per cell, the seed label of the arithmetic test) on the first four J = 5
-    cells (about 5 s): nbar 200, tau 0 at 230,475 of 300,000 = 0.768 (95% 0.7667-0.7698), so that no value of its
-    interval rounds to the printed 0.78; its expected testable count 2,304.75 passes 2,061 in its whole interval."""
+    cells (about 5 s): nbar 200, tau 0 at 230,475 of 300,000 = 0.768 (95% 0.7667-0.7698), so that every value of
+    its interval rounds to the printed low end 0.77 and none to 0.78, to which the planning run's 0.777 rounds; its
+    expected testable count 2,304.75 passes 2,061 in its whole interval."""
     run = DT.cr2_recomputation(n_cells=4)
     assert run.reps == 300_000 and run.label == "arithmetic.shared.e01.cr2_testable"
     assert run.seed == common.seed_for(run.label) and run.validation == {}
     assert run.testable == {(5, 50, 0): 284580, (5, 50, 0.05): 287244, (5, 50, 0.1): 293665, (5, 200, 0): 230475}
     lo, hi = run.interval(5, 200, 0)
     assert r3(float(run.fraction(5, 200, 0))) == 0.768 and (r4(lo), r4(hi)) == (0.7667, 0.7698)
-    assert hi < 0.775                                        # values that round to 0.78 start at 0.775
+    assert 0.765 <= lo and hi < 0.775                        # values that round to 0.77: from 0.765, below 0.775
+    assert DT.half_up(float(run.fraction(5, 200, 0)), 2) == 0.77
     assert DT.expected_count(3000, run.fraction(5, 200, 0)) == 2304.75
     assert DT.expected_count(3000, lo) > 2061 and DT.recomputed_cell_verdict(lo, hi) == "pass"
     assert min(run.testable, key=run.testable.get) == (5, 200, 0)
@@ -234,10 +242,12 @@ def test_closed_form_df_and_its_check(monkeypatch):
 
 def test_equal_weight_df_over_every_design():
     """Over every J = 4 design (each state on 4 of the 6 pool donors: 15^4 = 50,625 designs) the equal-weight df runs
-    from 3.000 (every state on the same 4 donors) to 3.924, so that no J = 4 contrast reaches df 4; the printed
-    3.15-3.92 is the range of the planning stream's 200 drawn designs.  Larger enumerations are refused."""
+    from 3.000 (every state on the same 4 donors) to 3.924, so that no J = 4 contrast reaches df 4: the printed
+    3.00-3.92 (3.15-3.92 is the range of the planning stream's 200 drawn designs).  Larger enumerations are
+    refused."""
     lo, hi = DT.equal_weight_df_range_every_design(4)
     assert (r3(lo), r3(hi)) == (3.0, 3.924) and hi < 4
+    assert (DT.half_up(lo, 2), DT.half_up(hi, 2)) == (3.0, 3.92)
     E = np.zeros((1, 6, 4), dtype=bool)
     E[0, :4, :] = True                                       # the fully crossed design
     assert float(DT.cr2_df_closed(E, E.astype(float))[0]) == pytest.approx(3.0)
@@ -398,7 +408,7 @@ def test_entry2_records_at_the_planning_values():
     assert r3(oc["P(true | one named cell at 0.075), largest over the named cells"]) == 0.024
     assert sorted({r3(v) for v in oc["P(veto | 0.075) of each veto cell read"].values()}) == [0.015, 0.023, 0.025]
     lo, hi = oc["licensing probability with one veto cell at 0.075 (smallest, largest)"]
-    # key: 0.970-0.980; 0.97082 prints 0.971 (0.970 only with the rounded named-cell factor 0.997: 0.97047), a mismatch
+    # key: 0.971-0.980 (0.97082 prints 0.971; the rounded named-cell factor 0.997 would give 0.97047, printed 0.970)
     assert (r4(lo), r4(hi)) == (0.9708, 0.9801) and (r3(lo), r3(hi)) == (0.971, 0.980)
     by_j = {}
     for c in veto["cells"]:
@@ -406,15 +416,15 @@ def test_entry2_records_at_the_planning_values():
     assert by_j == {(8, "median"): {(179, True)}, (8, "low"): {(179, True)}, (12, "median"): {(430, True)},
                     (12, "low"): {(430, True)}, (16, "low"): {(489, True)}}
     assert sum(c["J"] == 16 for c in veto["cells"]) == 6 and sum(c["pair"] == "low" for c in veto["cells"]) == 18
-    # no low-pair value is stated: the 18 low-pair cells are counted at the median-pair value, and the record says so
-    assert veto["not_computed_at_own_pair"] == [c["cell"] for c in veto["cells"] if c["pair"] == "low"]
+    # the entry states the pooled planning value 0.5325 for both detection pairs: every veto cell is computed at the
+    # value of its own pair, no cell is listed, and the summary line is a plain pass
+    assert DT.UNIT_L_ELIGIBILITY == {"median": DT.Q_UNIT, "low": DT.Q_UNIT}
     assert veto["unit_l_eligibility"] == {"median": DT.Q_UNIT, "low": DT.Q_UNIT}
-    assert "not_computed_at_own_pair" in veto["method"]
+    assert veto["not_computed_at_own_pair"] == [] and "not_computed_at_own_pair" not in veto["method"]
+    assert "the pooled planning unit L-eligibility for both detection pairs" in veto["method"]
     line = DT._summary(DT._jsonable(veto))
     assert line.startswith("entry 2 (cond.l_scale_switch) veto cells: ")
-    assert line.endswith(": PASS (figure 179.119, boundary 50); 18 low-pair cells at the median-pair unit "
-                         "L-eligibility (no low-pair value stated; not read below 0.418 / 0.270 / 0.200 at "
-                         "J = 8 / 12 / 16)")
+    assert line.endswith(": PASS (figure 179.119, boundary 50)")
     # without the 6 low-pair J = 8 cells, at the planning counts (the key's 0.999)
     p36 = ((1 - DT.p_veto(179, 0.05)) ** 12 * (1 - DT.p_veto(430, 0.05)) ** 18 * (1 - DT.p_veto(489, 0.05)) ** 6)
     assert r4(p36) == 0.9987
@@ -428,15 +438,26 @@ def test_entry2_veto_cells_below_50_are_not_read():
     assert r4(veto["operating_characteristic"]["P(no veto | size 0.05 in every cell read)"]) == 0.9984
     assert veto["unit_l_eligibility"] == {"median": DT.Q_UNIT, "low": 0.40}
     assert veto["not_computed_at_own_pair"] == [] and "not_computed_at_own_pair" not in veto["method"]
-    assert "median-pair unit L-eligibility" not in DT._summary(DT._jsonable(veto))
+    assert "pooled planning" not in veto["method"]                        # values given by hand, not the entry's
+    assert "of the median pair" not in DT._summary(DT._jsonable(veto))
     _, all_low = DT.check_entry2({"median": 0.15, "low": 0.15})
     assert all_low["verdict"] == "restated" and len(all_low["not_read"]) == 42
     assert all_low["not_computed_at_own_pair"] == []                      # a low-pair value given, equal or not
     _, unstated = DT.check_entry2({"median": 0.40, "low": None})          # None: no value stated at that pair
     assert unstated["unit_l_eligibility"] == {"median": 0.40, "low": 0.40}
     assert len(unstated["not_computed_at_own_pair"]) == 18 and len(unstated["not_read"]) == 18   # every J = 8 cell
-    assert "; not read: 18 cells; 18 low-pair cells at the median-pair" in DT._summary(DT._jsonable(unstated))
-    with pytest.raises(ValueError, match="median-pair"):
+    assert "; not read: 18 cells; 18 low-pair cells at the unit L-eligibility of the median pair (no low-pair " \
+        "value given; " in DT._summary(DT._jsonable(unstated))
+    # the low pair without a value at the planning value of the median pair: the same counts as the stated values
+    # give, with the 18 low-pair cells listed in the record, its method and its summary line
+    _, listed = DT.check_entry2({"median": DT.Q_UNIT, "low": None})
+    assert listed["verdict"] == "pass" and listed["figure"] == DT.check_entry2()[1]["figure"]
+    assert listed["not_computed_at_own_pair"] == [c["cell"] for c in listed["cells"] if c["pair"] == "low"]
+    assert "no value is given at the low pair" in listed["method"] and "pooled planning" not in listed["method"]
+    assert DT._summary(DT._jsonable(listed)).endswith(
+        ": PASS (figure 179.119, boundary 50); 18 low-pair cells at the unit L-eligibility of the median pair (no "
+        "low-pair value given; not read below 0.418 / 0.270 / 0.200 at J = 8 / 12 / 16)")
+    with pytest.raises(ValueError, match="of the median pair must be given"):
         DT.check_entry2({"median": None, "low": 0.5})
     lic = "licensing probability with one veto cell at 0.075 (smallest, largest)"
     assert all_low["operating_characteristic"][lic] is None
@@ -1000,14 +1021,15 @@ def test_cli_run_writes_one_record_per_check(tmp_path, fixture_inputs, pinning, 
     assert e6["inputs"].keys() == {"gene_temporal", "dataset_genes", "collectri"} and e6["shares"]["n_e2_pairs"] == 3
     assert checks[0]["inputs"] == {} and checks[4]["inputs"].keys() == {"design_edge_sets"}
     assert str(tmp_path) not in dest.read_text()                         # public paths only
-    assert len(checks[3]["not_computed_at_own_pair"]) == 18 and checks[3]["verdict"] == "pass"
+    assert checks[3]["not_computed_at_own_pair"] == [] and checks[3]["verdict"] == "pass"
     e3_fail = [c for c in checks if c["entry"] == 3 and c["verdict"] == "fail"]
     assert [r4(x) for x in e3_fail[0]["cost_cpu_h"]] == [0.0242, 0.0491]           # 0.5 ms, J* = 16 to J* = 5
     assert [r4(x) for x in e3_fail[0]["r_restore"][0]["cost_cpu_h_at_3ms_sensitivity"]] == [0.1452, 0.2949]
     o = capsys.readouterr().out
     assert "13 checks: 11 pass, 2 fail, 0 restated, 0 undecided; " in o and "R = 128" in o
     assert "entry 3 (cond.fdr_claim_rule) J* = 16, T2" in o
-    assert "PASS (figure 179.119, boundary 50); 18 low-pair cells at the median-pair unit L-eligibility" in o
+    veto_line = next(x for x in o.splitlines() if x.startswith("entry 2 (cond.l_scale_switch) veto cells: "))
+    assert veto_line.endswith(": PASS (figure 179.119, boundary 50)")
 
 
 def test_cli_refusal_writes_nothing(tmp_path, fixture_inputs, pinning, capsys):
@@ -1160,8 +1182,8 @@ def test_real_check_on_the_pinned_inputs(tmp_path):
     assert len(res["checks"]) == 13 and all(len(r["sha256"]) == 64 for r in res["inputs"].values())
     e1 = [c for c in res["checks"] if c["entry"] == 1]
     assert [c["verdict"] for c in e1] == ["pass", "pass"]
-    # the planning stream reproduces the stated J = 5 figure (2,331, the stream's); the recomputation at 300,000
-    # replicates per cell, the record's figure, gives 2,304.75 (0.768 at nbar 200, tau 0)
+    # the planning stream reproduces the planning run's J = 5 figure (2,331 at its 0.777); the recomputation at
+    # 300,000 replicates per cell, the record's figure, gives 2,304.75 (0.768 at nbar 200, tau 0, the printed 0.77)
     assert [c["computations"]["planning_stream"]["figure"] for c in e1] == [2331.0, 3000.0]
     assert [c["figure"] for c in e1] == [2304.75, 3000.0]
     assert e1[0]["figure_cell"] == "J=5,nbar=200,tau=0,rho0=0,pair=median"
@@ -1208,10 +1230,12 @@ def test_real_c4_records_from_the_arithmetic_report(tmp_path):
 ANCHORS = (
     "at every testable count from 2,061 of 3,000",
     "the same 30 cells at J = 5 and at J = 16, scale O, R = 3,000",
-    # the planning stream's figures (the recomputation gives 0.768 at nbar 200, tau 0)
-    "testable fractions are 1.000 at J >= 8 and 0.78-1.00 at J = 5 (lowest at nbar 200, tau 0)",
+    # the low end is the recomputation's (0.768 at nbar 200, tau 0), and the row names both computations
+    "testable fractions are 1.000 at J >= 8 and 0.77-1.00 at J = 5 (lowest at nbar 200, tau 0)",
+    "the low end 0.77 being the value at 300,000 replicates per cell (the planning run of 2,000 replicates per cell "
+    "gave 0.777)",
     "P(J = 5 check passes | nominal) = 0.991",
-    "no J = 4 contrast reaches df 4",
+    "no J = 4 contrast reaches df 4 (design arithmetic, equal weights: df 3.00-3.92)",
     "from a pool of D = ceil(J/0.7) donors",
     "round(nbar x LogNormal(0, 0.5))",
     "E[t] = 0.28 / 1.92 / 4.59 ms at nbar 50 / 200 / 800",
@@ -1220,7 +1244,12 @@ ANCHORS = (
     "computed from the design at its own detection pair",
     "a J = 8 veto cell falls below 50 at a unit L-eligibility of about 0.42, a J = 12 cell at about 0.27 and a "
     "J = 16 cell at about 0.20",
-    "0.53 = 0.75 x 0.71",
+    "unit L-eligibility 0.5325 = 0.75 x 0.71, the planning shares of L-eligible units of the TF and of the target",
+    "in the S1 cells of factors (i) and (ii) states 2-4 take 0.50 x 0.71, and state 1 of the factor (ii) cells takes "
+    "0.80",
+    "use the pooled planning unit L-eligibility 0.5325 for both detection pairs, the 18 low-pair veto cells included, "
+    "because no design quantity gives a pair-specific value",
+    "so the rule licenses scale L with 0.971-0.980 (direct",
     "(about 179 / 430 / 489 L-testable replicates of 500)",
     "named-cell fractions 0.958-0.979 give 0.997",
     "at every J* at the design effect 10 (threshold 0.069)",

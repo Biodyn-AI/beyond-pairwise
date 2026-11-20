@@ -31,7 +31,7 @@ Readings of the texts (with the alternative not taken):
   the same way (``entries_e13``).  Not entry 10's own nominal, 'equivalence-claim rate 0.05 in the rho = 0.2 units of
   level >= 0.50', a clause of entry 10's 'Nominal (...)' outside that parenthesis (no claim in the (0.25, 0.80) units;
   the alternative 'every rho = 0.2 unit' at 0.075 unchanged).  Under that alternative the claim pool and veto read
-  fewer claims and 22 of the entry's figures change against 2 under alpha: P(app.assoc_m_assessable | nominal) about
+  fewer claims and 21 of the entry's figures change against none under alpha: P(app.assoc_m_assessable | nominal) about
   0.9999 against the printed 0.996-0.997, P(app.assoc_m_pi_min = 0.05 | nominal) at n_eff 237 about 0.900 against
   0.89 and 0.8950 (undecided against 0.90, a low-resolution case of the entry's list), the design at R = 500 about
   0.88-0.89 at J* = 5 against 0.86-0.87, every unit at 0.075 about 0.033 against 0.027-0.028, and the one-unit
@@ -41,10 +41,10 @@ Readings of the texts (with the alternative not taken):
   one named or veto row' can be any named row.  Not a subset of representative units (outside the band the pi = 0.25
   (0.50, 0.50) and pi = 0.10 (0.25, 0.80) units at rho 0 and the pi = 0.25 (0.25, 0.80) unit at rho 0.2, inside it
   the two pi = 0.05 units at rho 0; of these only the pi = 0.25 and pi = 0.05 (0.50, 0.50) units qualify at a floor of
-  0.50).  Under that alternative P(app.assoc_m_assessable) with one unit at 0.075 at a floor of 0.50 agrees with
-  '0.20-0.32 at J* = 12 and 16' (its lower end 0.198, the pi = 0.25 unit at n_eff 237); over every unit its lower end
-  is a pi = 0.10 (0.50, 0.50) unit at n_eff 237 (0.182), a changed figure.  Every other one-unit figure, the quotes of
-  assoc.m_latent_rule included, has the same verdict under both readings.
+  0.50).  Under that alternative the lower end of P(app.assoc_m_assessable) with one unit at 0.075 at a floor of 0.50
+  is 0.198 (the pi = 0.25 unit at n_eff 237), a changed figure against the printed '0.18-0.32 at J* = 12 and 16'; over
+  every unit its lower end is a pi = 0.10 (0.50, 0.50) unit at n_eff 237 (0.182), which agrees.  Every other one-unit
+  figure that both readings hold, the quotes of assoc.m_latent_rule included, has the same verdict under both.
 * 'the smallest latent reliability of M simulated in arm E' and 'the smallest reliability of the continuous property
   simulated in arm E' (assoc.m_latent_rule): the smallest over the entry's units, whose pairs of reliabilities are
   those of every arm-E cell of sim.assoc_grid; not over the grid's arm-E line read on its own, its point-only cells at
@@ -61,7 +61,7 @@ Figures.  A Monte Carlo figure is the share of its draws in which app.assoc_m_pi
 is true (Clopper-Pearson interval, ``H.mc_rate``).  A value printed for several n_eff or units is one figure per n_eff
 and unit, each of which must agree.  A range has as endpoints the results with the smallest and the largest estimate
 over the units it names and every n_eff of the J* it names: a range printed once for a group of J* ('at J* = 5 and 8')
-is one range over the n_eff of the whole group, as the entry's comparators show ('0.20-0.32 at J* = 12 and 16
+is one range over the n_eff of the whole group, as the entry's comparators show ('0.18-0.32 at J* = 12 and 16
 (nominal 0.28-0.39)': 0.28 is the J* = 16 end of the nominal figure and 0.39 the J* = 12 end).  'One unit' outside or
 inside the pi = 0.05 band ranges over every such unit (above; the 12 units are 12 classes of the model: prevalence,
 reliabilities and whether the unit holds equivalence claims).  'About' figures are compared at the unit of the last
@@ -282,7 +282,7 @@ HEAD_A = ("with the tetrachoric SD factor f^2; R = 700; the assessable shares in
 HEAD_B = ("R = 700 in each unit; the assessable shares integrated with each threshold as an integration limit; "
           "1,200,000 model draws per nominal value and 300,000 per other value, fixed seeds")
 SAME = "a floor of 0.10, 0.15 or 0.25 gives the same units and thresholds, so the same figures"
-UP_TO = "at a floor of 0.50, which has a probability of up to 0.05 at J* = 16 (above)"   # the floor of the 0.50 cases
+FLOOR_050 = "at a floor of 0.50, which has a probability of about 0.05 at J* = 16 (above)"  # read for the floor, 0.50
 RULE_UNITS = ("Units: the 12 arm-E P-latent bootstrap cells of sim.assoc_grid (pi in {0.05, 0.10, 0.25} x rho in {0, "
               "0.2} x (rel_X, latent rel_Y) in {(0.25, 0.80), (0.50, 0.50)}, R = 700)")
 GRID_E = "Boot (P-latent) at rho in {0, 0.2} (12 cells, R = 700)"
@@ -329,7 +329,7 @@ def design(ctx) -> Design:
     if not isinstance(alpha, (int, float)) or isinstance(alpha, bool) or not 0 < alpha < 1:
         raise ValueError(f"{ALPHA} is {alpha!r}, not a level")
     dz = Design(units, R, _f(t[0]), tuple(_f(v) for v in ctx.numbers(H.REGISTER, OC, SAME)),
-                _f(ctx.numbers(H.REGISTER, OC, UP_TO)[0]), m10.neff, m10.a, float(1 - d[0] / 100), float(alpha),
+                _f(ctx.numbers(H.REGISTER, OC, FLOOR_050)[0]), m10.neff, m10.a, float(1 - d[0] / 100), float(alpha),
                 _f(d[1]), cands[0])
     for u in units:                         # the stated nominal claims are those of the model
         if M.nominal_claim_m_latent(u) != _claims(u, dz.q0, dz.claim_rho):
@@ -402,8 +402,8 @@ LP_OUT = ("one unit at non-coverage 0.075 outside the pi = 0.05 band enters only
 LP_IN = ("one unit inside the band at 0.075 leaves it at 0.75-0.78 at J* = 5 and 8 (0.78 for a (0.50, 0.50) unit), "
          "0.72-0.78 at J* = 12 and 0.53-0.77 at J* = 16")
 LP_B = ("one unit at non-coverage 0.075, inside or outside the pi = 0.05 band, leaves P(app.assoc_m_assessable = true) "
-        "at 0.975-0.99 at J* = 5 (0.976-0.99 at J* = 8 and 12 and 0.971-0.99 at J* = 16; floor 0.10 or 0.25), and at a "
-        "floor of 0.50 at 0.20-0.32 at J* = 12 and 16 (nominal 0.28-0.39)")
+        "at 0.975-0.99 at J* = 5 (0.975-0.99 at J* = 8 and 12 and 0.971-0.99 at J* = 16; floor 0.10 or 0.25), and at a "
+        "floor of 0.50 at 0.18-0.32 at J* = 12 and 16 (nominal 0.28-0.39)")
 RULE_LP = ("one unit at non-coverage 0.075 leaves P(app.assoc_m_pi_min = 0.05) at 0.94-0.95 when it lies outside the "
            "pi = 0.05 band and at 0.75-0.78 when it lies inside, and P(app.assoc_m_assessable) at 0.975-0.99, against "
            "0.96-0.97 and 0.996-0.997 at nominal, at a floor <= 0.25 over n_eff 482-964, the planning range at J* = 5")
@@ -826,12 +826,12 @@ def _low_protection(reg):
             raise ValueError("the statement names another floor than 0.50")
         return design(ctx).high if high_floor else f
     for Js, toks, g in (((5,), takes(LP_B, 2, "0.975", "0.99"), "J* = 5"),
-                        ((8, 12), takes(LP_B, 5, "0.976", "0.99"), "J* = 8 and 12"),
+                        ((8, 12), takes(LP_B, 5, "0.975", "0.99"), "J* = 8 and 12"),
                         ((16,), takes(LP_B, 9, "0.971", "0.99"), "J* = 16")):
         rng_fig(reg, f"e11.b.one.{_tag(Js)}", H.REGISTER, OC, LP_B, toks,
                 lambda ctx, Js=Js: spread(one_unit(ctx, b_floor(ctx), Js, None, "true", "b")),
                 **_role("one_cell", f"m_assessable: one unit, {g}"))
-    rng_fig(reg, "e11.b.one050.j12j16", H.REGISTER, OC, LP_B, takes(LP_B, 15, "0.20", "0.32"),
+    rng_fig(reg, "e11.b.one050.j12j16", H.REGISTER, OC, LP_B, takes(LP_B, 15, "0.18", "0.32"),
             lambda ctx: spread(one_unit(ctx, b_floor(ctx, True), (12, 16), None, "true", "b")),
             **_role("one_cell", "m_assessable, floor 0.50: one unit, J* = 12 and 16"))
     rng_fig(reg, "e11.b.one050.nominal", H.REGISTER, OC, LP_B, takes(LP_B, 19, "0.28", "0.39"),

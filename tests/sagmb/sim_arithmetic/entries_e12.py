@@ -14,13 +14,17 @@ states (``entries_e11.model10``).  The cells (``c4_model.kappa_cells`` and ``lat
 named cells state for their group, arm G on every other J candidate with |E4(J)| >= 200 in the register's projection
 (|E4(J)| = n_eff deff |E1(J)| / |E1(J*)|) at n_e = n_eff |E1(J)| / |E1(J*)|, the unrounded ratio (``c4_model.
 arm_g_sizes``); the P-latent cells are those of the smallest prevalence candidate, which hold the cells of every
-app.assoc_m_pi_min.  A count printed without a floor is the cell's E_c at every floor at which it qualifies (one
-figure per floor), not at the floor of the cell's own level alone, under which the J* = 16 count 49.8 of arm A (0.15,
-0.15) at n_eff 475 would agree (49.85 at a floor of 0.15, against 49.99 at a floor of 0.10: the one figure that this
-reading changes); a range is the smallest and the largest E_c over the cells, floors and n_eff that it names; a
-level pool is the sum of the E_c of every cell of its level (``c4_model.kappa_units``: each E_c and each sum rounded
-to six decimals before the comparison with 50), and the bounds 'n or more' on a level pool hold over every pool that
-the units rule forms at that level, floor and n_eff of the J*.  'Every cell of level >= 0.15 has E_c >= 50 except ...'
+app.assoc_m_pi_min.  The count of one cell printed without a floor is the cell's E_c at a floor equal to the cell's
+own level, as the entry states ('the count of one cell printed without a floor is its E_c at a floor equal to the
+cell's own level'; ``own_floor``): one figure, at that floor, which is 0.25 for arm F (0.25, 0.25) and, at J* = 8,
+for arm G (0.25, 0.25) on E4 at J = 16, and 0.15 for arm A (0.15, 0.15), whose J* = 16 count 49.8 at n_eff 475 is
+49.85 there (49.99 at a floor of 0.10, at which the cell also qualifies).  The limits that the entry states of arm F
+(0.25, 0.25) and arm A (0.15, 0.15) ('below 50', the exceptions to 'E_c >= 50') are read at every floor at which the
+cell qualifies, and the arm-G exception of J* = 8 at the floor that the J* = 5 statement names ('the same'); a range is
+the smallest and the largest E_c over the cells, floors and n_eff that it names; a level pool is the sum of the E_c of
+every cell of its level (``c4_model.kappa_units``: each E_c and each sum rounded to six decimals before the comparison
+with 50), and the bounds 'n or more' on a level pool hold over every pool that the units rule forms at that level, floor
+and n_eff of the J*.  'Every cell of level >= 0.15 has E_c >= 50 except ...'
 is a bound on the smallest E_c, rounded to six decimals, over every P cell of level >= 0.15, floor and n_eff of the
 J* other than the exceptions it names ('the same' at J* = 8: the J* = 5 statement with the J* = 8 exceptions); the
 R = 200 arm-G equal pairs at their own level, the stated exceptions left out, have the E_c farthest from 50 compared
@@ -45,15 +49,32 @@ Per-unit coverage (Monte Carlo, ``c4_model.sd_limit_trials``): 'percentile boots
 97.5% percentile over 2,000 resamples (the percentile and the resamples of the criterion) of the SD of n standard
 normal values, at each n that the entry states; P(kappa_unit >= its true ratio) is the share of trials with a limit of
 at least 1 (Clopper-Pearson interval) and the mean excess 100 (limit - 1) % (mean +- 1.96 SD / sqrt(trials)).  'A mean
-excess of 16% / ...' is the excess of kappa_unit over its true ratio, the referent of the sentence ('P(kappa_unit >=
+excess of 17% / ...' is the excess of kappa_unit over its true ratio, the referent of the sentence ('P(kappa_unit >=
 its true ratio) = ..., with a mean excess of ...'); not the mean of 'the excess kappa / ratio' that
 assoc.kappa_se_rule prints with the outcome, the limit over the unit's point ratio.  Its mean is the mean of the limit
 over the true ratio divided by c4(n), the mean of the sample SD over the true one (normal values: the limit over the
 sample SD is independent of the sample SD), an excess of 17.3% at 50 and 11.6-11.7% at 125 assessable replicates
-(8.4 / 6.0 / 4.3% at 250 / 500 / 1,000), so that under it the 11% at 125 is a changed figure (12) and the 16% at 50
-is changed under both.  The trials are the comparison rule's 300,000 per figure (the entry's '300-1,000 trials' and
-'MC SE about 0.01' describe the planning runs, not a quantity of the keys), one set per n shared by both app keys, the
-resamples drawn one trial per call (``chunk`` = 2,000).
+(8.4 / 6.0 / 4.3% at 250 / 500 / 1,000), so that under it the 11% at 125 is a changed figure (12), while the 17% at
+50 agrees under both.
+
+On the fixed draws the coverage at 125 assessable replicates is 0.94562 (95% interval 0.94480-0.94643), in both parts,
+which read one set of trials: a boundary figure, whose estimate rounds to the printed 0.95 and whose interval holds
+the rounding boundary 0.945.
+
+The head of each part ('percentile bootstrap of an SD, normal values, 300,000 trials of 2,000 resamples, MC SE at most
+0.001') states the trials of these figures and their Monte Carlo error.  The trials per count are those that the head
+of the part states (:func:`trials`; a number that the recomputation reads, as the draws of entries 10, 11 and 13, not a
+figure; fewer than the comparison rule's 300,000 would make every coverage figure an 'error'), one set per n and trial
+count, shared by both app keys while their heads state the same count, the resamples drawn one trial per call
+(``chunk`` = the resamples).  The 2,000 of the head is an exact figure, the resamples of the criterion, which the
+model reads.  'MC SE at most 0.001' is read as a statement on the recomputation's own standard errors, as
+``entries_e10`` reads a statement on its own intervals: the bound '<=' on the largest estimated standard error of the
+part's coverage rates (sqrt(p (1 - p) / trials) at the estimate p; on the fixed draws 0.000498 at 50 assessable
+replicates, the largest) and on the largest standard error of its mean excesses as shares of the true ratio (the SD of
+limit - 1 over sqrt(trials); 0.00022 at 50), each a point with no further error around it, compared unrounded
+(:func:`largest_se`).  Not the standard error at every rate of the 95% interval of a coverage (at the lower limit of
+the coverage at 50 it is 0.0005003; the bound is about twice that, so it holds under both readings), and not the
+standard error of a mean excess in the percent that the entry prints (0.022 at 50, above the bound).
 
 Flags: the entry states no low-resolution and no low-protection case ('not a pass/fail switch, so P(pass | nominal)
 does not apply').  The figure of entry 10 that the entry quotes (P(floor = 0.10 | nominal) at n_eff 237) and its n_eff
@@ -81,7 +102,6 @@ RULE = "assoc.kappa_se_rule"
 GRID = "sim.assoc_grid"
 BUDGET = "sim.budget"
 JS = E11.JS
-TRIALS = H.MIN_DRAWS             # trials of the per-unit coverage: the comparison rule's minimum
 
 # the model of assoc.kappa_se_rule (compared with the model's constants) and the arm-F shares
 LAW = ("rel^ ~ N(rel, (0.75 k (1 - rel^2))^2 / n_c) (truncated to [max(-0.5, rel - 7 SD), min(0.999, rel + 7 SD)], SD "
@@ -104,6 +124,15 @@ R_E = ("the arm-E cells with pi >= app.assoc_m_pi_min (rel_X, latent rel_Y in {(
        "R = 700")
 KAPPA = ("kappa_unit = the 97.5% percentile over 2,000 resamples of the unit's assessable replicates (stratified by "
          "cell in a pool, the two pairs of an arm-H replicate resampled together")
+# the floor of a count of one cell that the operating characteristic prints without a floor
+OWN_FLOOR = "the count of one cell printed without a floor is its E_c at a floor equal to the cell's own level"
+# the head of each part: the trials and the resamples of the per-unit coverage, and the bound on its Monte Carlo SE
+HEAD_A = ("normal model of the assessable shares, integrated with each threshold as an integration limit; percentile "
+          "bootstrap of an SD, normal values, 300,000 trials of 2,000 resamples, MC SE at most 0.001")
+HEAD_B = ("normal model of the assessable shares with the tetrachoric SD factor f^2, integrated with each threshold "
+          "as an integration limit; percentile bootstrap of an SD, normal values, 300,000 trials of 2,000 resamples, "
+          "MC SE at most 0.001")
+HEADS = {"a": (HEAD_A, 0), "b": (HEAD_B, 1)}     # part -> its head and the index of the trials among its numbers
 
 
 class Design(NamedTuple):
@@ -190,6 +219,16 @@ def floors_of(level: float) -> list:
     return [f for f in M.CANDIDATES if f <= level + 1e-9]
 
 
+def own_floor(ctx, pair) -> float:
+    """The floor of a count of one cell that the entry prints without a floor: the cell's own level, min(rel_X,
+    rel_Y), as the entry states (``OWN_FLOOR``, which must be in its text), a candidate floor."""
+    ctx.numbers(H.REGISTER, OC, OWN_FLOOR)
+    level = min(pair)
+    if not any(abs(level - f) < 1e-9 for f in M.CANDIDATES):
+        raise ValueError(f"the level {level} of the cell is not a candidate floor")
+    return level
+
+
 def cell_ecs(ctx, J: int, arm: str, pair, floors=None, neffs=None, g_J=None) -> list:
     """E_c of the cells of an arm and pair (arm G on structure g_J, or on every structure) at each floor of
     ``floors`` (default: every floor at which they qualify) and each n_eff of ``neffs`` (default: those of J*)."""
@@ -266,23 +305,46 @@ def sd_limits(rng, n, trials, resamples, q) -> np.ndarray:
     return M.sd_limit_trials(int(n), int(trials), rng, resamples=int(resamples), chunk=int(resamples), q=float(q))
 
 
-def limits(ctx, n: int) -> np.ndarray:
-    """The shared trials at n assessable replicates (one set per n, read by both app keys)."""
+def trials(ctx, part: str) -> int:
+    """The trials per count that the head of part 12a ('a') or 12b ('b') states."""
+    head, i = HEADS[part]
+    return int(ctx.numbers(H.REGISTER, OC, head)[i])
+
+
+def limits(ctx, n: int, part: str) -> np.ndarray:
+    """The shared trials at n assessable replicates: as many as the head of the part states, at the percentile and
+    the resamples of the criterion (one set per n and trial count, read by both app keys while their heads state the
+    same count)."""
     pct, resamples = ctx.numbers(H.REGISTER, CRITERION, KAPPA)[:2]
     q = float(pct / 100)
-    fn = functools.partial(sd_limits, n=int(n), trials=TRIALS, resamples=int(resamples), q=q)
-    return ctx.shared(f"e12.sd_limit.n{int(n)}.t{TRIALS}.b{int(resamples)}.q{q!r}", fn)
+    t = trials(ctx, part)
+    fn = functools.partial(sd_limits, n=int(n), trials=t, resamples=int(resamples), q=q)
+    return ctx.shared(f"e12.sd_limit.n{int(n)}.t{t}.b{int(resamples)}.q{q!r}", fn)
 
 
-def coverage(ctx, n: int) -> H.MonteCarlo:
+def coverage(ctx, n: int, part: str) -> H.MonteCarlo:
     """P(kappa_unit >= its true ratio): the share of trials with a limit of at least the true SD, 1."""
-    ks = limits(ctx, n)
+    ks = limits(ctx, n, part)
     return H.mc_rate(int(np.sum(ks >= 1.0)), ks.size)
 
 
-def excess(ctx, n: int) -> H.MonteCarlo:
+def excess(ctx, n: int, part: str) -> H.MonteCarlo:
     """The mean excess of the limit over the true SD, in percent."""
-    return H.mc_mean(100.0 * (limits(ctx, n) - 1.0))
+    return H.mc_mean(100.0 * (limits(ctx, n, part) - 1.0))
+
+
+def largest_se(ctx, part: str, counts_of, what: str) -> H.MonteCarlo:
+    """The largest Monte Carlo standard error of the part's coverage rates (``what`` 'cover': sqrt(p (1 - p) / trials)
+    at the estimate p) or of its mean excesses as shares of the true ratio ('excess': the standard error of the mean of
+    limit - 1), over the counts of assessable replicates that the part states (``counts_of(ctx)``).  A statement on
+    the recomputation's own Monte Carlo error: a point with no further error around it."""
+    ns = counts_of(ctx)
+    if what == "cover":
+        se = max(coverage(ctx, n, part).se for n in ns)
+    else:
+        se = max(excess(ctx, n, part).se for n in ns) / 100.0
+    return H.MonteCarlo(se, se, se, trials(ctx, part), None,
+                        "the largest standard error of the recomputed figures, a point")
 
 
 # ----------------------------------------------------------------------------- registration
@@ -388,6 +450,7 @@ J8 = ("J* = 8: the same, with arm F (0.25, 0.25) at 42 at n_eff 480, arm G (0.25
       "and 49.995 at 600 (level pool 1,689 or more), arm A (0.10, 0.10) 0-15, arm A (0.10, 0.80) 46-265, arm G "
       "(0.10, 0.80) 2-53 and the level-0.10 pool 64-399")
 F25, A15, A10, A1080, G25 = (0.25, 0.25), (0.15, 0.15), (0.10, 0.10), (0.10, 0.80), (0.25, 0.25)
+OWN_NOTE = "at a floor equal to the cell's own level, where the entry puts a count printed without a floor"
 
 
 def j5_floor(ctx) -> float:
@@ -428,9 +491,8 @@ def _counts_j5(reg):
         lambda ctx: smallest_count(ctx, 8, lv(ctx), j8_exceptions(ctx)),
         note="J* = 8, 'the same': the J* = 5 statement with the J* = 8 exceptions")
     ne482 = lambda ctx: E11.stated_neff(ctx, H.REGISTER, OC, J5, 5, 5, 0)  # noqa: E731
-    for f in floors_of(0.25):
-        exact(reg, f"e12.j5.f2525.f{f:.2f}", J5, take(J5, 6, "43"),
-              lambda ctx, f=f: one_ec(ctx, 5, "F", F25, f, ne482(ctx)), note=f"at a floor of {f:.2f}")
+    exact(reg, f"e12.j5.f2525.f{min(F25):.2f}", J5, take(J5, 6, "43"),
+          lambda ctx: one_ec(ctx, 5, "F", F25, own_floor(ctx, F25), ne482(ctx)), note=OWN_NOTE)
     for k, (tok, idx) in enumerate(((take(J5, 11, "48.3"), 12), (take(J5, 13, "49.995"), 14))):
         exact(reg, f"e12.j5.g16.n{k}", J5, tok,
               lambda ctx, idx=idx, k=k: one_ec(ctx, 5, "G", G25, j5_floor(ctx),
@@ -443,7 +505,7 @@ def _counts_j5(reg):
 
 
 def j8_exceptions(ctx):
-    """The exceptions that the J* = 8 sentence names, at the floor of the J* = 5 statement ('the same')."""
+    """The exceptions that the J* = 8 sentence names, arm G at the floor of the J* = 5 statement ('the same')."""
     v = ctx.numbers(H.REGISTER, OC, J8)
     return (Exempt("F", F25, None, None, (int(v[4]),)),
             Exempt("G", G25, int(v[7]), (j5_floor(ctx),), (int(v[9]), int(v[11]))))
@@ -451,15 +513,14 @@ def j8_exceptions(ctx):
 
 def _counts_j8(reg):
     ne480 = lambda ctx: E11.stated_neff(ctx, H.REGISTER, OC, J8, 4, 8, 0)  # noqa: E731
-    for f in floors_of(0.25):
-        exact(reg, f"e12.j8.f2525.f{f:.2f}", J8, take(J8, 3, "42"),
-              lambda ctx, f=f: one_ec(ctx, 8, "F", F25, f, ne480(ctx)), note=f"at a floor of {f:.2f}")
+    exact(reg, f"e12.j8.f2525.f{min(F25):.2f}", J8, take(J8, 3, "42"),
+          lambda ctx: one_ec(ctx, 8, "F", F25, own_floor(ctx, F25), ne480(ctx)), note=OWN_NOTE)
     for k, (tok, idx) in enumerate(((take(J8, 8, "48.3"), 9), (take(J8, 10, "49.995"), 11))):
         exact(reg, f"e12.j8.g16.n{k}", J8, tok,
-              lambda ctx, idx=idx, k=k: one_ec(ctx, 8, "G", G25, j5_floor(ctx),
+              lambda ctx, idx=idx, k=k: one_ec(ctx, 8, "G", G25, own_floor(ctx, G25),
                                                E11.stated_neff(ctx, H.REGISTER, OC, J8, idx, 8, k),
                                                int(ctx.numbers(H.REGISTER, OC, J8)[7])),
-              note="at the floor of the J* = 5 statement ('the same')")
+              note=OWN_NOTE + " (the floor that the J* = 5 statement names)")
     fig(reg, "e12.j8.pool025", H.REGISTER, OC, J8, take(J8, 12, "1,689"), lambda ctx: min(formed_pools(ctx, 8, 0.25)),
         op=">=", note="'or more': the smallest level-0.25 pool that the units rule forms at J* = 8")
     _floor10(reg, 8, J8, takes(J8, 15, "0", "15"), takes(J8, 19, "46", "265"), takes(J8, 23, "2", "53"),
@@ -498,12 +559,10 @@ def _j12(reg):
         lambda ctx: smallest_count(ctx, 12, _f(ctx.numbers(H.REGISTER, OC, J12)[1]), exceptions(ctx)),
         note="the smallest E_c (six decimals) of the cells of level >= 0.15 but the stated exceptions")
     ne431 = lambda ctx: E11.stated_neff(ctx, H.REGISTER, OC, J12, 9, 12, 0)  # noqa: E731
-    for f in floors_of(0.25):
-        exact(reg, f"e12.j12.f2525.f{f:.2f}", J12, take(J12, 5, "26"),
-              lambda ctx, f=f: one_ec(ctx, 12, "F", F25, f, ne431(ctx)), note=f"at a floor of {f:.2f}")
-    for f in floors_of(0.15):
-        exact(reg, f"e12.j12.a1515.f{f:.2f}", J12, take(J12, 8, "30"),
-              lambda ctx, f=f: one_ec(ctx, 12, "A", A15, f, ne431(ctx)), note=f"at a floor of {f:.2f}")
+    exact(reg, f"e12.j12.f2525.f{min(F25):.2f}", J12, take(J12, 5, "26"),
+          lambda ctx: one_ec(ctx, 12, "F", F25, own_floor(ctx, F25), ne431(ctx)), note=OWN_NOTE)
+    exact(reg, f"e12.j12.a1515.f{min(A15):.2f}", J12, take(J12, 8, "30"),
+          lambda ctx: one_ec(ctx, 12, "A", A15, own_floor(ctx, A15), ne431(ctx)), note=OWN_NOTE)
     for k, (tok, idx) in enumerate(((take(J12, 14, "48.4"), 15), (take(J12, 16, "49.995"), 17))):
         exact(reg, f"e12.j12.g16.n{k}", J12, tok,
               lambda ctx, idx=idx, k=k: one_ec(ctx, 12, "G", G25, _f(ctx.numbers(H.REGISTER, OC, J12)[13]),
@@ -530,10 +589,10 @@ def _j16(reg):
     for name, arm, pair, toks in (("f2525", "F", F25, takes(J16, 3, "3", "6", "40")),
                                   ("a1515", "A", A15, takes(J16, 8, "1", "4", "49.8"))):
         for i, tok in enumerate(toks):
-            for f in floors_of(min(pair)):
-                exact(reg, f"e12.j16.{name}.n{i}.f{f:.2f}", J16, tok,
-                      lambda ctx, arm=arm, pair=pair, i=i, f=f: one_ec(ctx, 16, arm, pair, f, dz_neff(ctx)[i]),
-                      note=f"at n_eff {i} of J* = 16, a floor of {f:.2f}")
+            exact(reg, f"e12.j16.{name}.n{i}.f{min(pair):.2f}", J16, tok,
+                  lambda ctx, arm=arm, pair=pair, i=i: one_ec(ctx, 16, arm, pair, own_floor(ctx, pair),
+                                                              dz_neff(ctx)[i]),
+                  note=f"at n_eff {i} of J* = 16, {OWN_NOTE}")
     fig(reg, "e12.j16.below50", H.REGISTER, OC, J16, take(J16, 11, "50"),
         lambda ctx: max(M.round_count(e) for arm, pair in (("F", F25), ("A", A15))
                         for e in cell_ecs(ctx, 16, arm, pair)), op="<",
@@ -569,27 +628,46 @@ def _j16(reg):
 
 
 # --- per-unit coverage --------------------------------------------------------------------------
-COVER_A = ("0.90 / 0.94 / 0.97 / 0.96 / 0.96 at 50 / 125 / 250 / 500 / 1,000 assessable replicates, with a mean excess "
-           "of 16% / 11% / 8% / 6% / 4%")
-COVER_B = ("P(kappa_unit >= its true ratio) = 0.90 / 0.94 / 0.97 / 0.96 at 50 / 125 / 250 / 500 assessable replicates, "
-           "with a mean excess of 16% / 11% / 8% / 6%")
+COVER_A = ("0.92 / 0.95 / 0.96 / 0.96 / 0.97 at 50 / 125 / 250 / 500 / 1,000 assessable replicates, with a mean excess "
+           "of 17% / 11% / 8% / 6% / 4%")
+COVER_B = ("P(kappa_unit >= its true ratio) = 0.92 / 0.95 / 0.96 / 0.96 at 50 / 125 / 250 / 500 assessable replicates, "
+           "with a mean excess of 17% / 11% / 8% / 6%")
 
 
 def _coverage(reg):
-    for part, anchor, k, cov, ex in (("a", COVER_A, 5, ("0.90", "0.94", "0.97", "0.96", "0.96"),
-                                      ("16", "11", "8", "6", "4")),
-                                     ("b", COVER_B, 4, ("0.90", "0.94", "0.97", "0.96"), ("16", "11", "8", "6"))):
+    for part, anchor, k, cov, ex in (("a", COVER_A, 5, ("0.92", "0.95", "0.96", "0.96", "0.97"),
+                                      ("17", "11", "8", "6", "4")),
+                                     ("b", COVER_B, 4, ("0.92", "0.95", "0.96", "0.96"), ("17", "11", "8", "6"))):
         ctoks = takes(anchor, 0, *cov)
         etoks = takes(anchor, 2 * k, *ex)
         for i in range(k):
             def n_of(ctx, anchor=anchor, k=k, i=i):
                 return int(ctx.numbers(H.REGISTER, OC, anchor)[k + i])
             fig(reg, f"e12.{part}.cover.{i}", H.REGISTER, OC, anchor, ctoks[i],
-                lambda ctx, n_of=n_of: coverage(ctx, n_of(ctx)),
-                note="P(limit >= 1) of the percentile-bootstrap limit of an SD, 300,000 trials")
+                lambda ctx, n_of=n_of, part=part: coverage(ctx, n_of(ctx), part),
+                note="P(limit >= 1) of the percentile-bootstrap limit of an SD, at the trials that the head states")
             fig(reg, f"e12.{part}.excess.{i}", H.REGISTER, OC, anchor, etoks[i],
-                lambda ctx, n_of=n_of: excess(ctx, n_of(ctx)),
-                note="the mean of 100 (limit - 1), 300,000 trials")
+                lambda ctx, n_of=n_of, part=part: excess(ctx, n_of(ctx), part),
+                note="the mean of 100 (limit - 1), at the trials that the head states")
+        _head(reg, part, anchor, k)
+
+
+def _head(reg, part, anchor, k):
+    """The head of part 12a or 12b: its trials are read (:func:`trials`); its resamples are those of the criterion,
+    and its bound on the Monte Carlo SE holds for the part's coverage rates and mean excesses."""
+    head, first = HEADS[part]
+    take(head, first, "300,000")                 # the trials, a number that the recomputation reads
+    exact(reg, f"e12.{part}.head.resamples", head, take(head, first + 1, "2,000"),
+          lambda ctx: ctx.numbers(H.REGISTER, CRITERION, KAPPA)[1],
+          note="the resamples of the criterion, which the coverage model reads")
+
+    def counts_of(ctx, anchor=anchor, k=k):
+        return [int(v) for v in ctx.numbers(H.REGISTER, OC, anchor)[k:2 * k]]
+    for what, note in (("cover", "the coverage rates: sqrt(p (1 - p) / trials) at the estimate p"),
+                       ("excess", "the mean excesses as shares of the true ratio: the SE of the mean of limit - 1")):
+        fig(reg, f"e12.{part}.head.se.{what}", H.REGISTER, OC, head, take(head, first + 2, "0.001"),
+            lambda ctx, part=part, counts_of=counts_of, what=what: largest_se(ctx, part, counts_of, what), op="<=",
+            note=f"'MC SE at most 0.001': the largest standard error of {note}, over the counts of the part")
 
 
 # --- app.assoc_kappa_se_m: the P-latent cells ------------------------------------------------------

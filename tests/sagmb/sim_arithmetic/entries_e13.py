@@ -22,21 +22,23 @@ Readings of the texts (with the alternative not taken):
   (its alternative 'equivalence-claim rate 0.075 in every rho = 0.2 unit' is 1.5 x that nominal); 'the model of entry
   10' is the law of entry 10's 'Model-based (inference: ...)' parenthesis.  Not entry 10's own nominal, 'equivalence-
   claim rate 0.05 in the rho = 0.2 units of level >= 0.50', a clause of entry 10's 'Nominal (...)' outside that
-  parenthesis (``c4_model.nominal_claim_partial``, the planning convention: no claim in the (0.25, 0.25) unit).  Under
-  that alternative every figure of the entry agrees with the print; under alpha in both units the figures at a floor
-  <= 0.25 that read the (0.25, 0.25) claims are lower and 61 of them change: P(testable | nominal) about 0.936 against
-  the printed 0.95 (0.928 against 0.94 at n_eff 237), R = 1,000 in every cell about 0.55 against 0.58, one (0.50,
-  0.50) unit at 0.075 about 0.906-0.908 against 0.92, both about 0.54 against 0.55.  The figures at a floor of 0.50,
-  where no (0.25, 0.25) unit qualifies, are the same under both.
+  parenthesis (``c4_model.nominal_claim_partial``, the planning convention: no claim in the (0.25, 0.25) unit).  The
+  entry prints the figures of alpha in both units, and every figure agrees.  Under the alternative the figures at a
+  floor <= 0.25 that read the (0.25, 0.25) claims are higher and 52 of them change: P(testable | nominal) about 0.950
+  against the printed 0.94 (0.943 against 0.93 at n_eff 237), R = 1,000 in every cell about 0.58 against 0.55, one
+  (0.50, 0.50) unit at 0.075 about 0.920-0.922 against 0.91, and the J* = 16 ranges of the one-unit and two-unit
+  statements (both (0.50, 0.50) units at J* = 5, 8 and 12, about 0.545, stay at the rounding boundary of the printed
+  0.54).  The figures at a floor of 0.50, where no (0.25, 0.25) unit qualifies, are the same under both.
 * 'one (0.50, 0.50) unit' and 'one (0.25, 0.25) unit' at 0.075 (the low-protection statement and assoc.partial_rule):
   either unit of the pair, rho 0 and rho 0.2, since (D)'s 'in one named or veto row' can be any named row and the
   model draws the two as different units (only the rho = 0.2 unit holds claims).  Not a subset of representative
   units (both (0.50, 0.50) units, the rho = 0 (0.25, 0.25) unit alone).  On the stated draws the J* = 16 lower end of
-  'one (0.25, 0.25) unit at 0.075: 0.38 (0.37-0.38 at J* = 16)' is 0.3647 [0.3630, 0.3664] for the rho = 0 unit at
-  n_eff 237 (agrees) and 0.3612 [0.3595, 0.3630] for the rho = 0.2 unit (changed).  The two units' rates are equal
-  within Monte Carlo error (0.3636 and 0.3641 at 4,800,000 draws each on other seeds), so the readings differ on this
-  figure only through the fixed draws, and it is a boundary figure under both (the rounding boundary 0.365 lies 1.0-1.6
-  SE of 300,000 draws above the two rates).  Every other figure has the same verdict under both readings.
+  'one (0.25, 0.25) unit at 0.075: 0.38 (0.36-0.38 at J* = 16)' is 0.3647 [0.3630, 0.3664] for the rho = 0 unit at
+  n_eff 237 and 0.3612 [0.3595, 0.3630] for the rho = 0.2 unit, and both agree with the printed 0.36.  The two units'
+  rates are equal within Monte Carlo error (0.3636 and 0.3641 at 4,800,000 draws each on other seeds), so the readings
+  differ on this figure only through the fixed draws, and it is a boundary figure under both (the rounding boundary
+  0.365 lies 1.0-1.6 SE of 300,000 draws above the two rates).  Every figure that both readings hold has the same
+  verdict under both.
 * '0.25 being the smallest reliability simulated in arm B' (assoc.partial_rule): the smallest design reliability of
   the entry's units, which are every cell of arm B in sim.assoc_grid.  The 0.25 of 'max(app.assoc_reliability_floor,
   0.25)' that the application conditions of assoc.partial_rule, assoc.decision and assoc.partial and the macro
@@ -44,9 +46,11 @@ Readings of the texts (with the alternative not taken):
   the numbers of the rule key's own rows are read through the entry, not registered (``entries_e11``).
 
 Figures.  A Monte Carlo figure is the share of its draws in which app.assoc_partial_testable is true (Clopper-Pearson
-interval).  A value printed for several n_eff or units is one figure per n_eff and unit; a range has as endpoints the
-results with the smallest and the largest estimate over the units and every n_eff of the J* it names.  'One (0.50,
-0.50) unit' and 'one (0.25, 0.25) unit' range over both units of the pair (rho 0 and rho 0.2; above).  Exact figures:
+interval).  A value printed for several n_eff or units is one figure per n_eff and unit ('0.55 at J* = 5, 8 and 12' of
+the design at R = 1,000: nine figures on the one value), and a value printed for one n_eff is the figure at that n_eff,
+which must be the n_eff of its place in entry 10 (the nominal figures at J* = 16); a range has as endpoints the results
+with the smallest and the largest estimate over the units and every n_eff of the J* it names.  'One (0.50, 0.50) unit'
+and 'one (0.25, 0.25) unit' range over both units of the pair (rho 0 and rho 0.2; above).  Exact figures:
 the unit counts of the entry, of assoc.partial_rule and of sim.assoc_grid; the R that the operating characteristic,
 assoc.partial_rule, sim.assoc_grid and sim.budget restate (those of the named cells); the assessable share of a
 (0.25, 0.25) unit at n_eff 237 (``c4_model.pair_share``); 'from 297 on': the smallest n_eff of entry 10 from which
@@ -191,15 +195,15 @@ def _one(u, base, defect, unit):
 
 
 ALT = "Alternative (floor 0.10): both (0.25, 0.25) units at 0.075: P(testable) = 0.02 at every J*"
-R1000 = ("At R = 1,000 in every cell with the max(floor, 0.25) condition: 0.58 at J* = 5, 8 and 12 and 0.57-0.58 at "
+R1000 = ("At R = 1,000 in every cell with the max(floor, 0.25) condition: 0.55 at J* = 5, 8 and 12 and 0.54-0.55 at "
          "J* = 16 (low resolution), hence R = 2,500 at (0.25, 0.25)")
 LP_HEAD = "Low-protection (sim.replicate_policy (D)), at a floor <= 0.25:"
-LP_ONE50 = ("one (0.50, 0.50) unit at 0.075 leaves P(testable) at 0.92 at J* = 5, 8 and 12 and 0.91-0.92 at J* = 16 "
+LP_ONE50 = ("one (0.50, 0.50) unit at 0.075 leaves P(testable) at 0.91 at J* = 5, 8 and 12 and 0.90-0.91 at J* = 16 "
             "(nominal as above)")
-LP_ONE25 = "one (0.25, 0.25) unit at 0.075: 0.38 (0.37-0.38 at J* = 16)"
-LP_BOTH = "both (0.50, 0.50) units at 0.075: 0.55 (0.52-0.55 at J* = 16)"
+LP_ONE25 = "one (0.25, 0.25) unit at 0.075: 0.38 (0.36-0.38 at J* = 16)"
+LP_BOTH = "both (0.50, 0.50) units at 0.075: 0.54 (0.51-0.54 at J* = 16)"
 LP_F50 = "at a floor of 0.50 (every J*) one (0.50, 0.50) unit at 0.075 leaves it at 0.05 and both at 0.006"
-RULE_LP = ("one (0.50, 0.50) unit at non-coverage 0.075 leaves P(true) at 0.92 against 0.95 at nominal, and one (0.25, "
+RULE_LP = ("one (0.50, 0.50) unit at non-coverage 0.075 leaves P(true) at 0.91 against 0.94 at nominal, and one (0.25, "
            "0.25) unit at 0.075 at 0.38, at a floor <= 0.25 over n_eff 482-964, the planning range at J* = 5")
 
 
@@ -297,7 +301,7 @@ def register(reg):
 
 
 # --- flags (sim.replicate_policy (D)) -----------------------------------------
-NOM = ("At nominal: P(testable) = 0.95 at a floor of 0.10, 0.15 or 0.25 at J* = 5, 8 and 12 and 0.94 / 0.95 / 0.95 at "
+NOM = ("At nominal: P(testable) = 0.94 at a floor of 0.10, 0.15 or 0.25 at J* = 5, 8 and 12 and 0.93 / 0.94 / 0.94 at "
        "n_eff 237 / 297 / 475 at J* = 16; 0.17 at a floor of 0.50 at every J* (low resolution, flagged and printed "
        "with the outcome")
 LOW_RES = {f"floor 0.50: J* = {J}": NOM for J in JS}
@@ -392,9 +396,9 @@ def _nominal(reg):
     hi = lambda ctx: stated_floor(ctx, H.REGISTER, OC, NOM, 15)  # noqa: E731
     for J in (5, 8, 12):
         for i in range(3):
-            fig(reg, f"e13.nominal.j{J}.n{i}", H.REGISTER, OC, NOM, take(NOM, 0, "0.95"),
+            fig(reg, f"e13.nominal.j{J}.n{i}", H.REGISTER, OC, NOM, take(NOM, 0, "0.94"),
                 lambda ctx, J=J, i=i: rate(ctx, "nominal", lo(ctx), design(ctx).neff[J][i]), **_role("nominal"))
-    for i, tok in enumerate(takes(NOM, 7, "0.94", "0.95", "0.95")):
+    for i, tok in enumerate(takes(NOM, 7, "0.93", "0.94", "0.94")):
         fig(reg, f"e13.nominal.j16.n{i}", H.REGISTER, OC, NOM, tok,
             lambda ctx, i=i: rate(ctx, "nominal", lo(ctx), E11.stated_neff(ctx, H.REGISTER, OC, NOM, 10 + i, 16, i)),
             **_role("nominal"))
@@ -416,18 +420,21 @@ def _alternatives(reg):
                 note="the alternative that the entry states", **_role("one_cell"))
 
     def r1000(ctx, J, i=None):
+        """The rate at R = 1,000 in every cell at n_eff i of J*, or its range over the n_eff of J*."""
         if _f(ctx.numbers(H.REGISTER, OC, R1000)[1]) != design(ctx).x_min:
             raise ValueError("the R = 1,000 design states another condition on rel^")
         f = design(ctx).low[0]
         if i is not None:
             return rate(ctx, "r1000", f, design(ctx).neff[J][i])
         return spread(rate(ctx, "r1000", f, ne) for ne in neff_of(ctx, (J,)))
+    note = "the design not chosen: every unit at R = 1,000"
+    takes(R1000, 3, "5", "8", "12")                 # '0.55 at J* = 5, 8 and 12': one value for the nine n_eff
     for J in (5, 8, 12):
         for i in range(3):
-            fig(reg, f"e13.r1000.j{J}.n{i}", H.REGISTER, OC, R1000, take(R1000, 2, "0.58"),
-                lambda ctx, J=J, i=i: r1000(ctx, J, i), note="the design not chosen: every unit at R = 1,000")
-    rng_fig(reg, "e13.r1000.j16", H.REGISTER, OC, R1000, takes(R1000, 6, "0.57", "0.58"), lambda ctx: r1000(ctx, 16),
-            note="the design not chosen: every unit at R = 1,000")
+            fig(reg, f"e13.r1000.j{J}.n{i}", H.REGISTER, OC, R1000, take(R1000, 2, "0.55"),
+                lambda ctx, J=J, i=i: r1000(ctx, J, i), note=note)
+    rng_fig(reg, "e13.r1000.j16", H.REGISTER, OC, R1000, takes(R1000, 6, "0.54", "0.55"), lambda ctx: r1000(ctx, 16),
+            note=note)
 
 
 # --- the low-protection statement -------------------------------------------------------
@@ -435,10 +442,10 @@ def _low_protection(reg):
     lp = lambda ctx: stated_floor(ctx, H.REGISTER, OC, LP_HEAD, 0)  # noqa: E731
     f50 = lambda ctx: stated_floor(ctx, H.REGISTER, OC, LP_F50, 0)  # noqa: E731
     p50, p25 = (0.50, 0.50), (0.25, 0.25)
-    for name, anchor, pair, tok, toks16 in (("one5050", LP_ONE50, p50, take(LP_ONE50, 3, "0.92"),
-                                             takes(LP_ONE50, 7, "0.91", "0.92")),
+    for name, anchor, pair, tok, toks16 in (("one5050", LP_ONE50, p50, take(LP_ONE50, 3, "0.91"),
+                                             takes(LP_ONE50, 7, "0.90", "0.91")),
                                             ("one2525", LP_ONE25, p25, take(LP_ONE25, 3, "0.38"),
-                                             takes(LP_ONE25, 4, "0.37", "0.38"))):
+                                             takes(LP_ONE25, 4, "0.36", "0.38"))):
         what = "one (0.50, 0.50) unit" if pair == p50 else "one (0.25, 0.25) unit"
         for k in range(2):
             for J in (5, 8, 12):
@@ -452,10 +459,10 @@ def _low_protection(reg):
                 **_role("one_cell", f"{what}: J* = 16"))
     for J in (5, 8, 12):
         for i in range(3):
-            fig(reg, f"e13.both5050.j{J}.n{i}", H.REGISTER, OC, LP_BOTH, take(LP_BOTH, 3, "0.55"),
+            fig(reg, f"e13.both5050.j{J}.n{i}", H.REGISTER, OC, LP_BOTH, take(LP_BOTH, 3, "0.54"),
                 lambda ctx, J=J, i=i: rate(ctx, "both5050", lp(ctx), design(ctx).neff[J][i]),
                 **_role("one_cell", f"both (0.50, 0.50) units: J* = {J}"))
-    rng_fig(reg, "e13.both5050.j16", H.REGISTER, OC, LP_BOTH, takes(LP_BOTH, 4, "0.52", "0.55"),
+    rng_fig(reg, "e13.both5050.j16", H.REGISTER, OC, LP_BOTH, takes(LP_BOTH, 4, "0.51", "0.54"),
             lambda ctx: spread(rate(ctx, "both5050", lp(ctx), ne) for ne in neff_of(ctx, (16,))),
             **_role("one_cell", "both (0.50, 0.50) units: J* = 16"))
     # a floor of 0.50, every J*
@@ -479,7 +486,7 @@ def _quotes(reg):
         if {canonical(dz, f) for f in fs} != {dz.low[0]}:
             raise ValueError(f"the floors {fs} do not give the same units and threshold")
         return dz.low[0]
-    for name, pair, tok, what in (("one5050", (0.50, 0.50), take(RULE_LP, 3, "0.92"), "one (0.50, 0.50) unit"),
+    for name, pair, tok, what in (("one5050", (0.50, 0.50), take(RULE_LP, 3, "0.91"), "one (0.50, 0.50) unit"),
                                   ("one2525", (0.25, 0.25), take(RULE_LP, 8, "0.38"), "one (0.25, 0.25) unit")):
         for k in range(2):
             for i in range(3):
@@ -488,6 +495,6 @@ def _quotes(reg):
                                                           rule_floor(ctx), design(ctx).neff[5][i]),
                     note="at the n_eff of J* = 5 (the planning range)", **_role("one_cell", f"{what}: J* = 5"))
     for i in range(3):
-        fig(reg, f"e13.rule.nominal.n{i}", RULE, None, RULE_LP, take(RULE_LP, 4, "0.95"),
+        fig(reg, f"e13.rule.nominal.n{i}", RULE, None, RULE_LP, take(RULE_LP, 4, "0.94"),
             lambda ctx, i=i: rate(ctx, "nominal", rule_floor(ctx), design(ctx).neff[5][i]),
             note="the nominal comparator at the n_eff of J* = 5")

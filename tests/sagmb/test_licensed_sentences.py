@@ -29,8 +29,8 @@
   has no true condition, at the admissible values at which the guard refuses them;
 * marked ``data`` and ``key_files`` (deselected by default; run alone with ``-m key_files``): the drafted F1 key
   files of the planning folder, outside the repository, give 772 sentences in 150 slots, every slot exactly-one in
-  both passes, with C1 447, C2 67,468, C3 690 and C4 360 admissible assignments in the first pass and C1 447,
-  C2 302,380, C3 690 and C4 389 in the pass with constraint points; skipped when the folder is absent.
+  both passes, with C1 447, C2 67,449, C3 690 and C4 360 admissible assignments in the first pass and C1 447,
+  C2 302,361, C3 690 and C4 389 in the pass with constraint points; skipped when the folder is absent.
 
 Run: ``cd repo && python -m pytest -q tests/sagmb/test_licensed_sentences.py``
 """
@@ -857,8 +857,8 @@ def test_cli_check_on_prespecified(monkeypatch, capsys):
 
 
 # ----------------------------------------------------------------------------- drafted F1 key files
-DRAFT_COUNTS = {"C1": (304, 64, 447), "C2": (249, 39, 67468), "C3": (129, 30, 690), "C4": (90, 17, 360)}
-DRAFT_SECOND = {"C1": 447, "C2": 302380, "C3": 690, "C4": 389}     # admissible assignments with constraint points
+DRAFT_COUNTS = {"C1": (304, 64, 447), "C2": (249, 39, 67449), "C3": (129, 30, 690), "C4": (90, 17, 360)}
+DRAFT_SECOND = {"C1": 447, "C2": 302361, "C3": 690, "C4": 389}     # admissible assignments with constraint points
 
 
 @pytest.mark.data
@@ -876,7 +876,7 @@ def test_drafted_key_files_are_exactly_one(draft_key_files):
     assert [r.slot for r in rep.results if not r.pass_ok] == [], sha                 # the first pass
     assert [r.slot for r in rep.results if not r.second.pass_ok] == [], sha          # the pass with constraint points
     assert rep.ok and all(r.ok for r in rep.results)
-    assert (len(rep.declarations.domains), len(rep.declarations.constraints)) == (170, 120), sha
+    assert (len(rep.declarations.domains), len(rep.declarations.constraints)) == (172, 120), sha
     decl = rep.declarations
     sentences = L.parse_sentences(t)
     for ss in sentences.values():                       # the guard accepts every value that the enumeration uses

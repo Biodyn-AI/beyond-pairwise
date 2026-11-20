@@ -1338,6 +1338,9 @@ MANY_11 = [  # (p_fun, q_fun, R, printed at n_eff 482 / 602 / 964)
     (lambda u: 0.075, M.nominal_claim_m_latent, 700, "0.0046 0.0280 0.0050 0.0274 0.0049 0.0283"),
     (lambda u: 0.10, M.nominal_claim_m_latent, 700, "0.0000 0.0000 0.0000 0.0000 0.0000 0.0000"),
     (M.nominal_noncoverage, lambda u: 0.075 if u[3] == 0.2 else 0.0, 700, "0.0214 0.0461 0.0217 0.0466 0.0220 0.0464")]
+# the planning runs of entry 13 took no claim in the (0.25, 0.25) unit (M.nominal_claim_partial); the entry prints its
+# figures at the nominal claim rate in both rho = 0.2 units (0.94, 0.55, 0.91 and 0.54 where these runs give 0.95,
+# 0.58, 0.92 and 0.55), and the arithmetic test recomputes those
 MANY_13 = [  # (p_fun, R_low, printed 10-seed mean at n_eff 602, planning seed, printed at 482 / 602 / 964)
     (M.nominal_noncoverage, 2500, "0.9503", 51, "0.952 0.952 0.952"),
     (lambda u: 0.075 if u[0] == 0.25 else 0.05, 2500, "0.0211", 53, "0.022 0.022 0.022"),
@@ -1440,8 +1443,11 @@ KEY_PHRASES = {   # (key, register entry or None, field or None): phrases that s
         "1.00 / 0.89 / 0.49 at J = 8 / 12 / 16 for J* = 5; 1.00 / 0.90 / 0.49 at J = 5 / 12 / 16 for J* = 8; 1.12 / "
         "1.12 / 0.55 at J = 5 / 8 / 16 for J* = 12; 2.03 / 2.02 / 1.81 at J = 5 / 8 / 12 for J* = 16",
         "The R = 200 arm-G equal pairs at their own level have E_c = 50 up to rounding (to within 1e-12)",
-        "P(kappa_unit >= its true ratio) = 0.90 / 0.94 / 0.97 / 0.96 / 0.96 at 50 / 125 / 250 / 500 / 1,000 assessable"
-        " replicates, with a mean excess of 16% / 11% / 8% / 6% / 4%"],
+        # the entry prints the coverage and the excess of 300,000 trials per count; the planning run of
+        # test_arith_sd_limit_coverage (300-1,000 trials) gave 0.90 / 0.94 / 0.97 / 0.96 / 0.96 and 16% at 50
+        "300,000 trials of 2,000 resamples",
+        "P(kappa_unit >= its true ratio) = 0.92 / 0.95 / 0.96 / 0.96 / 0.97 at 50 / 125 / 250 / 500 / 1,000 assessable"
+        " replicates, with a mean excess of 17% / 11% / 8% / 6% / 4%"],
     ("sim.switch_register", 13, "operating_characteristic"): ["R = 2,500 at (0.25, 0.25) and 1,000 at (0.50, 0.50)"],
     ("assoc.reliability_floor_rule", None, None): ["Candidates: r in {0.10, 0.15, 0.25, 0.50, 0.80}.",
                                                    "(0.25 for r <= 0.25, 0.50 for r = 0.50)"],

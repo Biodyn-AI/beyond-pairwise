@@ -590,7 +590,8 @@ def partial_units(floor: float, R: int = R_B[1], R_low: int | None = R_B[0]) -> 
 
 
 def nominal_claim_partial(u) -> float:
-    """Entry 13 at nominal: equivalence-claim rate 0.05 in the rho = 0.2 unit at (0.50, 0.50), 0 at (0.25, 0.25)."""
+    """The nominal of the planning runs of entry 13: equivalence-claim rate 0.05 in the rho = 0.2 unit at (0.50, 0.50),
+    0 at (0.25, 0.25).  The entry itself takes 0.05 in both rho = 0.2 units."""
     return (0.05 if u[0] >= 0.5 else 0.0) if u[2] == 0.2 else 0.0
 
 

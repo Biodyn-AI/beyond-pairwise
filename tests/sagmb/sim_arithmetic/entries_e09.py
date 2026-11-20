@@ -18,16 +18,25 @@ which (delta/4)^2 = 1; the extension runs when V_MC(B_0) > 1, to B_1 = ceil(f B_
 is set when V_MC(B_1) > 1.  The double-centred sum of squares of the first B rows is s^2 chi2 with (B - 1)(D - 1) df,
 and that of the first B_1 rows adds an independent s^2 chi2 with (B_1 - B_0)(D - 1) df (nested residual spaces), so
 the draws are these two chi-squares.  The scale s is set by the 'need', the B at which E[V_MC] = 1: s^2 = need D /
-(D - 1)^2.  The keys state no need; the figures are taken over the needs of the planning arithmetic (12, 15, 20, 30,
-50 and 80 fold replicates), 400,000 runs each: the bound with the factor f = 1.25 at the need with the largest upper
-limit, the range without it (f = 1) over the same needs.
+(D - 1)^2.  The needs are those that the extension sentence of motifs.b_fold_rule states ('the bound holds at each of
+the needs 20, 30, 50 and 80 fold replicates and the range is taken over them, the need being the B at which E[V_MC] =
+(delta/4)^2'), read from that sentence (:func:`needs`), 400,000 runs each: the bound with the factor f = 1.25 at the
+need with the largest upper limit, the range without it (f = 1) from the smallest to the largest rate over the same
+needs.  The entry's operating characteristic and the application clause of the key state the bound without needs;
+they are read at the needs of that sentence.  On the fixed draws the largest rate without the factor, at the need 80,
+is 0.4856 (95% interval 0.4840-0.4871), a boundary figure: the interval holds the rounding boundary 0.485, so the
+upper end of the printed range, 0.48, agrees within Monte Carlo error only, and the estimate rounds to 0.49.
 
-The application cost figures of motifs.b_fold_rule are sums of the component costs that the key states ('about 29-38
-CPU-h at B_0 = 10 without extension, plus 0.75-0.96 CPU-h per unit of B_0 above 10 and 0.21-0.28 CPU-h per unit of B_1
-above B_0', the base taken at its printed 29 and 38): 'about 48-63 CPU-h at B_0 = 10, ...' with B_1 = 100, compared as
-'about' figures, at the unit of the last nonzero digit of each printed value (:func:`about_resolution`, the convention
-of every 'about' figure of the entry modules), and the no-extension costs ('at B_0 = 50 (59.2-76.5 CPU-h)'), B_1 =
-B_0, as ranges at their printed resolution.
+The application cost figures of motifs.b_fold_rule: the projection 'about 48-63 CPU-h at B_0 = 10, ...' with B_1 =
+100 sums the component costs as its own sentence prints them ('about 29-38 CPU-h at B_0 = 10 without extension, plus
+0.75-0.96 CPU-h per unit of B_0 above 10 and 0.21-0.28 CPU-h per unit of B_1 above B_0', the base taken at its
+printed 29 and 38; the key states no finer cost per unit of B_1), compared as 'about' figures, at the unit of the last
+nonzero digit of each printed value (:func:`about_resolution`, the convention of every 'about' figure of the entry
+modules).  The no-extension costs ('at B_0 = 50 (59.2-76.5 CPU-h)'), B_1 = B_0, are computed from the planning unit
+costs that their own clause states ('a base of 29.274-38.174 CPU-h at B_0 = 10 without extension and 0.7487-0.9587
+CPU-h per unit of B_0 above 10, which the projection below prints rounded'; :func:`planning_costs`), as ranges at
+their printed resolution, and the projection's base 'about 29-38' and unit cost '0.75-0.96' are compared with these
+planning values as their roundings.
 """
 from __future__ import annotations
 
@@ -52,7 +61,6 @@ RULE = "motifs.b_fold_rule"
 LABELS = "motifs.labels"
 METRICS = "sim.motifs_metrics"
 
-NEEDS = (12, 15, 20, 30, 50, 80)        # the needs of the planning arithmetic (fold replicates at E[V_MC] = 1)
 EXTENSION_RUNS = 400_000                # runs per need and factor (the extended runs are >= 300,000)
 
 K_RULE = "k = the smallest integer with P(Bin(N0, 0.9) <= k - 1) >= 0.95"
@@ -61,12 +69,16 @@ LOW_RES = ("P(a candidate B passes) is at most 0.796 for iid datasets at half th
 TARGET = "at the target share it is at most 0.032 (6.5e-5 at 1.5 times it), below 0.10"
 EXT_OC = ("('MC budget not met' at most 0.02 after an uncapped extension at D = 20 and B_0 = 10 in an iid-residual "
           "model")
+NEEDS = "the bound holds at each of the needs 20, 30, 50 and 80 fold replicates and the range is taken over them"
 EXT_RULE = ("(the factor 1.25 keeps P('MC budget not met' after an uncapped extension) <= 0.02 at D = 20 and B_0 = 10 "
-            "in an iid-residual model, against 0.36-0.49 without it)")
+            f"in an iid-residual model, against 0.36-0.48 without it; {NEEDS}, the need being the B at which "
+            "E[V_MC] = (delta/4)^2)")
 EXT_RULE2 = ("('MC budget not met' at most 0.02 after an uncapped extension at D = 20 and B_0 = 10 in an iid-residual "
              "model; higher when B_1 is capped by 100 or B_max)")
 COST = "about 29-38 CPU-h at B_0 = 10 without extension"
 COST_UNITS = "plus 0.75-0.96 CPU-h per unit of B_0 above 10 and 0.21-0.28 CPU-h per unit of B_1 above B_0"
+PLANNING = ("(a base of 29.274-38.174 CPU-h at B_0 = 10 without extension and 0.7487-0.9587 CPU-h per unit of B_0 "
+            "above 10, which the projection below prints rounded)")
 
 
 # ----------------------------------------------------------------------------- order-statistic arithmetic
@@ -144,12 +156,19 @@ def extension_counts(rng: np.random.Generator, D: int, B0: int, factors: tuple, 
     return out
 
 
+def needs(ctx) -> tuple:
+    """The needs, in fold replicates, that the extension sentence of motifs.b_fold_rule states: 'the bound holds at
+    each of the needs 20, 30, 50 and 80 fold replicates and the range is taken over them'."""
+    return tuple(int(v) for v in ctx.numbers(RULE, None, NEEDS))
+
+
 def _extension(ctx, key: str, field: str | None, anchor: str, i: int) -> tuple[dict, float]:
     """The extension figures at the D and B_0 that the passage states (its numbers i and i + 1), with the factor of
-    the extension rule of motifs.b_fold_rule; one shared computation per (D, B_0)."""
+    the extension rule of motifs.b_fold_rule and at the needs of its extension sentence (:func:`needs`); one shared
+    computation per (D, B_0)."""
     D, B0 = (int(v) for v in ctx.numbers(key, field, anchor)[i:i + 2])
     factor = float(ctx.numbers(RULE, None, "extend to B_1 = min(100, B_max, ceil(1.25 B_0 V_MC / (delta/4)^2))")[1])
-    fn = functools.partial(extension_counts, D=D, B0=B0, factors=(factor, 1.0), needs=NEEDS)
+    fn = functools.partial(extension_counts, D=D, B0=B0, factors=(factor, 1.0), needs=needs(ctx))
     counts = ctx.shared(f"e09.extension.d{D}.b{B0}", fn)
     return {(f, n): H.mc_rate(flag, ext) for (f, n), (ext, flag) in counts.items()}, factor
 
@@ -169,11 +188,25 @@ def extension_without(ctx, key, field, anchor, i) -> tuple:
 
 # ----------------------------------------------------------------------------- application cost
 def cost(ctx, b0: int, b1: int) -> tuple[Fraction, Fraction]:
-    """(low, high) CPU-h at B_0 and B_1 >= B_0: the base at B_0 = 10, the units of B_0 above 10 and of B_1 above
-    B_0."""
+    """(low, high) CPU-h of the projection at B_0 and B_1 >= B_0, from the component costs as its sentence prints
+    them: the base at B_0 = 10, the units of B_0 above 10 and of B_1 above B_0."""
     lo, hi, base_b0 = (Fraction(str(v)) for v in ctx.numbers(RULE, None, COST))
     u0_lo, u0_hi, _, u1_lo, u1_hi = (Fraction(str(v)) for v in ctx.numbers(RULE, None, COST_UNITS))
     return (lo + (b0 - base_b0) * u0_lo + (b1 - b0) * u1_lo, hi + (b0 - base_b0) * u0_hi + (b1 - b0) * u1_hi)
+
+
+def planning_costs(ctx) -> tuple:
+    """((low, high) base, (low, high) cost per unit of B_0, the B_0 above which the unit cost counts) of the planning
+    unit costs that motifs.b_fold_rule states: 'a base of 29.274-38.174 CPU-h at B_0 = 10 without extension and
+    0.7487-0.9587 CPU-h per unit of B_0 above 10, which the projection below prints rounded'."""
+    lo, hi, _, u_lo, u_hi, above = (Fraction(str(v)) for v in ctx.numbers(RULE, None, PLANNING))
+    return (lo, hi), (u_lo, u_hi), above
+
+
+def cost_without_extension(ctx, b0: int) -> tuple[Fraction, Fraction]:
+    """(low, high) CPU-h at B_1 = B_0 (no extension) at the planning unit costs (:func:`planning_costs`)."""
+    (lo, hi), (u_lo, u_hi), above = planning_costs(ctx)
+    return lo + (b0 - above) * u_lo, hi + (b0 - above) * u_hi
 
 
 # ----------------------------------------------------------------------------- registration
@@ -370,7 +403,7 @@ def _extension_figures(reg):
                recompute=lambda ctx: extension_bound(ctx, H.REGISTER, OC, EXT_OC, 1))
     reg.figure("e09.rule.extension", key=RULE, anchor=EXT_RULE, printed="0.02", kind="bound", op="<=",
                recompute=lambda ctx: extension_bound(ctx, RULE, None, EXT_RULE, 2))
-    reg.figure("e09.rule.extension.without", key=RULE, anchor=EXT_RULE, printed=("0.36", "0.49"), kind="range",
+    reg.figure("e09.rule.extension.without", key=RULE, anchor=EXT_RULE, printed=("0.36", "0.48"), kind="range",
                recompute=lambda ctx: extension_without(ctx, RULE, None, EXT_RULE, 2))
     reg.figure("e09.rule.extension.application", key=RULE, anchor=EXT_RULE2, printed="0.02", kind="bound", op="<=",
                recompute=lambda ctx: extension_bound(ctx, RULE, None, EXT_RULE2, 1))
@@ -389,11 +422,18 @@ def _costs(reg):
         reg.figure(fid, key=RULE, anchor=anchor, printed=printed, kind="about", resolution=about_resolution(printed),
                    recompute=lambda ctx, a=anchor: cost(ctx, int(ctx.numbers(RULE, None, a)[2]), b1(ctx)),
                    note="the stated component costs summed at B_0 with B_1 = 100")
-    # 'when the projected cost at B_1 = B_0 (no extension) exceeds A_C3, which the planning unit costs give at B_0 = 50
-    # (59.2-76.5 CPU-h) and B_0 = 100 (96.7-124.5 CPU-h)'
+    # 'when the projected cost at B_1 = B_0 (no extension) exceeds A_C3, which the planning unit costs (a base of
+    # 29.274-38.174 CPU-h at B_0 = 10 without extension and 0.7487-0.9587 CPU-h per unit of B_0 above 10, which the
+    # projection below prints rounded) give at B_0 = 50 (59.2-76.5 CPU-h) and B_0 = 100 (96.7-124.5 CPU-h)'
     for fid, anchor, printed in (("e09.cost.no_ext.b0_50", "at B_0 = 50 (59.2-76.5 CPU-h)", ("59.2", "76.5")),
                                  ("e09.cost.no_ext.b0_100", "B_0 = 100 (96.7-124.5 CPU-h)", ("96.7", "124.5"))):
         reg.figure(fid, key=RULE, anchor=anchor, printed=printed, kind="range",
-                   recompute=lambda ctx, a=anchor: cost(ctx, int(ctx.numbers(RULE, None, a)[0]),
-                                                        int(ctx.numbers(RULE, None, a)[0])),
-                   note="the stated base and B_0 unit costs, without extension (B_1 = B_0)")
+                   recompute=lambda ctx, a=anchor: cost_without_extension(ctx, int(ctx.numbers(RULE, None, a)[0])),
+                   note="the planning base and B_0 unit cost that the clause states, without extension (B_1 = B_0)")
+    # 'which the projection below prints rounded': the projection's base and its cost per unit of B_0
+    reg.figure("e09.cost.base", key=RULE, anchor=COST, printed=("29", "38"), kind="about",
+               resolution=about_resolution(("29", "38")), recompute=lambda ctx: planning_costs(ctx)[0],
+               note="the planning base, which the projection prints rounded")
+    reg.figure("e09.cost.unit_b0", key=RULE, anchor=COST_UNITS, printed=("0.75", "0.96"), kind="range",
+               recompute=lambda ctx: planning_costs(ctx)[1],
+               note="the planning cost per unit of B_0, which the projection prints rounded")

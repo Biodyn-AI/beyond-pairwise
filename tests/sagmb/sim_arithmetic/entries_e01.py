@@ -42,6 +42,10 @@ same value:
   sim.cond_generator ('b_j ~ N(0, tau_lat^2/2) shared by the donor's states and u_jk ~ N(0, tau_lat^2/2)'), and its
   cells those of the named cells (their taus, their nbars and their number per nbar and tau, the check cells being
   'the same 30 cells') at the J of the check cells and at those of the rule cells but the J of that exception;
+* the low end of the J = 5 range as the clause after that range restates it ('the low end 0.77 being the value at
+  300,000 replicates per cell'): the smallest fraction of the range that the clause follows, at that range's J; the
+  replicates per cell that the clause states must be the draws per (J, nbar, tau) of this computation (ValueError
+  otherwise, so that a change of the clause is seen);
 * the J = 4 df range: the J of its passage ('because no J = 4 contrast reaches df 4'), at the K of sim.cond_generator
   and the contrast of sim.cond_j_min_size ('of simulated state 1 against the unweighted mean of states 2-4';
   ValueError unless they are the design model's) and the pool share of sim.cond_generator;
@@ -67,6 +71,12 @@ matrix computation (:func:`cr2_df_direct`) on designs of the same stream before 
 passes | nominal) and its label rate are products over the 30 check cells, each at the fraction of its nbar and tau
 (the model has no detection pair and no rho0, and its check cells must number those of the check cells' passage) and
 failing below the decided-fraction floor; their interval is the range of the product over the cells' 95% intervals.
+
+Not recomputed: the 0.777 of the planning run ('the planning run of 2,000 replicates per cell gave 0.777', in the
+clause on the low end).  It describes one run of the planning arithmetic, whose draws the keys do not state, and not a
+quantity that the keys determine; neither its 2,000 replicates per cell nor the '(2,000 replicates per cell)' at the
+head of the passage is read.  The figures of the passage are recomputed at 300,000 draws per cell, the count that the
+clause states for the low end and the least that the comparison rule takes for a Monte Carlo figure.
 """
 from __future__ import annotations
 
@@ -117,7 +127,8 @@ J4_J8 = "P(J = 4 passes and J = 8 fails) = 0.003"
 LABEL5 = "P('size not verified at J = 5' | nominal) = 0.003 at testable fraction 1"
 LABEL5_FRACTIONS = "(0.027 at 0.8, 0.19 at 0.6)"
 TESTABLE_J8 = "1.000 at J >= 8"
-TESTABLE_J5 = "0.78-1.00 at J = 5"
+TESTABLE_J5 = "0.77-1.00 at J = 5"
+LOW_END = "the low end 0.77 being the value at 300,000 replicates per cell"
 CHECK5 = "so P(J = 5 check passes | nominal) = 0.991"
 CHECK5_LABEL = "P('size not verified at J = 5' | nominal) = 0.009"
 AT_LEAST = "P >= 0.90 needs a fraction of at least 0.69"
@@ -637,13 +648,26 @@ def _testable_fractions(reg):
         res, J = _cr2(ctx), oc_j(ctx, TESTABLE_J5, -1)
         j5 = [res[(J, nbar, tau)] for nbar in NBARS for tau in TAUS]
         return min(j5, key=lambda r: r.estimate), max(j5, key=lambda r: r.estimate)
-    reg.figure("e01.testable.j5", key=H.REGISTER, field=OC, anchor=TESTABLE_J5, printed=("0.78", "1.00"),
+    reg.figure("e01.testable.j5", key=H.REGISTER, field=OC, anchor=TESTABLE_J5, printed=("0.77", "1.00"),
                kind="range", recompute=j5_range)
     # the cell of the J = 5 range that the parenthesis names, at the J of that range
     reg.figure("e01.testable.j5.lowest_nbar", key=H.REGISTER, field=OC, anchor="(lowest at nbar 200, tau 0)",
                printed="200", kind="exact", recompute=lambda ctx: _lowest(ctx, oc_j(ctx, TESTABLE_J5, -1))[0])
     reg.figure("e01.testable.j5.lowest_tau", key=H.REGISTER, field=OC, anchor="(lowest at nbar 200, tau 0)",
                printed="0", kind="exact", recompute=lambda ctx: _lowest(ctx, oc_j(ctx, TESTABLE_J5, -1))[1])
+
+    def low_end(ctx):
+        """The low end of the J = 5 range as its clause restates it: the smallest fraction of the range that the
+        clause follows, at that range's J; ValueError unless the replicates per cell that the clause states are the
+        draws per cell of the computation."""
+        r = j5_range(ctx)[0]
+        stated = int(ctx.numbers(H.REGISTER, OC, LOW_END)[1])                   # [0.77, 300,000]
+        if stated != r.draws:
+            raise ValueError(f"the clause states the low end at {stated:,} replicates per cell, the recomputation "
+                             f"has {r.draws:,} draws per cell")
+        return r
+    reg.figure("e01.testable.j5.low_end", key=H.REGISTER, field=OC, anchor=LOW_END, printed="0.77",
+               kind="monte_carlo", recompute=low_end, note="at the replicates per cell that its clause states")
     reg.figure("e01.check5.pass", key=H.REGISTER, field=OC, anchor=CHECK5, printed="0.991", kind="monte_carlo",
                recompute=lambda ctx: _check_pass(ctx, oc_j(ctx, CHECK5)), entry=ENTRY, role="nominal",
                case="J = 5 check", note="at the cells and the R of the check cells")
@@ -678,7 +702,7 @@ def _boundary(reg):
 
 
 def _j_min_size(reg):
-    anchor = "(design arithmetic, equal weights: df 3.15-3.92)"
+    anchor = "(design arithmetic, equal weights: df 3.00-3.92)"
 
     def df_range(ctx):
         """At the J, the contrast and the pool of their passages: 'because no J = 4 contrast reaches df 4' and 'of
@@ -687,5 +711,5 @@ def _j_min_size(reg):
         contrast_model(ctx, J_MIN_SIZE, None, J4_CONTRAST)
         J = int(ctx.numbers(J_MIN_SIZE, None, "because no J = 4 contrast reaches df 4")[0])
         return j4_equal_weight_df_range(J, pool_share(ctx))
-    reg.figure("e01.j4.df_range", key=J_MIN_SIZE, anchor=anchor, printed=("3.15", "3.92"), kind="range",
+    reg.figure("e01.j4.df_range", key=J_MIN_SIZE, anchor=anchor, printed=("3.00", "3.92"), kind="range",
                recompute=df_range, note="smallest and largest df over every J = 4 donor-state design")

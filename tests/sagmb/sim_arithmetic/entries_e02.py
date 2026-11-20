@@ -12,25 +12,33 @@ for its three figures and the licensing probability that it concludes; of the ve
 179 / 430 / 489') for the figure 'at the planning counts'.  The J = 5 cells, whose count the entry does not name,
 take the integer part of 500 x the planning fraction that it names (0.005), as the planning arithmetic reads an
 expected count.  Whether the counts follow from the stated unit L-eligibility is checked by figures of their own: the
-veto-cell fractions, the expected counts and the planning counts as the integer parts of 500 x fraction.  The
-expected counts are 'about' figures of a list that one 'about' governs ('about 179 / 430 / 489', and 'about 179, 430
-and 489 of 500' of the veto cells), compared at the unit, the resolution the list is printed at
-(:func:`list_resolution`: its 430 is a count to the unit like 179 and 489); the unit L-eligibilities of the
-veto-count check, each printed after an 'about' of its own, at the unit of their last nonzero digit
+veto-cell fractions, the expected counts and the planning counts as the integer parts of 500 x fraction, and in the
+entry's veto cells the smallest expected count ('all 42 are >= 50') and the number of veto cells whose expected count
+is at least that 50.  The expected counts are 'about' figures of a list that one 'about' governs ('about 179 / 430 /
+489', and 'about 179, 430 and 489 of 500' of the veto cells), compared at the unit, the resolution the list is
+printed at (:func:`list_resolution`: its 430 is a count to the unit like 179 and 489); the unit L-eligibilities of
+the veto-count check, each printed after an 'about' of its own, at the unit of their last nonzero digit
 (:func:`about_resolution`).
 
 The planning L-testability of the entry ('Inference (planning, application-faithful L reading, unit L-eligibility
-0.53)') is ported from the planning arithmetic: a unit is L-eligible with probability q, independently over donors; a
-state is L-eligible when at least 5 of its J donors are; the contrast is testable when state 1 and at least one other
-state are (df >= 4 taken as given).  q is the stated unit L-eligibility 0.53: in every state of the baseline, factor
-(iii) and S0 named cells and in state 1 of factor (i), read from the inference passage, and in every state of the veto
-cells, read from the veto-count check ('the planning counts 179 / 430 / 489 use the median-pair unit L-eligibility
-0.53').  (The planning arithmetic computed at 0.75 x 0.71 = 0.5325, the TF's and the target's planning L-eligibility at
-the median pair, which no key states; its counts are the integer parts at 0.5325.)  The states that factors (i) and
-(ii) change take planning values that no key states either: 0.50 x 0.71 in states 2-4 of both factors (the TF at
-detection 0.1 and at the smallest depth) and 0.80 in state 1 of factor (ii) (the largest depth); the key states them
-only through the fractions they give (0.958-0.979).  J is that of sim.cond_s1 in its cells and that of the named-cell
-passage in the S0 cells.
+0.5325 = 0.75 x 0.71, ...)') is ported from the planning arithmetic: a unit is L-eligible with probability q,
+independently over donors; a state is L-eligible when at least 5 of its J donors are; the contrast is testable when
+state 1 and at least one other state are (df >= 4 taken as given).  q is the stated unit L-eligibility 0.5325: in every
+state of the baseline, factor (iii) and S0 named cells and in state 1 of factor (i), read from the inference passage,
+and in every state of the veto cells of either detection pair, read from the passage of the figure: from the
+veto-count check for the figures of the operating characteristic ('this computation and the planning counts 179 /
+430 / 489 use the pooled planning unit L-eligibility 0.5325 for both detection pairs, the 18 low-pair veto cells
+included, because no design quantity gives a pair-specific value'), and from the entry's veto cells for the expected
+counts that they state ('computed at the F1 write at the pooled planning unit L-eligibility 0.5325 for both detection
+pairs'), also where the two passages state the same value.  The inference passage states it as the product of the
+planning shares of L-eligible units of the TF and of the target (0.75 x 0.71), which an exact figure of its own
+checks; the two veto passages restate it ('the pooled planning unit L-eligibility 0.5325'), and each restatement is
+an exact figure against that product.  The states that factors (i) and (ii) change take the values that the
+inference passage states ('in the S1 cells of factors (i) and (ii) states 2-4 take 0.50 x 0.71, and state 1 of the
+factor (ii) cells takes 0.80'), read from it: 0.50 x 0.71 in states 2-4 of both factors and 0.80 in state 1 of factor
+(ii); the states that it names must be those of the model, state 1 and the other states of its 4 (ValueError
+otherwise, so that a change of the passage is seen).  J is that of sim.cond_s1 in its cells and that of the
+named-cell passage in the S0 cells.
 
 The one-cell figures: a named cell at 0.075 with the other 23 at 0.05 (all 24 at the fraction the sentence names);
 the licensing probability with one veto cell at 0.075 = P(24 named cells pass | 0.05) x P(no veto in the other 41) x
@@ -61,11 +69,7 @@ RULE = "cond.l_scale_switch"
 S0 = "sim.cond_s0"
 S1 = "sim.cond_s1"
 
-# planning inputs of the states that the S1 factors (i) and (ii) change, which no key states
-Q_TARGET = 0.71                  # the target's unit L-eligibility at the median pair
-Q_TF_LOW = 0.50                  # the TF at detection 0.1 (S1 factor (i)) and at the smallest depth (factor (ii))
-Q_HIGH_DEPTH = 0.80              # a unit at the largest depth (S1 factor (ii), state 1)
-N_STATES = 4
+N_STATES = 4                     # the states of a cell: state 1 and the states 2-4 of the inference passage
 FACTORS_I_III = 3                # the S1 factors (i), (ii) and (iii)
 FACTORS_I_IV = 4                 # with factor (iv), whose cells are no named cells
 
@@ -75,8 +79,13 @@ PASS = "true only if every named cell has upper limit <= 0.075 with decided frac
 DONORS = "a state is L-eligible in a replicate when >= 5 of its donors have an L-eligible unit"
 NAMED_PASS = ("P(24 named cells pass | size 0.05) = 0.998 / 0.993 / 0.978 / 0.932 / 0.847 / 0.591 at L-testable "
               "fraction 1 / 0.9 / 0.8 / 0.7 / 0.6 / 0.5")
-UNIT_Q = "unit L-eligibility 0.53): named-cell fractions 0.958-0.979 give 0.997"
-VETO_Q = "the planning counts 179 / 430 / 489 use the median-pair unit L-eligibility 0.53"
+UNIT_Q = ("unit L-eligibility 0.5325 = 0.75 x 0.71, the planning shares of L-eligible units of the TF and of the "
+          "target; in the S1 cells of factors (i) and (ii) states 2-4 take 0.50 x 0.71, and state 1 of the factor (ii) "
+          "cells takes 0.80): named-cell fractions 0.958-0.979 give 0.997")
+UNIT_Q_PRODUCT = "unit L-eligibility 0.5325 = 0.75 x 0.71"
+VETO_Q = "the planning counts 179 / 430 / 489 use the pooled planning unit L-eligibility 0.5325"
+CELLS_Q = "computed at the F1 write at the pooled planning unit L-eligibility 0.5325 for both detection pairs"
+CELLS_MIN = "all 42 are >= 50"
 VETO_R = "among its first 500 replicates is computed from the design"
 VETO_SET = ("the 42 other S0 cells of sim.cond_s0 with J in {8, 12, 16}, tau in {0, 0.05, 0.10} and rho0 in {0, 0.3} "
             "(J in {8, 12} at nbar in {200, 800} with the median pair and at nbar = 200 with the low pair; J = 16 at "
@@ -146,6 +155,13 @@ def l_fraction(qs, J: int, donors: int) -> float:
     return state_l(J, qs[0], donors) * (1 - float(np.prod([1 - state_l(J, q, donors) for q in qs[1:]])))
 
 
+def unit_l_eligibility(ctx) -> Fraction:
+    """The planning unit L-eligibility as the inference passage states it: the product of the planning shares of
+    L-eligible units of the TF and of the target ('unit L-eligibility 0.5325 = 0.75 x 0.71')."""
+    v = ctx.numbers(H.REGISTER, OC, UNIT_Q_PRODUCT)                     # [0.5325, 0.75, 0.71]
+    return I.as_fraction(v[1]) * I.as_fraction(v[2])
+
+
 def _s1_count(v) -> tuple[int, int, int]:
     """(factor cells, baseline cells, all) of the S1 named cells: 3 factors and 1 baseline per rho0."""
     rho0 = len(v[-3:])
@@ -171,8 +187,16 @@ class Model:
         self.donors = int(ctx.numbers(H.REGISTER, CRITERION, DONORS)[0])
         v = ctx.numbers(H.REGISTER, OC, NAMED_PASS)              # [24, 0.05, six figures, six fractions]
         self.cells, self.nominal = int(v[0]), float(v[1])
-        self.q = float(ctx.numbers(H.REGISTER, OC, UNIT_Q)[0])          # the stated unit L-eligibility
-        self.q_veto = float(ctx.numbers(H.REGISTER, OC, VETO_Q)[-1])    # that of the veto counts
+        # the inference passage: [0.5325, 0.75, 0.71, 2, 4, 0.50, 0.71, 1, 0.80, 0.958, 0.979, 0.997]
+        v = ctx.numbers(H.REGISTER, OC, UNIT_Q)
+        self.q = float(v[0])                                            # the stated unit L-eligibility
+        if (int(v[7]), int(v[3]), int(v[4])) != (1, 2, N_STATES):
+            raise ValueError(f"the inference passage states the values of states {v[3]}-{v[4]} and of state {v[7]}, "
+                             f"the planning model has state 1 and states 2-{N_STATES}")
+        self.q_low = float(v[5] * v[6])         # states 2-4 of the S1 cells of factors (i) and (ii): 0.50 x 0.71
+        self.q_high = float(v[8])               # state 1 of the factor (ii) cells: 0.80
+        self.q_veto = float(ctx.numbers(H.REGISTER, OC, VETO_Q)[-1])    # that of the veto counts, both pairs
+        self.q_cells = float(ctx.numbers(H.REGISTER, VETO, CELLS_Q)[-1])   # that of the entry's veto cells
         s0 = ctx.numbers(H.REGISTER, NAMED, S0_SET)                     # [12, 16, taus, rho0s, nbars]
         self.j_s1 = int(ctx.numbers(S1, None, S1_J)[-1])
         self.j_s0 = int(s0[1])
@@ -191,8 +215,8 @@ class Model:
         if uniform is not None:
             same = (uniform,) * N_STATES
             return [(self.j_s1, same)] * (self.s1_per_kind * (FACTORS_I_III + 1)) + [(self.j_s0, same)] * self.s0_cells
-        q, low = self.q, Q_TF_LOW * Q_TARGET
-        s1 = ((q, low, low, low), (Q_HIGH_DEPTH, low, low, low), (q,) * N_STATES, (q,) * N_STATES)
+        q, low = self.q, (self.q_low,) * (N_STATES - 1)
+        s1 = ((q, *low), (self.q_high, *low), (q,) * N_STATES, (q,) * N_STATES)
         return ([(self.j_s1, qs) for qs in s1 for _ in range(self.s1_per_kind)]
                 + [(self.j_s0, (q,) * N_STATES)] * self.s0_cells)
 
@@ -211,8 +235,10 @@ class Model:
     def veto_fraction(self, J: int, q: float | None = None) -> float:
         return l_fraction((self.q_veto if q is None else q,) * N_STATES, J, self.donors)
 
-    def veto_count(self, J: int) -> float:
-        return self.veto_reps * self.veto_fraction(J)
+    def veto_count(self, J: int, q: float | None = None) -> float:
+        """The expected L-testable count of a veto cell at J, at the unit L-eligibility of the veto-count check
+        unless ``q`` (that of another passage)."""
+        return self.veto_reps * self.veto_fraction(J, q)
 
     def veto_n(self, J: int) -> int:
         """The integer part of the expected count at the stated unit L-eligibility (the derivation of a planning
@@ -365,6 +391,10 @@ def _named(reg):
                printed=("0.958", "0.979"), kind="range", recompute=fractions)
     reg.figure("e02.named.planning", key=H.REGISTER, field=OC, anchor=UNIT_Q, printed="0.997", kind="exact",
                recompute=lambda ctx: Model(ctx).named_pass(), entry=ENTRY, role="nominal", case="named cells")
+    reg.figure("e02.named.unit_l_eligibility", key=H.REGISTER, field=OC, anchor=UNIT_Q_PRODUCT, printed="0.5325",
+               kind="exact", recompute=unit_l_eligibility,
+               note="the product of the planning shares of L-eligible units of the TF and of the target")
+
     def overall(ctx):
         m = Model(ctx)
         return m.named_pass() * m.no_veto(m.counts(ctx, VETO_FR, 6))      # the veto cells at the passage's counts
@@ -376,6 +406,13 @@ def _named(reg):
 
 
 def _veto(reg):
+    def cells_count(ctx, J):
+        """The expected L-testable count of a veto cell at J at the unit L-eligibility that the entry's veto cells
+        state for their counts ('computed at the F1 write at the pooled planning unit L-eligibility 0.5325 for both
+        detection pairs')."""
+        m = Model(ctx)
+        return m.veto_count(J, m.q_cells)
+
     for i, (J, p) in enumerate(((8, "0.36"), (12, "0.86"), (16, "0.98"))):
         reg.figure(f"e02.veto.fraction.j{J}", key=H.REGISTER, field=OC, anchor=VETO_FR, printed=p, kind="exact",
                    recompute=lambda ctx, i=i: Model(ctx).veto_fraction(
@@ -387,21 +424,36 @@ def _veto(reg):
                    resolution=res, recompute=lambda ctx, J=J: Model(ctx).veto_count(J))
         reg.figure(f"e02.veto.count.j{J}.cells", key=H.REGISTER, field=VETO,
                    anchor="about 179, 430 and 489 of 500 at J = 8, 12 and 16", printed=p, kind="about",
-                   resolution=res, recompute=lambda ctx, J=J: Model(ctx).veto_count(J))
+                   resolution=res, recompute=lambda ctx, J=J: cells_count(ctx, J),
+                   note="at the unit L-eligibility that the entry's veto cells state")
 
     for J, p in ((8, "179"), (12, "430"), (16, "489")):
-        # 'the planning counts 179 / 430 / 489 use the median-pair unit L-eligibility 0.53': the counts as the integer
-        # parts of 500 x the fraction at 0.53 (the veto binomials read the counts as the entry names them)
+        # 'the planning counts 179 / 430 / 489 use the pooled planning unit L-eligibility 0.5325 for both detection
+        # pairs': the counts as the integer parts of 500 x the fraction at 0.5325 (the veto binomials read the counts
+        # as the entry names them)
         reg.figure(f"e02.veto.planning_count.j{J}", key=H.REGISTER, field=OC, anchor=VETO_Q, printed=p, kind="exact",
                    recompute=lambda ctx, J=J: Model(ctx).veto_n(J),
                    note="the integer part of the expected L-testable count among 500 at the stated unit L-eligibility")
 
     def smallest_count(ctx):
+        return min(cells_count(ctx, J) for J in Model(ctx).veto_cells)
+    reg.figure("e02.veto.count.min", key=H.REGISTER, field=VETO, anchor=CELLS_MIN, printed="50", kind="bound",
+               op=">=", recompute=smallest_count,
+               note="the smallest expected count of a veto cell, at the unit L-eligibility of its passage")
+
+    def cells_read(ctx):
+        # 'all 42 are >= 50': the veto cells whose expected count is at least the count of the passage
         m = Model(ctx)
-        return min(m.veto_count(J) for J in m.veto_cells)
-    reg.figure("e02.veto.count.min", key=H.REGISTER, field=VETO,
-               anchor="all >= 50 at the median-pair unit L-eligibility", printed="50", kind="bound", op=">=",
-               recompute=smallest_count)
+        least = float(ctx.numbers(H.REGISTER, VETO, CELLS_MIN)[1])        # [42, 50]
+        return sum(k for J, k in m.veto_cells.items() if cells_count(ctx, J) >= least)
+    reg.figure("e02.veto.cells.read", key=H.REGISTER, field=VETO, anchor=CELLS_MIN, printed="42", kind="exact",
+               recompute=cells_read, note="the veto cells with an expected count of at least 50")
+    # the two restatements of the unit L-eligibility ('the pooled planning unit L-eligibility 0.5325'), each against
+    # the product of the planning shares that the inference passage states
+    for fid, field, anchor in (("e02.veto.unit_l_eligibility", OC, VETO_Q),
+                               ("e02.veto.cells.unit_l_eligibility", VETO, CELLS_Q)):
+        reg.figure(fid, key=H.REGISTER, field=field, anchor=anchor, printed="0.5325", kind="exact",
+                   recompute=unit_l_eligibility, note="the planning unit L-eligibility of the inference passage")
     # the figures of the veto-fraction passage, at its counts [0.36, 0.86, 0.98, 8, 12, 16, 179, 430, 489, 500]
     def no_veto(ctx):
         m = Model(ctx)
@@ -446,7 +498,7 @@ def _veto(reg):
         vals = [named * nv / (1 - p_veto(n[J], m.nominal, m.limit)) * (1 - p_veto(n[J], alt, m.limit)) for J in n]
         return min(vals), max(vals)
     reg.figure("e02.licensing", key=H.REGISTER, field=OC,
-               anchor="so the rule licenses scale L with 0.970-0.980 (direct)", printed=("0.970", "0.980"),
+               anchor="so the rule licenses scale L with 0.971-0.980 (direct)", printed=("0.971", "0.980"),
                kind="range", recompute=licensing, entry=ENTRY, role="one_cell", case="veto cells")
 
 

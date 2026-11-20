@@ -276,13 +276,13 @@ def _entry5_oc(reg):
         P = Pool(ctx)
         return (1 - P.veto_int(P.nominal, P.n_cell())) ** int(_nums(ctx, OC5, nv)[2])
     _fig(reg, "e05.veto.no_veto", OC5, nv, "0.9998", no_veto)
-    power = ("one cell at 0.10 / 0.12 / 0.15 caught with 0.31 / 0.72 / 0.98 (0.86 / 0.999 / 1.0 at the model design "
+    power = ("one cell at 0.10 / 0.12 / 0.15 caught with 0.31 / 0.72 / 0.98 (0.85 / 0.999 / 1.0 at the model design "
              "effect 1.66 for 8 pairs)")
     for i, p in enumerate(("0.31", "0.72", "0.98")):
         _fig(reg, f"e05.veto.power.{i}", OC5, power, p,
              lambda ctx, i=i: Pool(ctx).veto_int(_nums(ctx, OC5, power)[i], Pool(ctx).n_cell()))
     _fig(reg, "e05.veto.power_model.de", OC5, power, "1.66", lambda ctx: Pool(ctx).de_model(Pool(ctx).cell_pairs))
-    for i, p in enumerate(("0.86", "0.999", "1.0")):
+    for i, p in enumerate(("0.85", "0.999", "1.0")):
         _fig(reg, f"e05.veto.power_model.{i}", OC5, power, p,
              lambda ctx, i=i: Pool(ctx).veto_int(_nums(ctx, OC5, power)[i],
                                                  Pool(ctx).n_cell(Pool(ctx).de_model(Pool(ctx).cell_pairs))))
@@ -305,16 +305,16 @@ def _entry5_oc(reg):
         return _calls(P, r, [r] * P.cells, r)
     _fig(reg, "e05.one_half_everywhere", OC5, every, "0.017", one_half_everywhere, entry=5, role="one_cell",
          case="1.5 x nominal in the pool")
-    grow = ("P('calls' | 0.06 at n/4 in the pool and every cell, 0.10 at n) = 0.20 (0.51 at 0.09 at n), against 0.61 "
+    grow = ("P('calls' | 0.06 at n/4 in the pool and every cell, 0.10 at n) = 0.20 (0.50 at 0.09 at n), against 0.61 "
             "(0.71) at fullmimic R = 25")
 
     def growing(ctx, full_i, R_full=None):
-        v = _nums(ctx, OC5, grow)            # [0.06, 4, 0.10, 0.20, 0.51, 0.09, 0.61, 0.71, 25]
+        v = _nums(ctx, OC5, grow)            # [0.06, 4, 0.10, 0.20, 0.50, 0.09, 0.61, 0.71, 25]
         P = Pool(ctx)
         return _calls(P, v[0], [v[0]] * P.cells, v[full_i], R_full)
     _fig(reg, "e05.growing", OC5, grow, "0.20", lambda ctx: growing(ctx, 2), entry=5, role="one_cell",
          case="growing non-coverage")
-    _fig(reg, "e05.growing.p009", OC5, grow, "0.51", lambda ctx: growing(ctx, 5))
+    _fig(reg, "e05.growing.p009", OC5, grow, "0.50", lambda ctx: growing(ctx, 5))
     _fig(reg, "e05.growing.r25", OC5, grow, "0.61", lambda ctx: growing(ctx, 2, int(_nums(ctx, OC5, grow)[-1])))
     _fig(reg, "e05.growing.r25_p009", OC5, grow, "0.71", lambda ctx: growing(ctx, 5, int(_nums(ctx, OC5, grow)[-1])))
     one = ("(one mechanism x profile cell at 0.075, the others at 0.05; pooled rate 0.0531 at n_eff 2,319): P(pooled "
@@ -393,8 +393,8 @@ def _entry6_proxy(reg):
         P = pool6(ctx)
         return min(P.pass_int(P.nominal, P.n_pool(s, de=P.de_model(P.pairs * s))) for s in S_MODEL)
     _fig(reg, "e06.model.pass", OC6, model, "0.99", model_pass, kind="bound", op=">=")
-    r200 = "At R = 200: 0.859 at s = 0.5 (0.87 at the continuous limit; low resolution)"
-    _fig(reg, "e06.r200", OC6, r200, "0.859",
+    r200 = "At R = 200: 0.857 at s = 0.5 (0.87 at the continuous limit; low resolution)"
+    _fig(reg, "e06.r200", OC6, r200, "0.857",
          lambda ctx: pool6(ctx).pass_int(pool6(ctx).nominal, pool6(ctx).n_pool(0.5, R=int(_nums(ctx, OC6, r200)[0]))))
     for law in LAWS:
         _fig(reg, f"e06.r200.cont.{law}", OC6, r200, "0.87", lambda ctx, law=law: pool6(ctx).pass_law(
@@ -456,10 +456,10 @@ def _entry6_veto_restore(reg):
          lambda ctx: pool6(ctx).veto_int(pool6(ctx).nominal, pool6(ctx).n_cell()), kind="about",
          resolution=about_resolution("3e-5"))
     v = ("Veto (4 pulse-profile cells; n_eff 290 at 6.9, 1,205 at the model's 1.66): P(no veto | 0.05) = 0.9999; one "
-         "cell at 0.10 / 0.15 caught with 0.30 / 0.98 (0.86 / 1.0 at the model)")
+         "cell at 0.10 / 0.15 caught with 0.31 / 0.98 (0.85 / 1.0 at the model)")
     _fig(reg, "e06.veto.no_veto", OC6, v, "0.9999",
          lambda ctx: (1 - pool6(ctx).veto_int(pool6(ctx).nominal, pool6(ctx).n_cell())) ** pool6(ctx).cells)
-    for i, (p, model) in enumerate((("0.30", False), ("0.98", False), ("0.86", True), ("1.0", True))):
+    for i, (p, model) in enumerate((("0.31", False), ("0.98", False), ("0.85", True), ("1.0", True))):
         def rec(ctx, i=i, model=model):
             P = pool6(ctx)
             rate = _nums(ctx, OC6, v)[7 + i % 2]          # [4, 290, 6.9, 1,205, 1.66, 0.05, 0.9999, 0.10, 0.15, ...]

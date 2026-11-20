@@ -468,14 +468,17 @@ depend. It compares each with the boundary count that its rule key gives (2,061 
 largest FDP SD (0.06935, printed 0.069) or its trigger (s_F1 < 0.453, strict); an expected count is rounded to six
 decimals before the comparison.
 - Entry 1 (`cond.j_min_rule`): the expected testable count (CR2 df >= 4) of each of the 30 check cells at J = 5
-  and J = 16, from the key's design Monte Carlo, computed twice: on the planning stream that the stated fractions
-  come from, and at 300,000 replicates per cell with the seed label and the draws of the arithmetic test's entry
-  module, judged by the whole 95% interval (a cell whose interval straddles the boundary is undecided). A check
-  whose two verdicts differ is `undecided` too.
+  and J = 16, from the key's design Monte Carlo, computed twice: on the stream of the planning run that the key
+  names (2,000 replicates per cell), and at 300,000 replicates per cell with the seed label and the draws of the
+  arithmetic test's entry module, judged by the whole 95% interval (a cell whose interval straddles the boundary is
+  undecided). The key's low end 0.77 of the J = 5 testable fractions is the second computation's value; the
+  planning run gave 0.777. A check whose two verdicts differ is `undecided` too.
 - Entry 2 (`cond.l_scale_switch`): the expected L-testable counts of the 24 named cells, and of the 42 veto cells
   among their first 500 replicates; a veto cell below 50 is not read, and the figures are restated on the cells
-  read. No unit L-eligibility is stated at the low detection pair, so the 18 low-pair veto cells take the
-  median-pair value and the record lists them as `not_computed_at_own_pair`.
+  read. The entry states one unit L-eligibility for both detection pairs, the pooled planning value 0.5325
+  (0.75 x 0.71), because no design quantity gives a pair-specific value; the 18 low-pair veto cells are computed at
+  it, and the record's list `not_computed_at_own_pair` is empty. The list names the cells of a pair only when a
+  caller gives that pair no value; they then take the value of the median pair.
 - Entry 3 (`cond.fdr_claim_rule`): the per-replicate FDP SD of the S4b cells T2 and T3 at J* = 5, 8, 12 and 16 and
   the design effect 10, with |E1(J*)| from the pinned `design_edge_sets.csv`.
 - Entry 6 (`leadlag.theta_s_rule`): the pool share s_F1 of mimic_B_plasma, from the pinned `gene_temporal.parquet`
@@ -613,7 +616,11 @@ The entry modules:
     that the entry states; the J = 5 check as entry 1's Monte Carlo of its testable fractions, computed by the
     code of `entries_e01` on the same shared draws;
   - the profile-clustered Korn-Graubard rule (ii), by Monte Carlo with 300,000 runs per law and fixed seeds;
-  - the joint figures, products whose 95% interval is the other factors times the interval of their (ii) factor;
+  - the joint figures, products whose 95% interval is the other factors times the interval of their (ii) factor.
+    At J* = 5, (iii) is a Monte Carlo factor too: its 95% interval is the range of the check's pass probability
+    over the 95% Clopper-Pearson intervals of the testable fractions, and every J* = 5 product and bound takes the
+    interval from the other factors times the lower limits of (iii) and (ii) to the other factors times their
+    upper limits;
   - the low-resolution case and its fix, the restatements of the boundary clause, and the package not chosen.
 
   Each figure is recomputed at the parameters that its own passage states, also where another passage states the
@@ -640,7 +647,7 @@ The entry modules:
   checked by an exact figure of its own.
 - `entries_e10`: register entry 10 (`assoc.reliability_floor_rule`) at J* = 5, 8, 12 and 16. It also covers the
   figures of entry 10 that `assoc.reliability_floor_rule`, register entries 11-13, `assoc.m_latent_rule` and
-  `assoc.partial_rule` quote: 450 figures in all.
+  `assoc.partial_rule` quote: 447 figures in all.
   - Exact figures: the n_eff of each J* and the caps on it; |E1(J)| from `data/sagmb/tables/design_edge_sets.csv`;
     the unit counts; the exclusion threshold of an equal pair; the assessable counts at a pair's own level; and
     the veto probabilities.
@@ -680,8 +687,8 @@ The entry modules:
   - k_ct follows the clause of `motifs.k_choice` that applies to the dataset. The immune and lung C3 cells use the
     application clause: the states with >= 1% of the C3 cells. An arm-A dataset uses the simulation clause: the
     cell types with >= 1% of the dataset's cells.
-  - The arithmetic is exact rational. Largest remainders break ties in the order the keys state (block_id order;
-    donor id, then state).
+  - The arithmetic is exact rational. Largest remainders break ties in the order the keys state (the string
+    order of block_id, compared by code point; donor id, then state).
   - The design constants that the keys state (the subsample n, the arm-A n and p, k_extra, the 1% of k_ct, the
     run-split minima) are read from the texts.
 - `entries_s1`: the S1 design values that the F1 keys quote and that no other entry module covers, each recomputed

@@ -1,18 +1,20 @@
 """Design values computed from the committed design tables (data/sagmb/tables, the S1 values of the keys) (exact).
 
 * C3 cells (motifs.cells): the in-cap cells of the eligible blocks of the regime-eligible states (10x 3'), immune and
-  lung; the subsample of the stated n (20,000) by largest remainder over the blocks (ties in block_id order); its block
-  sizes, its donor shares (Kish effective number, largest share) and those of all in-cap cells, with the count of
-  in-cap cells that the same clause restates; the within-regime n of three states; the nested subsample of the stated
-  n (60,000), whose n_b do not exceed N_b in any block.
+  lung; the subsample of the stated n (20,000) by largest remainder over the blocks (ties in the string order of
+  block_id); its block sizes, its donor shares (Kish effective number, largest share) and those of all in-cap cells,
+  with the count of in-cap cells that the same clause restates; the within-regime n of three states; the nested
+  subsample of the stated n (60,000), whose n_b do not exceed N_b in any block.
 * C3 network objects: |U| and |T| of each dataset's universe U and |C| = |T| (|U| - 1) - |T| (|T| - 1) / 2
   (motifs.objects); K = floor(kappa |T| + 1/2) at the kappa grid (motifs.budget); k_ct = the number of states with >= 1%
   of the C3 cells (the subsample's n_b in immune, the in-cap cells in lung) and the smallest and largest immune state
   share, x 100 and exact (motifs.k_choice); the immune E_ref base rate in C (n_pairs of the E_ref row of
-  design_edge_sets.csv at the universe threshold of motifs.objects) and the expected reference pairs among the K pairs
-  at the primary kappa (motifs.precision); the C3 application-like scale of sim.design_inputs: |U|, |T| and the
-  donors of the immune U row (its donors with an eligible 10x 3' block in the analysis states, which the key's
-  'donors with 3' cells in the analysis states; S1 values of design_universe' quotes).
+  design_edge_sets.csv at the universe threshold of motifs.objects, which the key calls the directed (TF, target)
+  pairs of E_ref; the table holds one count, so only the count is compared) and the expected reference pairs among the
+  K pairs at the primary kappa (motifs.precision); the C3 application-like scale of sim.design_inputs: |U|, |T| and
+  the donors of the immune U row (its donors with an eligible 10x 3' block in the analysis states, which the key
+  states as '20 donors with an eligible 3' block in the analysis states, the n_donors of the U row; S1 values of
+  design_universe').
 * C3 design inputs (sim.motifs_real_design_inputs): the TF and non-TF counts of the immune universe U and the
   ceil(0.1 |T_U|) TFs of s_hub; L_c and sigma_c = ln(q75 / q25) / 1.349 per state (design_libraries.csv); arm A's donor
   x state counts, the subsample's counts rescaled to the stated 4,000 by largest remainder over the groups (ties by
@@ -34,8 +36,9 @@
 * sim.motifs_generator: the arm-M type counts at n = 2,000, k0 + 1 types with shares proportional to 0.6^c (0.6 as
   printed, exact), by largest remainder (ties by type); the arc counts 15|T| and 1.5|T| at the |T| it names
   (unrounded: the comparison rule rounds 1.5 x 163 = 244.5 half up) and the arm-A |T| it names (that of
-  sim.motifs_tier1, from design_universe.csv); the immune analysis states (design_universe.csv) and the arm-A donors
-  that it names.
+  sim.motifs_tier1, from design_universe.csv); its rounding clause ('each arc count rounded half up (1.5 x 163 = 244.5
+  gives 245)'): the factor, the product, its rounding half up and the |T|; the immune analysis states
+  (design_universe.csv) and the arm-A donors that it names.
 * sim.cond_generator: S = the median over the immune analysis states of the state median lib_decontx_nondom;
   sim.cond_s1: the largest and the smallest of these state medians, at the states it names; cond.eligibility: the
   lung donors (n_donors of the lung U row).
@@ -53,9 +56,10 @@
   statistic (flagged).
 
 Every largest remainder is computed in exact rational arithmetic, so that equal remainders tie exactly and the order
-the key states decides them: block_id order (motifs.cells; the row order of design_blocks.csv) and donor id, then
-state (sim.motifs_real_design_inputs (iv)), each in the code-point order of the strings as design_blocks.csv writes
-them ('TSP10|...' before 'TSP2|...').
+the key states decides them: 'the string order of block_id, compared by code point, not in the numeric order of the
+donor number' (motifs.cells; the row order of design_blocks.csv) and donor id, then state
+(sim.motifs_real_design_inputs (iv)), each in the code-point order of the strings as design_blocks.csv writes them
+('TSP10|...' before 'TSP2|...').
 
 The committed tables are read through ``sagmb.data.pinning.pinned_path`` once data/sagmb/tables/sim_design_inputs.csv
 exists (the pinning step writes it before F1): a table that it does not list, or whose SHA-256 or rows differ from
@@ -233,6 +237,8 @@ def largest_remainder(weights, total: int) -> np.ndarray:
 
 
 def c3_blocks(dataset: str) -> pd.DataFrame:
+    """The eligible 10x 3' blocks of the dataset's regime-eligible states, in the string order of block_id, compared
+    by code point (the order in which motifs.cells breaks the ties of its largest remainder)."""
     b = table("design_blocks.csv")
     b = b[(b.dataset == dataset) & (b.stratum == "3p") & b.eligible & b.regime_eligible]
     return b.sort_values("block_id").reset_index(drop=True)
@@ -542,7 +548,7 @@ def _c3_objects(reg):
             # K = floor(kappa |T| + 1/2) at the i-th kappa of the grid
             _fig(reg, f"design.motifs_budget.{ds}.kappa{kappa}", K_BUDGET, kk, p,
                  lambda ctx, d=ds, i=i: half_up(I.as_fraction(ctx.numbers(K_BUDGET, None, KAPPAS)[i]) * universe(d)[1]))
-    kc = "(S1 values: immune 10, whose states hold 2.34% to 21.67% of the C3 cells; lung 8)"
+    kc = "(S1 values: immune 10, whose states hold 2.35% to 21.67% of the C3 cells; lung 8)"
 
     def k_ct(ctx, ds: str) -> int:
         return k_ct_of(ctx, c3_state_cells(ctx, ds))
@@ -551,7 +557,7 @@ def _c3_objects(reg):
         n = c3_state_cells(ctx, "immune")
         return Fraction(100 * int(n.min()), int(n.sum())), Fraction(100 * int(n.max()), int(n.sum()))
     _fig(reg, "design.k_choice.immune", K_CHOICE, kc, "10", lambda ctx: k_ct(ctx, "immune"))
-    _fig(reg, "design.k_choice.immune.shares", K_CHOICE, kc, ("2.34", "21.67"), shares, kind="range",
+    _fig(reg, "design.k_choice.immune.shares", K_CHOICE, kc, ("2.35", "21.67"), shares, kind="range",
          note="100 x the smallest and the largest state share of the 20,000 C3 cells, exact")
     _fig(reg, "design.k_choice.lung", K_CHOICE, kc, "8", lambda ctx: k_ct(ctx, "lung"))
     pr = ("(the immune E_ref base rate in C is 17,110 / 8,004,645 = 0.21%, S1 values, so a random top-K of 7,850 pairs "
@@ -567,6 +573,9 @@ def _c3_objects(reg):
         return half_up(I.as_fraction(ctx.numbers(PRECISION, None, PRIMARY_KAPPA)[0]) * universe()[1])
     _fig(reg, "design.precision.e_ref", PRECISION, pr, "17,110", ref,
          note="n_pairs of the E_ref row at the universe threshold of motifs.objects")
+    _fig(reg, "design.precision.e_ref.directed", PRECISION,
+         "the 17,110 are the directed (TF, target) pairs of E_ref (shared.edge_sets)", "17,110", ref,
+         note="the same n_pairs, which the clause calls directed (TF, target) pairs")
     _fig(reg, "design.precision.C", PRECISION, pr, "8,004,645", lambda ctx: c_immune())
     _fig(reg, "design.precision.base_rate", PRECISION, pr, "0.21", lambda ctx: Fraction(100 * ref(ctx), c_immune()))
     _fig(reg, "design.precision.K", PRECISION, pr, "7,850", top_k)
@@ -574,8 +583,8 @@ def _c3_objects(reg):
     _fig(reg, "design.precision.expected", PRECISION, pr, "17",
          lambda ctx: Fraction(top_k(ctx) * ref(ctx), c_immune()), kind="about", resolution=1,
          note="the expected E_ref pairs among K pairs drawn from C")
-    scale = ("(immune U: 10,590 genes and 785 TFs at detection 0.10, and 20 donors with 3' cells in the analysis "
-             "states; S1 values of design_universe)")
+    scale = ("(immune U: 10,590 genes and 785 TFs at detection 0.10, and 20 donors with an eligible 3' block in the "
+             "analysis states, the n_donors of the U row; S1 values of design_universe)")
     _fig(reg, "design.design_inputs.genes", DESIGN_INPUTS, scale, "10,590", lambda ctx: universe()[0])
     _fig(reg, "design.design_inputs.tfs", DESIGN_INPUTS, scale, "785", lambda ctx: universe()[1])
     _fig(reg, "design.design_inputs.donors", DESIGN_INPUTS, scale, "20", lambda ctx: universe_donors(),
@@ -644,10 +653,10 @@ def _inputs(reg):
     for i, (state, p) in enumerate(counts):
         _fig(reg, f"design.arm_a.state.{i}", INPUTS, f"{state} {p}", p,
              lambda ctx, st=state: int(arm(ctx).groupby("state").nA.sum()[state_key(st)]))
-    shares = ("(S1 values in the same order: 0.2167, 0.1888, 0.1587, 0.1184, 0.0860, 0.0786, 0.0574, 0.0459, 0.0260, "
-              "0.0234)")
+    shares = ("(S1 values in the same order: 0.2167, 0.1888, 0.1587, 0.1184, 0.0860, 0.0787, 0.0574, 0.0459, 0.0260, "
+              "0.0235)")
     for i, (state, _) in enumerate(counts):
-        p = ("0.2167", "0.1888", "0.1587", "0.1184", "0.0860", "0.0786", "0.0574", "0.0459", "0.0260", "0.0234")[i]
+        p = ("0.2167", "0.1888", "0.1587", "0.1184", "0.0860", "0.0787", "0.0574", "0.0459", "0.0260", "0.0235")[i]
         _fig(reg, f"design.inputs.share.{i}", INPUTS, shares, p,
              lambda ctx, st=state: float(state_shares(n_sub(ctx))[state_key(st)]))
 
@@ -827,6 +836,21 @@ def _others(reg):
             ctx.numbers(GENERATOR, None, arcs)[f_i]) * int(ctx.numbers(GENERATOR, None, arcs)[t_i]), tables=False)
     # the |T| of the second pair is arm A's, which sim.motifs_tier1 derives from the table
     _fig(reg, "design.generator.arm_a_T", GENERATOR, arcs, "163", lambda ctx: tier1_dims(ctx)[2],
+         note="the arm-A |T| of sim.motifs_tier1, round(p |T_U| / |U|) half up (design_universe.csv)")
+    # the rounding clause, [1.5, 163, 244.5, 245]: its factor (that of the TF->TF arcs, '1.5|T|'), the product of its
+    # own factor and |T|, and the rounding half up of that product
+    half = "each arc count rounded half up (1.5 x 163 = 244.5 gives 245)"
+
+    def product(ctx):
+        factor, t = ctx.numbers(GENERATOR, None, half)[:2]
+        return I.as_fraction(factor) * int(t)
+    _fig(reg, "design.generator.arcs.half_up.factor", GENERATOR, half, "1.5",
+         lambda ctx: I.as_fraction(ctx.numbers(GENERATOR, None, arcs)[1]), tables=False,
+         note="the factor of the TF->TF arcs, 1.5|T|")
+    _fig(reg, "design.generator.arcs.half_up.product", GENERATOR, half, "244.5", product, tables=False)
+    _fig(reg, "design.generator.arcs.half_up.count", GENERATOR, half, "245", lambda ctx: half_up(product(ctx)),
+         tables=False, note="floor(x + 1/2) of the product, the rounding that the clause states")
+    _fig(reg, "design.generator.arcs.half_up.T", GENERATOR, half, "163", lambda ctx: tier1_dims(ctx)[2],
          note="the arm-A |T| of sim.motifs_tier1, round(p |T_U| / |U|) half up (design_universe.csv)")
     s = "(design_libraries.csv, 3p rows; S1 value 4,545.5)"
     _fig(reg, "design.cond_generator.S", COND_GEN, s, "4,545.5",
