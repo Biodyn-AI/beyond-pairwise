@@ -58,12 +58,19 @@ src/sagmb/
   cond/unit.py         C1: grouped jackknife variance, unit statistic, donor-state value
   cond/stage2.py       C1: moment tau^2, CR2 covariance, Satterthwaite t, TREAT, HTZ omnibus, many-edge kernel
   cond/multiplicity.py C1: interval-null screen (BH or BY, Holm), point-null family, false-call counts
+  cond/naive.py        C1: cell-level tests M0 and M0b, the size-distortion formula, the E5a decomposition
+  cond/comparators.py  C1: comparators M1, PB1, HKSJ, cluster wild bootstrap, sign-flip test M3, memento wrapper
   sim/labels.py        cell ids and random-number stream labels in the grammar of sim.streams
   sim/store.py         replicate records of a design cell (part files, resume by replicate, run loop with shards)
   sim/summary.py       labels of the Monte Carlo rates, replicate bootstrap, paired differences, counts
   sim/cond/design.py   the 463 design cells of the C1 simulation with their replicate counts and analysis plans
   sim/cond/inputs.py   design values of the C1 simulator from the pinned inputs (libraries, detection and
                        reliability targets, E1 incidence, plasmode profiles)
+  sim/cond/calibrate.py, generator.py, truth.py   calibration table, simulated datasets, true estimands
+  sim/cond/replicate.py, tables.py   every planned method on one dataset; the summary tables of sim.cond_metrics
+  sim/cond/s4a.py, s4b.py, s5.py, s6.py   the scenarios with their own generator or analysis
+  sim/cond/rules.py    the three C1 switching rules as functions of the simulation tables
+  sim/cond/run.py, __main__.py   command line of the C1 simulation
   sim/intervals.py     Monte Carlo intervals of shared.mc_interval, its count tables, half-up decimal rounding
   sim/c4_model.py      C4 operating-characteristic model shared by register entries 10-13 of sim.switch_register
   sim/design_thresholds.py design-threshold checks of sim.replicate_policy (D)
@@ -894,6 +901,28 @@ cd repo && PYTHONPATH=src python -m pytest -q tests/sagmb/test_cond_stats.py tes
   tests/sagmb/test_cond_stage2.py tests/sagmb/test_cond_multiplicity.py tests/sagmb/test_sim_labels.py \
   tests/sagmb/test_sim_store.py tests/sagmb/test_sim_summary.py tests/sagmb/test_sim_cond_design.py
 ```
+
+The C1 simulation (key `sim.cond_sequencing`; outputs under `../outputs/sagmb/sim/cond/`, summary tables in
+`data/sagmb/tables/`). Every command can be given again after an interruption: stored truths and replicates
+are kept.
+
+```bash
+cd repo && export PYTHONPATH=src
+python -m sagmb.sim.cond calibrate                  # step 0 and the truths of step 1 (one process)
+python -m sagmb.sim.cond run --step 1 --shard 0/2   # first process
+python -m sagmb.sim.cond run --step 1 --shard 1/2   # second process
+python -m sagmb.sim.cond status --step 1            # at any time
+python -m sagmb.sim.cond tables --step 1
+python -m sagmb.sim.cond jstar                      # provisional donor minimum from the S0 records
+python -m sagmb.sim.cond calibrate --step 3         # S4b and S5 prepared at that value (one process)
+python -m sagmb.sim.cond run --step 3 --shard 0/2
+python -m sagmb.sim.cond run --step 3 --shard 1/2
+python -m sagmb.sim.cond tables --step 3
+python -m sagmb.sim.cond timing                     # wall time per replicate and projected CPU-hours
+```
+
+`run --limit N` stores only the first N replicates of each selected cell. Tests of the simulator:
+`python -m pytest -q tests/sagmb -k "sim_cond or cond_naive or cond_comparators"`.
 
 Membership lists of the edge sets (one-gene indicators and design quantities only; no count matrix is read):
 
