@@ -23,7 +23,7 @@ from sagmb.sim.cond import design as D
 SIM = PRESPECIFIED["sim"]
 COUNTS = {"s0": 228, "s1": 15, "s2": 3, "s2b": 12, "s3": 82, "s4a": 2, "s4b": 4, "s5": 3, "s6": 8, "comp": 2,
           "run": 12, "misspec": 8, "dvar": 84}
-DATASETS = {"s0": 498_000, "s1": 39_000, "s2": 3_000, "s2b": 6_000, "s3": 43_000, "s4a": 400, "s4b": 4_200,
+DATASETS = {"s0": 498_000, "s1": 39_000, "s2": 3_000, "s2b": 6_000, "s3": 43_000, "s4a": 400, "s4b": 4_383,
             "s5": 3_000, "s6": 4_000, "comp": 2_000, "run": 12_000, "misspec": 8_000, "dvar": 168_000}
 REF = "J=16,nbar=200,tau=0.05,rho0=0.3,pair=median"       # a named scale-L cell of S0 that every method reads
 
@@ -56,9 +56,9 @@ def test_ids_unique_in_a_family_and_labels_unique_over_the_study():
         assert all(c.label(r) == f"{c.stem}.rep{r:04d}" for r in (0, 1, c.R // 2, c.R - 1))
     # every label of the study in the form checked above, then the labels of 11 families as the helper writes them
     stems = [(c.stem, c.R) for c in D.cells()]
-    assert len({f"{stem}.rep{r:04d}" for stem, R in stems for r in range(R)}) == D.n_datasets() == 790_600
+    assert len({f"{stem}.rep{r:04d}" for stem, R in stems for r in range(R)}) == D.n_datasets() == 790_783
     small = [c for c in D.cells() if c.scenario not in ("s0", "dvar")]
-    assert len({c.label(r) for c in small for r in range(c.R)}) == sum(c.R for c in small) == 124_600
+    assert len({c.label(r) for c in small for r in range(c.R)}) == sum(c.R for c in small) == 124_783
     arms = [{c.value("arm") for c in D.cells(s)} for s in no_token]
     assert sum(map(len, arms)) == len(set.union(*arms)) == 8          # full ... gamma are distinct
 
@@ -152,7 +152,7 @@ def test_scale_l_named_and_veto_cells():
 def test_fdr_claim_cells():
     named = D.rule_cells(D.FDR_CLAIM, "named")
     assert [(c.scenario, c.cell_id, c.R) for c in named] == \
-        [("s4b", "T0", 2000), ("s4b", "T1", 2000), ("s4b", "T2", 100), ("s4b", "T3", 100), ("s5", "arm=null", 2000)]
+        [("s4b", "T0", 2000), ("s4b", "T1", 2000), ("s4b", "T2", 255), ("s4b", "T3", 128), ("s5", "arm=null", 2000)]
     assert [c.cell_id for c in D.rule_cells(D.FDR_CLAIM, "veto")] == ["arm=null"]
     assert all(x.method == "M2-O" and x.n == c.R and x.cls == "D" for c, x in D.rule_rows(D.FDR_CLAIM))
     assert len(D.rule_rows(D.FDR_CLAIM)) == 5 and sum(len(D.rule_rows(rule)) for rule in D.RULES) == 221
@@ -238,7 +238,7 @@ def test_method_cell_sets():
 # ----------------------------------------------------------------------------- datasets and sequencing
 def test_number_of_replicate_datasets():
     assert {s: D.n_datasets(s) for s in D.SCENARIOS} == DATASETS
-    assert D.n_datasets() == sum(DATASETS.values()) == 790_600
+    assert D.n_datasets() == sum(DATASETS.values()) == 790_783
 
 
 def test_sequencing_steps():

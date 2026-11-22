@@ -326,11 +326,16 @@ def _s4a() -> list[Cell]:
     return [_cell("s4a", (("cell", name),), 200, _m2(("O",), 200, "P"), cell_id=name) for name in ("A", "B")]
 
 
+S4B_CAP_R = {"T2": 255, "T3": 128}  # decision row sim_cap_01 (the key text states 100 each)
+
+
 def _s4b() -> list[Cell]:
-    """Truth cells T0 and T1 (R = 2,000) and T2 and T3 (R = 100) on scale O: the named cells of
+    """Truth cells T0 and T1 (R = 2,000), T2 (R = 255) and T3 (R = 128) on scale O: the named cells of
     ``cond.fdr_claim_rule``, class D."""
     out = []
-    for name, R in (("T0", 2000), ("T1", 2000), ("T2", 100), ("T3", 100)):
+    # sim.cond_s4b states R = 100 for T2 and T3; the decision row sim_cap_01, written with the F1 sections,
+    # raises them to 255 and 128 for both families
+    for name, R in (("T0", 2000), ("T1", 2000), ("T2", S4B_CAP_R["T2"]), ("T3", S4B_CAP_R["T3"])):
         rows = [Row("M2-O", "O", R, "D", (Role(FDR_CLAIM, "named"),))]
         out.append(_cell("s4b", (("truth", name),), R, rows, cell_id=name))
     return out
