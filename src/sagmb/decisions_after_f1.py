@@ -9,6 +9,8 @@ Three kinds of rows, told apart by the prefix of their id:
   simulated number, a table or a claim.
 
 Every row carries its own date.  A row says whether it was written before or after the output it concerns existed.
+The ``int_`` and ``dev_`` rows of a component are held in a file of their own (``decisions_after_f1_c1.py`` for C1)
+and written with this module.
 
     python -m sagmb.decisions write after_f1
 """
@@ -71,4 +73,8 @@ AUTHOR_DEVIATIONS = [
 
 
 def rows() -> list[dict]:
-    return [dict(id=i, date=d, status=s, item=it, note=n) for i, d, s, it, n in PROCEDURE + AUTHOR_DEVIATIONS]
+    """The rows of the module: the procedure, the author's deviations, then the rows of each component
+    (C1: ``decisions_after_f1_c1``)."""
+    from . import decisions_after_f1_c1 as c1
+    out = [dict(id=i, date=d, status=s, item=it, note=n) for i, d, s, it, n in PROCEDURE + AUTHOR_DEVIATIONS]
+    return out + c1.rows()
