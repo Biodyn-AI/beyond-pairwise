@@ -51,6 +51,8 @@ src/sagmb/
   data/states.py       cell_type -> analysis state (state map, excluded states, regime eligibility)
   data/marginals.py    stage S1: one-gene marginals, design tables and the gate-G1 design summary
   data/pinning.py      pinned simulation inputs: sim_design_inputs.csv, internal-disk copies, verified reader
+  data/design_sets.py  membership lists of the edge sets (E_ref, E1 at every donor-count candidate, lung pairs) with
+                       their eligible edge-states, donors and label blocks, from one-gene indicators
   leadlag/pseudotime.py stage S1: lineage cells, gene split, DPT on ordering genes, half-sample DPTs
   cond/stats.py        C1: within-block statistics of a gene pair on scales O, D, L and L2; Fisher z
   cond/unit.py         C1: grouped jackknife variance, unit statistic, donor-state value
@@ -60,6 +62,8 @@ src/sagmb/
   sim/store.py         replicate records of a design cell (part files, resume by replicate, run loop with shards)
   sim/summary.py       labels of the Monte Carlo rates, replicate bootstrap, paired differences, counts
   sim/cond/design.py   the 463 design cells of the C1 simulation with their replicate counts and analysis plans
+  sim/cond/inputs.py   design values of the C1 simulator from the pinned inputs (libraries, detection and
+                       reliability targets, E1 incidence, plasmode profiles)
   sim/intervals.py     Monte Carlo intervals of shared.mc_interval, its count tables, half-up decimal rounding
   sim/c4_model.py      C4 operating-characteristic model shared by register entries 10-13 of sim.switch_register
   sim/design_thresholds.py design-threshold checks of sim.replicate_policy (D)
@@ -890,6 +894,17 @@ cd repo && PYTHONPATH=src python -m pytest -q tests/sagmb/test_cond_stats.py tes
   tests/sagmb/test_cond_stage2.py tests/sagmb/test_cond_multiplicity.py tests/sagmb/test_sim_labels.py \
   tests/sagmb/test_sim_store.py tests/sagmb/test_sim_summary.py tests/sagmb/test_sim_cond_design.py
 ```
+
+Membership lists of the edge sets (one-gene indicators and design quantities only; no count matrix is read):
+
+```bash
+cd repo && PYTHONPATH=src python -m sagmb.data.design_sets build   # writes ../outputs/sagmb/design_sets/
+cd repo && PYTHONPATH=src python -m sagmb.data.design_sets check   # every count against design_edge_sets.csv
+cd repo && PYTHONPATH=src python -m pytest -q tests/sagmb/test_design_sets.py tests/sagmb/test_sim_cond_inputs.py
+```
+
+With `-m data` the last command also compares the values that the F1 keys print (set sizes, library
+quantities, quantiles) with the pinned inputs.
 
 The reference values of the stage-2 tests come from the R package clubSandwich
 (`tests/sagmb/fixtures/cond_stage2/make_fixtures.R` writes `clubsandwich_cr2.json`; the tests read the JSON and
