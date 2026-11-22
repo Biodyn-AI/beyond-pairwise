@@ -11,6 +11,13 @@ import os
 import sys
 from pathlib import Path
 
+# Thread caps for the whole session, set before any test module imports numba: a module with compiled kernels
+# (sagmb.cond) is collected before the modules that set these caps themselves, and numba refuses a change of
+# NUMBA_NUM_THREADS once its threads run.
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
+           "NUMEXPR_NUM_THREADS", "NUMBA_NUM_THREADS"):
+    os.environ.setdefault(_v, "2")
+
 import pytest
 
 SRC = Path(__file__).resolve().parents[2] / "src"

@@ -52,6 +52,14 @@ src/sagmb/
   data/marginals.py    stage S1: one-gene marginals, design tables and the gate-G1 design summary
   data/pinning.py      pinned simulation inputs: sim_design_inputs.csv, internal-disk copies, verified reader
   leadlag/pseudotime.py stage S1: lineage cells, gene split, DPT on ordering genes, half-sample DPTs
+  cond/stats.py        C1: within-block statistics of a gene pair on scales O, D, L and L2; Fisher z
+  cond/unit.py         C1: grouped jackknife variance, unit statistic, donor-state value
+  cond/stage2.py       C1: moment tau^2, CR2 covariance, Satterthwaite t, TREAT, HTZ omnibus, many-edge kernel
+  cond/multiplicity.py C1: interval-null screen (BH or BY, Holm), point-null family, false-call counts
+  sim/labels.py        cell ids and random-number stream labels in the grammar of sim.streams
+  sim/store.py         replicate records of a design cell (part files, resume by replicate, run loop with shards)
+  sim/summary.py       labels of the Monte Carlo rates, replicate bootstrap, paired differences, counts
+  sim/cond/design.py   the 463 design cells of the C1 simulation with their replicate counts and analysis plans
   sim/intervals.py     Monte Carlo intervals of shared.mc_interval, its count tables, half-up decimal rounding
   sim/c4_model.py      C4 operating-characteristic model shared by register entries 10-13 of sim.switch_register
   sim/design_thresholds.py design-threshold checks of sim.replicate_policy (D)
@@ -859,6 +867,33 @@ values are frozen at two points:
 
 Every stage after a freeze refuses to run if the frozen values changed, unless the change is recorded as a dated
 `post_hoc` row in the log. Looks at application data before a freeze are disclosed as `pre_freeze_look` rows.
+
+### Work after the F1 freeze
+
+The decision row `proc_after_f1` (row module `after_f1`, `src/sagmb/decisions_after_f1.py`;
+`python -m sagmb.decisions write after_f1`, also part of `write all`) states how the work after F1 is done.
+
+- The scientific content of the F1 keys is implemented as written.
+- The F1 texts that prescribe enforcement of the process by code are not implemented. The guards that existed at
+  F1 stay; none is added.
+- No `PRESPECIFIED` text is edited after F1. A departure from an F1 text is a dated row whose id begins `dev_`.
+  The meaning that the code gives to a text that allows more than one, where the choice can change a number, a
+  table or a claim, is a dated row whose id begins `int_`.
+- The order of work is unchanged: simulations first, then the switching rules fix the application settings, and
+  no statistic of two genes is computed on the application data before that.
+- The components are built and simulated one at a time (C1, C3, C2, C4).
+
+Tests of the C1 code and of the shared simulation layer (part of the default run):
+
+```bash
+cd repo && PYTHONPATH=src python -m pytest -q tests/sagmb/test_cond_stats.py tests/sagmb/test_cond_unit.py \
+  tests/sagmb/test_cond_stage2.py tests/sagmb/test_cond_multiplicity.py tests/sagmb/test_sim_labels.py \
+  tests/sagmb/test_sim_store.py tests/sagmb/test_sim_summary.py tests/sagmb/test_sim_cond_design.py
+```
+
+The reference values of the stage-2 tests come from the R package clubSandwich
+(`tests/sagmb/fixtures/cond_stage2/make_fixtures.R` writes `clubsandwich_cr2.json`; the tests read the JSON and
+need no R).
 
 ## License
 
