@@ -11,7 +11,8 @@ donor-state, some units with two label blocks); nothing of the real design is re
 * the truth cells: numbers of shifted edges (half-up rounding, the counts that the key and the register state),
   disjoint edge draws, one eligible state per shifted edge, the contrasts;
 * V_r, D_r and FDP_r, the stage-1 and point-null counts and the power counts on a hand-made example, with and
-  without an edge whose analysis failed;
+  without an edge whose analysis failed; the truth flag of a stage-1 selection over every eligible state of the
+  edge (an edge whose only false contrast is not testable);
 * the tables from hand-written records: FWER and realised FDR with their intervals, the companion table, the
   count rows of the rule, pooled power, an incomplete cell left out and named;
 * ``prepare`` twice, and a replicate twice, give the same numbers.
@@ -369,6 +370,36 @@ def test_false_calls_and_power_on_a_hand_example():
     data = rows[""]
     assert (data["n_testable"], data["n_selected"], data["level2"]) == (9, 3, pytest.approx(0.0375))
     assert (data["n_shift_sub"], data["n_shift_large"], data["n_failed_edges"]) == (1, 2, 0)
+
+
+def test_stage1_truth_flag_runs_over_every_eligible_state_testable_or_not():
+    """``sim.cond_s4b``: 'of stage-1 selections (null: max_k |delta_ek| <= m)'.  Edge 2 has three states; its third
+    state is shifted by 0.2 and is not testable, and the contrasts of its two testable states are -0.1, on the
+    boundary of the interval null.  The edge is selected through its first contrast.  Its stage-1 hypothesis is
+    false (max_k |delta| = 0.2), so the selection is no false selection, although no testable contrast of the edge
+    is a false null; the call on its first contrast is a false meaningful call all the same."""
+    ctx = bare_context(K, DONORS)
+    mu = np.zeros(13)
+    mu[[0, 2, 7, 8]] = 0.2, 0.3, 0.2, 0.05              # as the hand example, and edge 2: its untestable state
+    truth = s4b.Truth(mu, s4b.contrasts(mu, ctx.es_edge, ctx.edge_k), np.array([0.2, 0.3, 0.2, 0.05, 0]),
+                      np.array([0, 2, 7, 8, -1]))
+    assert truth.delta[5:8] == pytest.approx([-0.1, -0.1, 0.2]) and not TESTABLE[7] and TESTABLE[5] and TESTABLE[6]
+    assert M.interval_null(truth.delta[5:7]).all() and not M.interval_null(truth.delta[7])
+    fits = hand_fits(K, P_TREAT, TESTABLE, [1e-3, 0.2, 0.01, 0.5, 1e-4], [True, True, True, False, True])
+    rows = by_unit(s4b.analyse(ctx, None, None, truth, fits))
+    got = {f: tuple(rows[f][c] for c in ("V", "D", "n_family", "n_null")) for f in s4b.FAMILIES}
+    # the same three selections and calls as in the hand example; only the truth of edge 2 differs
+    assert got["meaningful"] == (1, 3, 7, 3)            # the call on the first contrast of edge 2: a true null
+    assert got["stage1"] == (0, 3, 4, 1)                # edge 2 is no true null of stage 1: only edge 3 is
+    assert got["point_null"] == (0, 2, 3, 0)            # edges 0, 1 and 2 are shifted: no true point null among them
+    power = {u: (x["n_alt"], x["n_called"]) for u, x in rows.items() if u.startswith("power stage1")}
+    # the selected edge 2 counts in the power of stage 1, at the |mu| and the donor band (6 donors) of its state
+    assert power == {"power stage1 0.2 5-7": (2, 2), "power stage1 0.3 12-15": (1, 1)}
+    assert "power meaningful 0.2 5-7" in rows and rows["power meaningful 0.2 5-7"]["n_alt"] == 1    # edge 0 only
+    # with the flag over the testable contrasts alone the selection of edge 2 would be a false one
+    index, ptr = fits.family()
+    assert M.edge_null(M.interval_null(truth.delta[index]), ptr).tolist() == [False, False, True, True, True]
+    assert M.edge_null(M.interval_null(truth.delta), ctx.es_ptr).tolist() == [False, False, False, True, True]
 
 
 def test_an_edge_whose_analysis_failed_leaves_the_families_and_fails_the_replicate():

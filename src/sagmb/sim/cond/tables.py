@@ -22,12 +22,18 @@ replicates r < the R of its design row):
 * method ``M2-<s> contrast t``, unit ``state <k>``: the record (M2-<s>, ``state <k>``).  Counts from ``status``
   and ``decision``; ``rate``, ``lo``, ``hi`` by Clopper-Pearson; tail rates from ``p_value`` < 0.01 and < 0.001 (S0);
   the testable fraction and the df quantiles from ``testable`` and ``df``; coverage and width from ``lo``, ``hi``
-  and the true delta; bias and RMSE of delta-hat and mu-hat from ``estimate``, ``mu`` and the truths; the rate at
-  any df from ``decision`` (kept below the floor); ``tau2_hat_mean`` and the scale-L columns (``l_elig_fraction``,
-  ``l_elig_donors_median``, the distribution of state 1's eligible donors and the size by that number) from the
-  record (M2-<s>, ``units``): ``tau2``, ``n_eligible``, ``n_units``, ``donors_<k>``.
-* method ``M2-<s> TREAT``: the same record with the decision ``p_treat`` < alpha, testable when ``testable`` is 1.
-* method ``M2-<s> omnibus``: the record (M2-<s>, ``omnibus``).
+  and the true delta; bias and RMSE of delta-hat and mu-hat from ``estimate``, ``mu`` and the truths, each next
+  to the Monte Carlo SE of its truth (``true_delta_se``, ``true_mu_se``); ``tau2_hat_mean`` and the scale-L columns
+  (``l_elig_fraction``, ``l_elig_donors_median``, the distribution of state 1's eligible donors and the size by
+  that number) from the record (M2-<s>, ``units``): ``tau2``, ``n_eligible``, ``n_units``, ``donors_<k>``.  Two
+  readings of the df floor stand next to each other in every such row: the application's (``n_testable``, the
+  replicates with df >= 4, and ``rate_testable``, the rate over those of them with a decision) and the rate at any
+  df (``n_any_df``, ``rate_any_df``, ``lo_any_df``, ``hi_any_df``, from the decision kept below the floor).
+  ``rate`` is the reading of the stored status: the application's, except in the J = 4 rule cells of
+  ``sim.cond_j_min_size``, whose scale-O row of state 1 is stored without the floor.
+* method ``M2-<s> TREAT``: the same record with the decision ``p_treat`` < alpha, testable when ``testable`` is 1;
+  its rate at any df next to it.
+* method ``M2-<s> omnibus``: the record (M2-<s>, ``omnibus``), with its rate at any df.
 * ``M0``, ``M0b``, ``PB1``, ``HKSJ``, ``M3``, ``M1``, ``memento``, ``CWB``: their records (PB1 also with its rate
   at any df, from the decision kept below the floor).  M0b rows of S0, S1, S2 and the run arm add the size
   predicted by ``cond.size_formula`` from ``sf_within``, ``sf_run``, ``sf_donor`` and ``sf_shared`` of each decided
@@ -35,21 +41,26 @@ replicates r < the R of its design row):
   components; the row ``M0 state 2 minus state 1`` is the paired difference of the two M0 decisions.
 * ``run-split placebo``: the pooled rate over the unit records of every replicate, with the Korn-Graubard interval
   (the replicate is the cluster) and the prediction from ``n_run0``, ``n_run1`` and tau_run.
-* ``D-var <estimate>`` (S0, scale O) and the rows of ``sim_cond_varcal``: the ratio of the mean variance estimate
-  to the Monte Carlo variance of z, from the sums of the ``units`` record (S0) or the D-var records, with the
-  replicate-bootstrap percentile interval on the cell's ``.mcboot`` stream.
-* every row: the calibration values of its cell, and ``redraws`` and ``absent`` summed over the ``dataset``
-  records.
+* ``D-var <estimate>`` (S0, one set of rows per scale of the cell) and the rows of ``sim_cond_varcal``: the ratio
+  of the mean variance estimate to the Monte Carlo variance of z, from the sums of the ``units`` record (S0) or
+  the D-var records, with the replicate-bootstrap percentile interval on the cell's ``.mcboot`` stream.  In S0 the
+  variance of z over units and replicates (``z_variance``) holds the heterogeneity between donors, which is taken
+  out (``tau2_scale``, :func:`scale_heterogeneity`).
+* every row: the calibration values of its cell (:func:`calibration_values`: the values of the cell's own law, in
+  S1 those of states 2 to 4 next to those of state 1 in the columns ``*_state1``), and ``redraws`` and ``absent``
+  summed over the ``dataset`` records.
 * switch inputs: the counts of the record (M2-O, ``state 1``) in the rung and check cells of ``cond.j_min_rule``
   and of (M2-L, ``state 1``) in the named and veto cells of ``cond.l_scale_switch``, as stored: the J = 4 rung rows
   are stored without the df floor and scale L with its testability at 5 donors.
 
-Rates.  Outside a switching rule a failure is left out of n and reported (``n_failed``); in a row that a rule
-reads x = n_events + n_failed over n = n_decided (column ``failures``: 'excluded' or 'event').  Labels: a size (a
-null with true delta 0 on the row's scale) takes the Bradley label with the wording of its class and the
-probability of 'calibrated'; a rate at a latent null whose true delta is not 0 takes the band label; a power takes
-none.  The calibration values and the truths of a cell are plain numbers (see :func:`summarise`); the objects of
-``sagmb.sim.cond.calibrate`` and ``sagmb.sim.cond.truth`` are read through :func:`cell_inputs`.
+Rates.  Every summary row leaves a failure out of n and reports it (``n_failed``; ``shared.mc_interval``: 'outside
+a switching rule'), also the rows of the tests that a rule reads: the count of a rule, in which a failure is a
+rejection, is in its row of ``sim_cond_switch_inputs`` (``n_events`` and ``n_failed``).  The column ``failures``
+names the reading of the row ('excluded').  Labels: a size (a null with true delta 0 on the row's scale) takes the
+Bradley label with the wording of its class and the probability of 'calibrated'; a rate at a latent null whose
+true delta is not 0 takes the band label; a power takes none.  The calibration values and the truths of a cell are
+plain numbers (see :func:`summarise`); the objects of ``sagmb.sim.cond.calibrate`` and ``sagmb.sim.cond.truth`` are
+read through :func:`cell_inputs`.
 """
 from __future__ import annotations
 
@@ -63,6 +74,7 @@ from scipy import special
 
 from sagmb import common
 from sagmb.cond import naive as N
+from sagmb.cond import stats
 from sagmb.sim import intervals, labels, summary
 from sagmb.sim.cond import design as D
 from sagmb.sim.cond import replicate as R
@@ -84,12 +96,13 @@ PAIR_METHODS = ("HKSJ", "M3", "M1", "memento")
 _ID = ["scenario", "cell_id", "method", "scale", "unit", "class", "role"]
 _COUNTS = ["R", "n_decided", "n_untestable", "n_failed", "n_events", "failures", "n", "x"]
 _RATE = ["rate", "lo", "hi", "label_kind", "label", "p_calibrated", "true_delta", "true_delta_se"]
-_CONTRAST = ["testable_fraction", "rate_all_replicates", "n_any_df", "rate_any_df"] + \
+_CONTRAST = ["testable_fraction", "n_testable", "rate_testable", "rate_all_replicates", "n_any_df", "rate_any_df",
+             "lo_any_df", "hi_any_df"] + \
     [f"df_q{int(100 * q):02d}" for q in QUANTILES] + \
     ["coverage", "coverage_lo", "coverage_hi", "width", "width_lo", "width_hi", "se_mean", "n_estimates",
      "delta_hat_mean", "bias_delta", "bias_delta_lo", "bias_delta_hi", "rmse_delta", "rmse_delta_lo",
-     "rmse_delta_hi", "true_mu", "mu_hat_mean", "bias_mu", "bias_mu_lo", "bias_mu_hi", "rmse_mu", "rmse_mu_lo",
-     "rmse_mu_hi", "tau2_hat_mean"]
+     "rmse_delta_hi", "true_mu", "true_mu_se", "mu_hat_mean", "bias_mu", "bias_mu_lo", "bias_mu_hi", "rmse_mu",
+     "rmse_mu_lo", "rmse_mu_hi", "tau2_hat_mean"]             # other modules cut this list after tau2_hat_mean
 _L = ["l_elig_fraction", "l_elig_donors_median"] + \
     [f"l_state1_donors_{q}" for q in ("min", "q25", "median", "q75", "max")] + \
     [f"{c}_{b}" for b, _, _ in DONOR_BANDS for c in ("n", "x", "rate")]
@@ -98,14 +111,18 @@ _FORMULA = ["predicted", "band_lo", "band_hi", "agreement", "observed_minus_pred
             "difference_hi"]
 _RATIO = ["ratio", "ratio_lo", "ratio_hi", "mean_variance", "mc_variance"]
 _CELL = ["pair", "d_a", "d_b", "sigma_a", "sigma_b", "m_a", "m_b", "tau", "tau_b", "tau_lat", "tau_run",
-         "tau_run_lat", "redraws", "absent"]
+         "tau_run_lat", "tau_calibrated", "redraws", "absent"]    # other modules take this list from 'pair' on
+STATE1 = "_state1"                                        # suffix of the columns that hold the values of state 1
+_STATE1_TAU = [f"tau{STATE1}", f"tau_b{STATE1}"]
+_STATE1 = [f"{c}{STATE1}" for c in ("d_a", "d_b", "sigma_a", "sigma_b", "m_a", "m_b")] + _STATE1_TAU
 _BASE = _ID + _COUNTS + _RATE + _CONTRAST + _L
 COLUMNS = {
-    "sim_cond_size": _BASE + _TAIL + _FORMULA + _RATIO + _CELL,
+    "sim_cond_size": _BASE + _TAIL + _FORMULA + _RATIO + ["z_variance", "tau2_scale"] + _CELL,
     "sim_cond_varcal": _ID + ["R", "n_decided", "n_untestable"] + _RATIO + _CELL,
-    "sim_cond_scale": _BASE + _FORMULA + ["e6_corr", "R_a", "R_b"] + _CELL,
+    "sim_cond_scale": _BASE + _FORMULA + ["e6_corr", "e6_z", f"R_a{STATE1}", f"R_b{STATE1}", "R_a", "R_b"] + _CELL
+    + _STATE1,
     "sim_cond_mixture": _BASE + _FORMULA + ["r_pooled_mean", "r_w_mean", "r_d_mean", "r_s_mean", "tau2_inflation",
-                                            "n_dropped"] + _CELL,
+                                            "n_dropped"] + _CELL + _STATE1_TAU,
     "sim_cond_power": _BASE + ["rate_implied_lo", "rate_implied_hi", "latent_delta", "rho_1", "ceiling_low",
                                "ceiling_median", "ceiling_high"] + _CELL,
     "sim_cond_comp": _ID[:5] + ["analysis"] + _ID[5:] + _COUNTS + _RATE + _CONTRAST + _L + _CELL,
@@ -114,11 +131,13 @@ COLUMNS = {
     SWITCH: ["entry", "rule", "cell_id", "role", "method", "candidate", "decision", "R", "n_decided",
              "n_untestable", "n_failed", "n_events", "replicates"],
 }
-INTEGERS = ("R", "n_decided", "n_untestable", "n_failed", "n_events", "n", "x", "n_any_df", "n_estimates",
-            "n_dropped", "n_tests", "clusters", "redraws", "absent", "entry") + \
+INTEGERS = ("R", "n_decided", "n_untestable", "n_failed", "n_events", "n", "x", "n_testable", "n_any_df",
+            "n_estimates", "n_dropped", "n_tests", "clusters", "tau_calibrated", "redraws", "absent", "entry") + \
     tuple(f"{c}_{b}" for b, _, _ in DONOR_BANDS for c in ("n", "x")) + tuple(f"x_{t}" for _, t in TAILS)
 CALIBRATION = ("pair", "d_a", "d_b", "sigma_a", "sigma_b", "m_a", "m_b", "tau", "tau_b", "tau_lat", "tau_run",
-               "tau_run_lat", "latent_delta", "rho_1", "ceiling_low", "ceiling_median", "ceiling_high", "R_a", "R_b")
+               "tau_run_lat", "tau_calibrated", "latent_delta", "rho_1", "ceiling_low", "ceiling_median",
+               "ceiling_high", "R_a", "R_b", f"R_a{STATE1}", f"R_b{STATE1}") + tuple(_STATE1)   # printed values
+HETEROGENEITY = {"O": "tau", "D": "tau_D", "L": "tau_L"}  # calibration value with the between-donor SD of a scale's z
 
 
 # ----------------------------------------------------------------------------
@@ -129,7 +148,11 @@ CALIBRATION = ("pair", "d_a", "d_b", "sigma_a", "sigma_b", "m_a", "m_b", "tau", 
 def null_kind(cell, scale: str, analysis: str = "") -> str:
     """What a rejection rate of a cell is on a scale: 'size' (a null whose true delta is 0 on that scale),
     'artefact' (a latent null whose true delta on the scale is not 0: the artefactual-conditionality rate of
-    ``sim.cond_metrics``) or 'power' (S3).  ``raw``, the scale of memento, reads as scale O."""
+    ``sim.cond_metrics``) or 'power' (S3).  ``raw``, the scale of memento, reads as scale O.
+
+    S1 under factor (iv): the key lists the factor among the artefact rates, and its sigma changes the estimand
+    on O, D and L; the L2 estimand is the latent correlation itself, which sigma does not enter, so the true
+    delta on L2 is exactly 0 and the rate is a size by the defining clause of the key."""
     sc = cell.scenario
     latent = scale in ("L", "L2")
     if sc in ("s0", "misspec", "run"):
@@ -138,7 +161,7 @@ def null_kind(cell, scale: str, analysis: str = "") -> str:
         return ARTEFACT if analysis == R.LIB_ALL else SIZE
     if sc == "s1":
         factor = cell.value("factor")
-        return SIZE if factor == "baseline" or (latent and factor != "iv") else ARTEFACT
+        return SIZE if factor == "baseline" or (latent and (factor != "iv" or scale == "L2")) else ARTEFACT
     if sc == "s2":
         return SIZE if latent else ARTEFACT
     if sc == "s2b":
@@ -148,58 +171,140 @@ def null_kind(cell, scale: str, analysis: str = "") -> str:
     raise ValueError(f"no rate in the scenario {sc!r}")
 
 
-def truth_values(truth, scale: str, analysis: str, k: int) -> tuple[float, float, float]:
-    """``(mu_k, delta_k, SE of delta_k)`` of state ``k`` (0-based) on a scale, NaN where the truth has none.
-
-    ``truth``: None; a mapping ``{scale: {'mu': [...], 'delta': [...], 'se': [...]}}`` with the lib_all analysis
-    of the compositional arm under the key ``(scale, 'lib_all')``; or an object with the dictionaries ``mu``,
-    ``delta`` and ``se`` per scale and a method ``of(analysis)`` (``truth.Truth``)."""
+def _truth_parts(truth, scale: str, analysis: str, k: int, names: tuple) -> list[float]:
+    """The named parts of a truth for state ``k`` (0-based) on a scale, NaN where the truth has none."""
     if truth is None:
-        return math.nan, math.nan, math.nan
+        return [math.nan] * len(names)
     scale = "O" if scale == D.RAW else scale
     if hasattr(truth, "of"):
         t = truth.of(analysis)
-        entry = {name: getattr(t, name, {}).get(scale) for name in ("mu", "delta", "se")}
+        entry = {name: (getattr(t, name, None) or {}).get(scale) for name in names}
     else:
         entry = truth.get((scale, analysis)) if analysis == R.LIB_ALL else truth.get(scale)
     out = []
-    for name in ("mu", "delta", "se"):
+    for name in names:
         x = None if entry is None else entry.get(name)
         out.append(float(x[k]) if x is not None and len(x) > k else math.nan)
-    return out[0], out[1], out[2]
+    return out
+
+
+def truth_values(truth, scale: str, analysis: str, k: int) -> tuple[float, float, float]:
+    """``(mu_k, delta_k, SE of delta_k)`` of state ``k`` (0-based) on a scale, NaN where the truth has none.
+
+    ``truth``: None; a mapping ``{scale: {'mu': [...], 'delta': [...], 'se': [...], 'se_mu': [...]}}`` with the
+    lib_all analysis of the compositional arm under the key ``(scale, 'lib_all')``; or an object with the
+    dictionaries ``mu``, ``delta``, ``se`` and ``se_mu`` per scale and a method ``of(analysis)`` (``truth.Truth``)."""
+    mu, delta, se = _truth_parts(truth, scale, analysis, k, ("mu", "delta", "se"))
+    return mu, delta, se
+
+
+def truth_mu_se(truth, scale: str, analysis: str, k: int) -> float:
+    """The Monte Carlo SE of the true mu_k of :func:`truth_values` (``se_mu``; 0 for a closed form), NaN where the
+    truth gives none.  ``sim.cond_truth`` bounds the SE of delta_k, not of mu_k: where the states share one law
+    the truth of mu_k is the mean of 200 units, so the bias of mu-hat is read next to this SE."""
+    return _truth_parts(truth, scale, analysis, k, ("se_mu",))[0]
+
+
+def state_laws(cell, pair: str) -> tuple[dict, dict]:
+    """Per gene, the name under which the calibration table holds the detection and the reliability
+    (``det.<name>.<gene>``, ``R.<name>.<gene>``) of state 1 and of states 2 to 4 of a cell: the detection pair of
+    the cell, and under a factor of ``sim.cond_s1`` the rows of that factor ((i): the TF; (ii) and (iii): both
+    genes, whose detection follows the depth or the library spread; (iv): state 1 at 2 sigma)."""
+    from sagmb.sim.cond import calibrate
+    first, other = dict.fromkeys(calibrate.GENES, pair), dict.fromkeys(calibrate.GENES, pair)
+    factor = cell.value("factor") if cell.scenario == "s1" else "baseline"
+    if factor == "i":
+        first["TF"], other["TF"] = "s1_i.state1", "s1_i.other"
+    elif factor in ("ii", "iii"):
+        first = dict.fromkeys(calibrate.GENES, f"s1_{factor}.state1")
+        other = dict.fromkeys(calibrate.GENES, f"s1_{factor}.other")
+    elif factor == "iv":
+        first = dict.fromkeys(calibrate.GENES, "s1_iv.state1")
+    return first, other
+
+
+def scale_heterogeneity(rho0: float, sigma_a: float, sigma_b: float, tau_lat: float, truth=None) -> dict:
+    """The between-donor SD of the true z of a unit of an S0 cell on scales L and D (``tau_L``, ``tau_D``): what the
+    D-var ratios of S0 take out of the variance of z on these scales, as the realised tau of ``sim.cond_taucal``
+    is taken out on scale O.
+
+    Scale L: the SD over b + u ~ N(0, tau_lat^2) of atanh(clip(rho_lambda(tanh(atanh(rho0) + b + u)))), by the
+    40-node rule with which ``sim.cond_truth`` defines mu^L (a closed form: donor mean effects are constant within
+    a unit).  Scale D: from the stored truth of the cell, whose mu^D is the mean over ``n_donors`` truth donors of
+    the z of one 10,000-cell unit per donor: ``n_donors`` times the squared SE of that mean is the variance of the
+    unit z over donors, from which the sampling variance of such a unit, 1 / (n - 3), is taken (floored at 0).
+    It is an estimate from the truth donors (200 in S0: a relative SE of about 10% on the variance); without a
+    stored truth on scale D there is no ``tau_D``.
+    """
+    from sagmb.sim.cond import calibrate
+    from sagmb.sim.cond import truth as truth_module
+    r = truth_module.rho_lambda(np.tanh(math.atanh(rho0) + tau_lat * calibrate.GH_X), sigma_a, sigma_b)
+    z = stats.fisher_z(r, "L")
+    out = {"tau_L": math.sqrt(max(float(calibrate.GH_W @ (z - float(calibrate.GH_W @ z)) ** 2), 0.0))}
+    se_mu = truth_mu_se(truth, "D", "", 0)
+    donors = truth.get("n_donors") if isinstance(truth, dict) else getattr(truth, "n_donors", None)
+    if math.isfinite(se_mu) and donors:
+        out["tau_D"] = math.sqrt(max(donors * se_mu ** 2 - 1.0 / (calibrate.SIZES.truth_cells - 3.0), 0.0))
+    return out
 
 
 def calibration_values(cell, calibration, truth=None) -> dict:
     """The calibration values that the tables print for a cell, from the calibration table
-    (``calibrate.Calibration``): its detection pair with the two detections, the calibrated sigma_g and the m_g
-    solved at that pair, the implied reliabilities, the realised scale-O tau, tau_b and tau_run with their latent
-    values, and for S3 the latent Delta, rho_1 and the attenuation ceilings.
+    (``calibrate.Calibration``): its detection pair, the detections, sigma_g and m_g of its law, the implied
+    reliabilities, the realised scale-O tau, tau_b and tau_run with their latent values and, when the calibration
+    says so, whether tau was calibrated for that law (``tau_calibrated``); for S3 the latent Delta, rho_1 and the
+    attenuation ceilings.
 
-    The values are those of the pair, not of a state: what a scenario changes in a state (the detection of S1 (i),
-    the sigma of S1 (iv), the shift of S2, the log-means solved again for the misspecification arms) is in the
-    calibration table under its own names.  A D-var block has no donor effect and its log-means are solved for
-    the detection of the block itself, so it takes its own detections and log-means.
+    The values are those of the cell's own law (``sim.cond_metrics``: 'the calibrated sigma_g and m_g and the
+    detection pair of the cell'; 'the cell's realised scale-O tau, tau_b'): m_g and sigma_g are the parameters that
+    the generator takes and tau and tau_b the realised values of the cell's law (``calibrate.params``), so a
+    misspecification cell prints the log-means solved for its arm.  Where state 1 follows another law than states
+    2 to 4 the plain columns hold the values of states 2 to 4, and the columns with the suffix ``_state1`` those of
+    state 1: its realised tau and tau_b wherever the calibration gives the laws of the states (S1, S2, S2b), and
+    in S1 also the detection of factor (i), the detections that follow the depth of (ii) and the library spread of
+    (iii), sigma and m of (iv), and the reliabilities of both.  The shift of S2 is in the cell id.  A D-var block
+    has no donor effect and its log-means are solved for the detection of the block itself.  An S0 cell also gives
+    ``tau_D`` and ``tau_L`` (:func:`scale_heterogeneity`), which are used by its D-var rows and not printed as
+    columns of the cell.  A value that the calibration does not hold (None or NaN) is left out.
     """
     from sagmb.sim.cond import calibrate
     rep = calibrate.params(cell, calibration, truth).report
     pair = rep["pair"]
-    m, det = np.atleast_2d(rep["m"])[-1], rep.get("detection")
+    m, det = np.atleast_2d(rep["m"]), rep.get("detection")
+    sigma = None if rep.get("sigma") is None else np.atleast_2d(rep["sigma"])
     out = {"pair": pair, "tau": rep.get("tau_real", rep.get("tau")), "tau_b": rep.get("tau_b"),
            "tau_lat": rep.get("tau_lat"), "tau_run": rep.get("tau_run_real"), "tau_run_lat": rep.get("tau_run_lat"),
            "latent_delta": rep.get("Delta"), "rho_1": rep.get("rho_1")}
+    if rep.get("tau_calibrated") is not None:
+        out["tau_calibrated"] = int(bool(rep["tau_calibrated"]))
+    laws = rep.get("tau_laws")
+    if laws is not None and laws[0] != laws[-1]:        # state 1 follows its own law
+        out |= {f"tau{STATE1}": float(rep["tau_states"][0]), f"tau_b{STATE1}": float(rep["tau_b_states"][0])}
+    first, other = state_laws(cell, pair)
+
+    def detection(name: str, g: str):
+        return calibration.get(f"pair.{name}.{g}", calibration.get(f"det.{name}.{g}"))
+
     for i, (g, x) in enumerate(zip(calibrate.GENES, "ab")):
-        out[f"sigma_{x}"] = calibration.get(f"sigma.{g}")
+        out[f"m_{x}"] = float(m[-1, i])
+        out[f"sigma_{x}"] = calibration.get(f"sigma.{g}") if sigma is None else float(sigma[-1, i])
         if det is not None:                             # D-var: the block's own values
-            out[f"m_{x}"], out[f"d_{x}"] = float(m[i]), float(det[i])
+            out[f"d_{x}"] = float(det[i])
             continue
-        out[f"m_{x}"] = calibration.get(f"m.{pair}.{g}", float(m[i]))
-        out[f"d_{x}"] = calibration.get(f"pair.{pair}.{g}", calibration.get(f"det.{pair}.{g}"))
-        out[f"R_{x}"] = calibration.get(f"R.{pair}.{g}")
+        out[f"d_{x}"] = detection(other[g], g)
+        if cell.scenario != "misspec":                  # the reliability rows are those of the lognormal law
+            out[f"R_{x}"] = calibration.get(f"R.{other[g]}.{g}")
+        if cell.scenario == "s1":
+            out |= {f"m_{x}{STATE1}": float(m[0, i]), f"d_{x}{STATE1}": detection(first[g], g),
+                    f"sigma_{x}{STATE1}": out[f"sigma_{x}"] if sigma is None else float(sigma[0, i]),
+                    f"R_{x}{STATE1}": calibration.get(f"R.{first[g]}.{g}")}
+    if cell.scenario == "s0" and out.get("tau_lat") is not None:
+        out |= scale_heterogeneity(float(cell.value("rho0")), out["sigma_a"], out["sigma_b"], out["tau_lat"], truth)
     if cell.scenario == "s3":
         tau = labels.value_token(cell.value("tau"))
         for name in ("low", "median", "high"):
             out[f"ceiling_{name}"] = calibration.get(f"reach.ceiling.tau={tau}.{name}")
-    return {k: v for k, v in out.items() if v is not None}
+    return {k: v for k, v in out.items() if v is not None and not (isinstance(v, float) and math.isnan(v))}
 
 
 def _of(source, cell):
@@ -299,12 +404,15 @@ def tail_columns(sub: pd.DataFrame, p_column: str, failures: str) -> dict:
     return out
 
 
-def any_df_columns(sub: pd.DataFrame) -> dict:
-    """The rejection rate over every replicate with a statistic, whatever its df (the decision is stored below
-    the floor of 4 degrees of freedom too)."""
-    decision = _num(sub, "decision")
+def any_df_columns(sub: pd.DataFrame, column: str = "decision") -> dict:
+    """The rejection rate over every replicate with a statistic, whatever its df, with its Clopper-Pearson limits
+    (the decision is stored below the floor of 4 degrees of freedom too; ``column``: its 0/1 indicator).  This is
+    the only rate of a row whose test never reaches the floor, as at J = 4 outside the rule cells."""
+    decision = _num(sub, column)
     has = np.isfinite(decision)
-    return {"n_any_df": int(has.sum()), "rate_any_df": float(decision[has].mean()) if has.any() else math.nan}
+    n, x = int(has.sum()), int(np.sum(decision[has] == 1))
+    lo, hi = intervals.clopper_pearson(x, n) if n else (math.nan, math.nan)
+    return {"n_any_df": n, "rate_any_df": x / n if n else math.nan, "lo_any_df": float(lo), "hi_any_df": float(hi)}
 
 
 def contrast_columns(sub: pd.DataFrame, counted: np.ndarray, true_delta: float, true_mu: float,
@@ -312,21 +420,27 @@ def contrast_columns(sub: pd.DataFrame, counted: np.ndarray, true_delta: float, 
     """What ``sim.cond_metrics`` asks for a contrast test next to its rate.
 
     ``sub``: the records of the contrast (one per replicate); ``counted``: the rows that enter the n of its rate.
-    The testable fraction (df >= 4) and the rate with the not-testable replicates counted as non-rejections are
-    those of the application's reading (a failure is a rejection there under ``failures='event'``); the rate at
-    any df counts every replicate with a statistic; the df quantiles and the bias and RMSE of delta-hat and
-    mu-hat use every replicate with a fit; coverage of the true delta, the mean width and the mean CR2 SE use the
-    counted replicates.
+    The application's reading of the df floor (``sim.cond_j_min_size``: 'the testable count, the not-testable
+    fraction and the rate with not-testable replicates counted as non-rejections are reported'): ``n_testable``
+    and ``testable_fraction`` count the replicates with df >= 4 (a failed fit counts as testable),
+    ``rate_testable`` is the rejection rate over those of them with a decision and ``rate_all_replicates`` the
+    same count over these and the not-testable replicates.  A failure is left out of both rates
+    (``shared.mc_interval``: 'a method failure is never counted as a non-event'); ``failures='event'`` counts it
+    as a rejection.  The rate at any df (:func:`any_df_columns`) counts every replicate with a statistic; the df
+    quantiles and the bias and RMSE of delta-hat and mu-hat use every replicate with a fit; coverage of the true
+    delta, the mean width and the mean CR2 SE use the counted replicates.
     """
     status = sub["status"].astype(object).to_numpy()
     app = np.where(_num(sub, "testable") == 0, UNTESTABLE, status)
     decision, n_rows = _num(sub, "decision"), len(sub)
     lo, hi, est, mu, df = (_num(sub, c) for c in ("lo", "hi", "estimate", "mu", "df"))
-    events = (app == DECIDED) & (decision == 1)
-    if failures == "event":
-        events = events | ((app != DECIDED) & (app != UNTESTABLE))
-    out = {"testable_fraction": float(np.mean(app != UNTESTABLE)) if n_rows else math.nan,
-           "rate_all_replicates": float(events.sum() / n_rows) if n_rows else math.nan} | any_df_columns(sub)
+    decided, untestable = app == DECIDED, app == UNTESTABLE
+    n_testable, n_untestable = int(n_rows - untestable.sum()), int(untestable.sum())
+    x, n = summary.rate_counts(int(np.sum(decided & (decision == 1))), n_testable,
+                               int(n_testable - decided.sum()), failures)
+    out = {"testable_fraction": n_testable / n_rows if n_rows else math.nan, "n_testable": n_testable,
+           "rate_testable": x / n if n else math.nan,
+           "rate_all_replicates": x / (n + n_untestable) if n + n_untestable else math.nan} | any_df_columns(sub)
     has_df = np.isfinite(df)
     for q in QUANTILES:
         out[f"df_q{int(100 * q):02d}"] = float(np.quantile(df[has_df], q)) if has_df.any() else math.nan
@@ -492,15 +606,15 @@ class _Cell:
             unit = R.state_unit(k)
             stored = self.get(row, unit)
             ruled = bool(row.roles) and k == 0
-            failures = "event" if ruled else "excluded"
+            failures = "excluded"                       # every summary row; the rule's own count: switch_rows
             truth, true_delta, true_mu = self.truth_columns(row, kind, k)
-            # contrast t (m = 0): the stored status, which is the rule's reading in a row that a rule reads
+            # contrast t (m = 0): the stored status, which in a J = 4 rule cell is the reading without the df floor
             rate = rate_row(stored, row.cls, kind, failures)
-            counted = (stored["status"] == DECIDED).to_numpy() if failures == "excluded" \
-                else (stored["status"] != UNTESTABLE).to_numpy()
+            counted = (stored["status"] == DECIDED).to_numpy()
             t_row = self.ident(row, f"{row.method} contrast t", unit, role=ruled) | rate | truth
             t_row |= contrast_columns(stored, counted, true_delta, true_mu, failures)
-            t_row |= {"true_mu": true_mu, "tau2_hat_mean": tau2_mean}
+            t_row |= {"true_mu": true_mu, "true_mu_se": truth_mu_se(self.truth, row.scale, row.analysis, k),
+                      "tau2_hat_mean": tau2_mean}
             if row.scale == "L" and k == 0:
                 t_row |= l_columns(stored, units, self.K, failures)
             if cell.scenario == "s0":
@@ -516,7 +630,7 @@ class _Cell:
             app = application_reading(stored).assign(_treat=_indicator(_num(stored, "p_treat"), ALPHA))
             treat_kind = SIZE if boundary and k == 0 else kind
             rate = rate_row(app, row.cls, treat_kind, "excluded", "_treat")
-            treat = self.ident(row, f"{row.method} TREAT", unit) | rate | truth
+            treat = self.ident(row, f"{row.method} TREAT", unit) | rate | truth | any_df_columns(app, "_treat")
             if cell.scenario == "s0":
                 treat |= tail_columns(app, "p_treat", "excluded")
             if boundary and k == 0:
@@ -527,18 +641,23 @@ class _Cell:
             out.append(treat)
         omnibus = self.get(row, R.OMNIBUS)
         truth = {"true_delta": math.nan, "true_delta_se": math.nan}
-        out.append(self.ident(row, f"{row.method} omnibus", R.OMNIBUS) | rate_row(omnibus, row.cls, kind) | truth)
+        out.append(self.ident(row, f"{row.method} omnibus", R.OMNIBUS) | rate_row(omnibus, row.cls, kind) | truth
+                   | any_df_columns(omnibus))
         return out
 
     def e6(self, k: int) -> dict:
-        """D-att of ``cond.diagnostics`` in S1: the E6 curve corr_obs = rho_lambda sqrt(R_a R_b) at the state's
-        true scale-L correlation, next to the mean scale-O estimate of the row."""
+        """D-att of ``cond.diagnostics`` in S1: the E6 curve corr_obs = rho_lambda sqrt(R_a R_b) at the true
+        scale-L correlation and the reliabilities of the state of the row (state 1: the calibration values with the
+        suffix ``_state1``), next to the mean scale-O estimate of the row.  ``e6_corr`` is a correlation and
+        ``e6_z`` its Fisher z, the scale of ``mu_hat_mean`` and ``true_mu``."""
         calib = self.calib or {}
         mu_l = truth_values(self.truth, "L", "", k)[0]
-        r_a, r_b = calib.get("R_a"), calib.get("R_b")
+        tag = STATE1 if k == 0 else ""
+        r_a, r_b = calib.get(f"R_a{tag}"), calib.get(f"R_b{tag}")
         if r_a is None or r_b is None or not math.isfinite(mu_l):
             return {}
-        return {"e6_corr": math.tanh(mu_l) * math.sqrt(r_a * r_b), "R_a": r_a, "R_b": r_b}
+        corr = math.tanh(mu_l) * math.sqrt(r_a * r_b)
+        return {"e6_corr": corr, "e6_z": math.atanh(corr)}
 
     # -- naive tests and comparators ----------------------------------------------------------------------------
     def naive(self, row) -> list[dict]:
@@ -619,22 +738,26 @@ class _Cell:
 
     # -- D-var --------------------------------------------------------------------------------------------------
     def dvar_s0(self, row) -> list[dict]:
-        """The D-var ratios of an S0 cell on scale O: the mean of each variance estimate over the units, over the
-        variance of z over units and replicates minus the cell's realised scale-O tau^2."""
+        """The D-var ratios of an S0 cell on the scale of ``row``: the mean of each variance estimate over the
+        eligible units, over the Monte Carlo variance of z, which here is the variance of z over units and
+        replicates (``z_variance``) minus the between-donor variance of the scale's z (``tau2_scale``: the square
+        of the calibration value of :data:`HETEROGENEITY`, on scale O the cell's realised tau).  Without that
+        value the row holds the mean estimate and the variance of z, and no ratio."""
         units = self.get(row, R.UNITS)
-        tau = (self.calib or {}).get("tau")
+        tau = (self.calib or {}).get(HETEROGENEITY.get(row.scale, ""))
         n, sz, szz = (_num(units, c) for c in ("n_eligible", "sum_z", "sum_z2"))
         out = []
         for name, column in R.DVAR_COLUMNS.items():
             new = self.ident(row, f"{D.DVAR} {name}", R.UNITS) | {"class": "", "R": int(len(units)),
                                                                   "label_kind": "ratio", "label": ""}
             values = np.column_stack([n, sz, szz, _num(units, f"sum_{column}")])
-            if tau is not None and np.isfinite(values).all() and len(values):
-                stat = pooled_variance_ratio(tau ** 2)
-                new |= ratio_row(values, stat, self.cell.mcboot("dvar"))
-                total = values.sum(axis=0)
-                new["mean_variance"] = total[3] / total[0] if total[0] else math.nan
-                new["mc_variance"] = new["mean_variance"] / new["ratio"] if new["ratio"] else math.nan
+            total = values.sum(axis=0) if len(values) and np.isfinite(values).all() else np.zeros(4)
+            if total[0] >= 2:
+                new["mean_variance"] = total[3] / total[0]
+                new["z_variance"] = (total[2] - total[1] ** 2 / total[0]) / (total[0] - 1.0)
+                if tau is not None:
+                    new |= ratio_row(values, pooled_variance_ratio(tau ** 2), self.cell.mcboot("dvar"))
+                    new |= {"tau2_scale": tau ** 2, "mc_variance": new["z_variance"] - tau ** 2}
             out.append(new)
         return out
 
@@ -659,8 +782,8 @@ def _cell_level(cell, records: pd.DataFrame, calib: dict | None, truth) -> list[
     for row in cell.rows:
         if row.method.startswith("M2-"):
             out += s.m2(row)
-            if cell.scenario == "s0" and row.scale == "O":
-                dvar = s.dvar_s0(row)
+            if cell.scenario == "s0":                   # the D-var rows of every scale, after the other rows
+                dvar += s.dvar_s0(row)
         elif row.method in ("M0", "M0b"):
             out += s.naive(row)
             if row.method == "M0" and cell.scenario == "s2":
@@ -703,10 +826,12 @@ SUMMARIES["dvar"] = _dvar
 def summarise(cell, records: pd.DataFrame, calibration: dict | None = None, truth=None) -> list[dict]:
     """The summary rows of one design cell from its replicate records (``Store.read()``).
 
-    ``calibration``: the plain values of the cell that the tables print and use (keys among :data:`CALIBRATION`:
-    ``tau``, ``tau_b`` and ``tau_run`` are the realised scale-O values that ``cond.size_formula`` and the S0 D-var
-    ratios take).  ``truth``: the true state means and contrasts per scale (:func:`truth_values`).  Without them
-    the rows hold the counts, rates and labels, and a true delta of 0 where the null is exact.
+    ``calibration``: the plain values of the cell that the tables print and use (:func:`calibration_values`; the
+    keys of :data:`CALIBRATION` are printed: ``tau``, ``tau_b`` and ``tau_run`` are the realised scale-O values
+    that ``cond.size_formula`` takes; the S0 D-var ratios take the values of :data:`HETEROGENEITY`, and the E6
+    curve of S1 the reliabilities of state 1).  ``truth``: the true state means and contrasts per scale
+    (:func:`truth_values`).  Without them the rows hold the counts, rates and labels, and a true delta of 0 where
+    the null is exact.
     """
     fn = SUMMARIES.get(cell.scenario)
     if fn is None:

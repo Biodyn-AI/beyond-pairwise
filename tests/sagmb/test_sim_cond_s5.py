@@ -8,14 +8,22 @@ libraries); nothing of the real design is read, and every count is simulated.
 * marginals: the solved m and sigma reproduce the detection and reliability targets (the formulas against loops
   and numerical integration, and once against a large simulated sample), the bounds of sigma;
 * the design of a profile as arrays against the description it was written from;
-* truths: the units rebuilt from the stream by loops, exact zero contrasts for identical states, the doubling rule;
-* ``prepare``: reproducible, read back from the calibration rows and from its working file;
+* truths under the two readings of the truth units: the units of the reading 'state' rebuilt from the stream by
+  loops, exact zero contrasts for identical states, the doubling rule; the reading 'block' rebuilt from its two
+  streams by loops over the label blocks of the drawn real donor, its weights (QC cells within a unit, then equal
+  over tissues) on stated block values, and its equality with the reading 'state' where every state is one block;
+  on a design whose blocks differ in depth, the block truth against the mean of the analysed donor-state values
+  (it agrees; the state truth does not);
+* ``prepare``: reproducible, both readings stored under their names, read back from the calibration rows and from
+  its working file, and a file that holds one reading completed with the other;
 * a replicate: the round-robin of the profiles, the counts rebuilt from the stream (which cells share b, u, g and
   h), the redraw rule, the M2 rows against direct calls of the estimator modules, M0 and M0b, the replication
   count, memento on the first two states;
-* the M2 rows on a hand-built fit: true contrasts, coverage, the region test, the two contrasts of K_e = 2 once;
-* tables from hand-written records: m_r, x_r and the HTZ columns of the companion table, the count rows of the
-  rule, pooled rates with the profile as the cluster, bands and classes, an incomplete arm left out and named.
+* the M2 rows on a hand-built fit: true contrasts, coverage and the region test under each reading, the two
+  contrasts of K_e = 2 once;
+* tables from hand-written records: m_r, x_r and the HTZ columns of the companion table for the reading in force
+  and for the other one, the count rows of the rule, pooled rates with the profile as the cluster, bands and
+  classes, an incomplete arm left out and named; the same records give the tables of the other reading.
 
 Run: ``cd repo && python -m pytest -q tests/sagmb/test_sim_cond_s5.py``
 """
@@ -101,6 +109,54 @@ def make_design(name: str = "immune", j: int = 5, seed: int = 3) -> tuple[I.S5De
     return I.S5Design(arm=name, j=j, label=I.profile_label(name), blocks=bd, cells=cd, profiles=tuple(profiles)), b, c
 
 
+def block_design(spec, n_states: int, n_runs: int = 2, seed: int = 5):
+    """A design with one profile of ``n_states`` states from ``spec``, rows (state, donor, tissue, median library,
+    QC cells per in-cap cell, cells): one label block per row, sorted by state, donor and tissue, with lognormal
+    libraries around its median (SD of the log 0.25) and ``n_runs`` 10X runs per donor and tissue."""
+    rng = np.random.default_rng(seed)
+    blocks, cells = [], []
+    for s, d, t, median, qc, n in spec:
+        raw = np.maximum(200, np.rint(rng.lognormal(math.log(median), 0.25, n)))
+        for i in range(n):
+            cells.append((len(blocks), f"r{d}{t}{'ab'[i * n_runs // n]}", int(raw[i]), int(round(0.9 * raw[i]))))
+        blocks.append((s, d, t, n, int(qc * n)))
+    b = pd.DataFrame(blocks, columns=["state", "donor", "tissue", "n_in_cap", "n_qc"])
+    c = pd.DataFrame(cells, columns=["block", "run", "lib_raw", "lib_dx"])
+    assert b[["state", "donor", "tissue"]].apply(tuple, axis=1).is_monotonic_increasing
+    unit = pd.factorize(pd.MultiIndex.from_frame(b[["state", "donor", "tissue"]]), sort=True)[0]
+    ds = pd.factorize(pd.MultiIndex.from_frame(b[["state", "donor"]]), sort=True)[0]
+    n_donors = int(b["donor"].max()) + 1
+    bd = I.BlockDesign(dataset="immune", block=np.arange(len(b)), block_id=np.array([f"b{i}" for i in b.index], object),
+                       donor=b["donor"].to_numpy(np.int32), tissue=b["tissue"].to_numpy(np.int32),
+                       state=b["state"].to_numpy(np.int32), unit=unit.astype(np.int32),
+                       donor_state=ds.astype(np.int32), n_in_cap=b["n_in_cap"].to_numpy(np.int64),
+                       n_qc=b["n_qc"].to_numpy(np.int64), donors=tuple(f"D{d}" for d in range(n_donors)),
+                       tissues=("T0", "T1"), states=tuple("XYZ"[:n_states]), position=np.arange(len(b)))
+    run, runs = pd.factorize(c["run"], sort=True)
+    cd = I.CellDesign(cell_ptr=I._ptr(b["n_in_cap"]), lib_decontx=c["lib_dx"].to_numpy(np.int64),
+                      lib_raw=c["lib_raw"].to_numpy(np.int64), run=run.astype(np.int32), runs=tuple(runs))
+    pos = [b.index[b["state"] == k] for k in range(n_states)]
+    profile = I.Profile(
+        profile_id="000", edge=7, tf="TF", target="G", states=np.arange(n_states, dtype=np.int32),
+        n_donors=np.array([b.loc[x, "donor"].nunique() for x in pos], np.int32),
+        blocks=np.concatenate(pos).astype(np.int64), block_ptr=I._ptr([len(x) for x in pos]),
+        det_tf=np.full(n_states, 0.45), det_target=np.full(n_states, 0.5), r_tf=np.full(n_states, 0.4),
+        r_target=np.full(n_states, 0.4), mean_x_tf=np.ones(n_states), mean_x_target=np.ones(n_states))
+    design = I.S5Design(arm="immune", j=5, label=I.profile_label("immune"), blocks=bd, cells=cd, profiles=(profile,))
+    return design, b, c
+
+
+def with_mu(f: s5.Fitted, mu=None, **by_reading) -> s5.Fitted:
+    """``f`` with stated true state means on both scales: ``mu`` under both readings of the truth units, or one
+    array per reading."""
+    truths = {}
+    for reading in s5.READINGS:
+        x = np.asarray(by_reading.get(reading, mu), dtype=float)
+        delta, zero = s5.true_contrasts(x, np.arange(len(x))), np.zeros(len(x))
+        truths[reading] = s5.Truth({"O": x, "L": x}, {"O": delta, "L": delta}, {"O": zero, "L": zero}, 4, False)
+    return dataclasses.replace(f, truths=truths)
+
+
 @pytest.fixture(scope="module")
 def made(tmp_path_factory):
     root = tmp_path_factory.mktemp("s5") / "sim" / "cond"
@@ -134,6 +190,7 @@ def test_donor_bands_and_k_classes():
     assert [s5.k_class(k) for k in (2, 3, 5, 6, 10)] == ["2", "3-5", "3-5", "6+", "6+"]
     assert (s5.TAU, s5.TAU_RUN, s5.RHO0, s5.DELTA_ALT) == (0.05, 0.02, 0.3, 0.3)
     assert s5.SETS == {"null": "immune", "alt": "immune", "lung": "lung"}
+    assert s5.READINGS == ("block", "state") and s5.TRUTH_UNITS == "block"       # the reading in force
 
 
 # ----------------------------------------------------------------------------- marginals
@@ -250,7 +307,7 @@ def test_truth_units_rebuilt_from_the_stream(made):
     p, f = design.profiles[0], made["ctx"].sets["immune"].fitted[0]
     st = s5.static(design, p)
     sizes = dataclasses.replace(SIZES, truth_donors=3, truth_donors_max=3)
-    got = s5.profile_truth(st, f.m, f.sigma, "sim.cond.truth.s5.000", TAU_LAT, TAU_RUN_LAT, sizes)
+    got = s5.profile_truth(st, f.m, f.sigma, "sim.cond.truth.s5.000", TAU_LAT, TAU_RUN_LAT, sizes, units="state")
     assert s5.truth_label("immune", "000") == "sim.cond.truth.s5.000"
     assert s5.truth_label("lung", "017") == "sim.cond.truth.s5lung.017"
     rng = common.rng("sim.cond.truth.s5.000")
@@ -278,6 +335,10 @@ def test_truth_units_rebuilt_from_the_stream(made):
             assert got["delta"][s] == pytest.approx((full @ contrast.T).mean(axis=0), abs=1e-12)
             assert got["se"][s] == pytest.approx((full @ contrast.T).std(axis=0, ddof=1) / math.sqrt(len(full)))
     assert np.isfinite(got["delta"]["O"]).all() and abs(got["delta"]["O"].sum()) < 1e-12
+    with pytest.raises(ValueError, match="not a reading"):
+        s5.profile_truth(st, f.m, f.sigma, "sim.cond.truth.s5.000", TAU_LAT, TAU_RUN_LAT, sizes, units="donor")
+    with pytest.raises(TypeError):                      # the reading is named, never implied
+        s5.profile_truth(st, f.m, f.sigma, "sim.cond.truth.s5.000", TAU_LAT, TAU_RUN_LAT, sizes)
 
 
 def test_truth_of_identical_states_is_zero_and_the_doubling_rule(made):
@@ -288,14 +349,192 @@ def test_truth_of_identical_states_is_zero_and_the_doubling_rule(made):
                                state_ptr=np.array([0, n, 2 * n]))
     m, sigma = np.tile([[-8.0, -8.5]], (2, 1)), np.tile([[1.0, 1.2]], (2, 1))
     strict = dataclasses.replace(SIZES, truth_se=1e-9)
-    same = s5.profile_truth(twin, m, sigma, "sim.cond.truth.s5.777", TAU_LAT, TAU_RUN_LAT, strict)
+    same = s5.profile_truth(twin, m, sigma, "sim.cond.truth.s5.777", TAU_LAT, TAU_RUN_LAT, strict, units="state")
     assert same["delta"]["O"].tolist() == [0.0, 0.0] and same["se"]["O"].tolist() == [0.0, 0.0]
     assert same["n_donors"] == 4 and not same["flagged"] and same["mu"]["O"][0] == same["mu"]["O"][1]
     other = m + np.array([[0.0, 0.0], [0.7, 0.0]])                     # another detection in state 2
-    moved = s5.profile_truth(twin, other, sigma, "sim.cond.truth.s5.777", TAU_LAT, TAU_RUN_LAT, strict)
+    moved = s5.profile_truth(twin, other, sigma, "sim.cond.truth.s5.777", TAU_LAT, TAU_RUN_LAT, strict, units="state")
     assert moved["n_donors"] == 8 and moved["flagged"] and moved["delta"]["O"][0] == -moved["delta"]["O"][1] != 0
-    loose = s5.profile_truth(twin, other, sigma, "sim.cond.truth.s5.777", TAU_LAT, TAU_RUN_LAT, SIZES)
+    loose = s5.profile_truth(twin, other, sigma, "sim.cond.truth.s5.777", TAU_LAT, TAU_RUN_LAT, SIZES, units="state")
     assert loose["n_donors"] == 4 and not loose["flagged"] and loose["mu"]["O"][0] == same["mu"]["O"][0]
+
+
+def test_block_truth_rebuilt_from_its_two_streams(made):
+    """Reading 'block': a truth donor has the draws of the truth stream and, on the sub-stream 'block', one uniform
+    (the real donor of every state, at that quantile of the state's donors) and the h of the further runs.  Per
+    label block of that donor one unit with the block's libraries; QC-cell weights within a unit (donor, tissue,
+    state), equal weights over the tissues."""
+    design = made["designs"]["immune"]
+    b, c = made["tables"]["immune"]
+    p, f = design.profiles[0], made["ctx"].sets["immune"].fitted[0]
+    st = s5.static(design, p)
+    sizes = dataclasses.replace(SIZES, truth_donors=3, truth_donors_max=3)
+    got = s5.profile_truth(st, f.m, f.sigma, "sim.cond.truth.s5.000", TAU_LAT, TAU_RUN_LAT, sizes, units="block")
+    assert got["mean_x"] is None and got["n_donors"] == 3
+    info = b.loc[p.blocks]
+    cells = {i: c[c["block"] == i] for i in p.blocks}
+    runs_of = {key: sorted(set().union(*(set(cells[i]["run"]) for i in g.index)))
+               for key, g in info.groupby(["state", "donor"])}
+    max_runs = max(len(x) for x in runs_of.values())
+    assert max_runs >= 3 and (info.groupby(["state", "donor", "tissue"]).size() == 2).any()
+    lay = s5.layout(st)
+    assert lay.max_runs == max_runs and [len(x) for x in lay.ds] == p.n_donors.tolist()
+    assert sum(len(u) for units in lay.units for u in units) == len(p.blocks)
+    rng, sub = common.rng("sim.cond.truth.s5.000"), common.rng("sim.cond.truth.s5.000.block")
+    n, z, seen = sizes.truth_cells, np.empty((3, 3, 2)), set()
+    for d in range(3):
+        zd = rng.standard_normal(6)                                    # alpha_a, alpha_b, b, u, g, h
+        eps, uni = rng.standard_normal((2, n)), rng.random((3, n))
+        pick = sub.random()
+        h = [zd[5]] + sub.standard_normal(max_runs - 1).tolist()
+        centre = math.atanh(0.3) + TAU_LAT * (zd[2] + zd[3] + zd[4]) / math.sqrt(2)
+        for k in range(3):
+            donors = sorted(set(info.loc[info["state"] == k, "donor"]))
+            donor = donors[min(int(pick * len(donors)), len(donors) - 1)]
+            seen.add((k, donor))
+            mine = info[(info["state"] == k) & (info["donor"] == donor)]
+            runs, units = runs_of[(k, donor)], []
+            for _, tissue in mine.groupby("tissue"):
+                zb = []
+                for i in tissue.index:
+                    libs = sorted(zip(cells[i]["lib_raw"], cells[i]["lib_dx"], cells[i]["run"]))
+                    at = [libs[min(int(u * len(libs)), len(libs) - 1)] for u in uni[0]]
+                    raw, dx = (np.array([x[j] for x in at], dtype=float) for j in (0, 1))
+                    rho = np.tanh(centre + TAU_RUN_LAT * np.array([h[runs.index(x[2])] for x in at]))
+                    ya = G.poisson_ppf(uni[1], raw * np.exp(f.m[k, 0] + 0.3 * zd[0] + f.sigma[k, 0] * eps[0]))
+                    yb = G.poisson_ppf(uni[2], raw * np.exp(f.m[k, 1] + 0.3 * zd[1] + f.sigma[k, 1]
+                                                           * (rho * eps[0] + np.sqrt(1 - rho ** 2) * eps[1])))
+                    out = U.pair_z(ya, yb, dx, U.deal(n), None, None, raw, False, True)
+                    zb.append((out[0, U.Z], out[2, U.Z]))
+                zb, w = np.array(zb), tissue["n_qc"].to_numpy(float)
+                assert np.isfinite(zb[:, 0]).all()
+                units.append([np.nansum(w * col) / w[~np.isnan(col)].sum() if (~np.isnan(col)).any() else math.nan
+                              for col in zb.T])                          # QC weights over the blocks with a value
+            with np.errstate(invalid="ignore"):
+                z[d, k] = [np.nanmean(col) if (~np.isnan(col)).any() else math.nan for col in np.array(units).T]
+    assert len({donor for _, donor in seen}) > 1                       # more than one real donor was drawn
+    contrast = np.eye(3) - (1 - np.eye(3)) / 2
+    for i, scale in enumerate(("O", "L")):
+        has = ~np.isnan(z[:, :, i])
+        want = [z[has[:, k], k, i].mean() if has[:, k].any() else math.nan for k in range(3)]
+        assert got["mu"][scale] == pytest.approx(want, abs=1e-12, nan_ok=True)
+        full = z[has.all(axis=1), :, i]
+        if len(full) >= 2:
+            assert got["delta"][scale] == pytest.approx((full @ contrast.T).mean(axis=0), abs=1e-12)
+            assert got["se"][scale] == pytest.approx((full @ contrast.T).std(axis=0, ddof=1) / math.sqrt(len(full)))
+    assert np.isfinite(got["delta"]["O"]).all()
+    # the truth stream itself is read as under the reading 'state': the two readings share its draws
+    state = s5.profile_truth(st, f.m, f.sigma, "sim.cond.truth.s5.000", TAU_LAT, TAU_RUN_LAT, sizes, units="state")
+    assert not np.allclose(state["mu"]["O"], got["mu"]["O"])
+
+
+def test_block_truth_weights_on_stated_block_values(made, monkeypatch):
+    """With a stated value per label block in place of its statistic: the donor-state value is the QC-weighted mean
+    over the blocks of a unit, then the plain mean over the units (tissues); a block without a statistic on a scale
+    does not enter on that scale, and a unit without any block does not enter either."""
+    design = made["designs"]["immune"]
+    b, _ = made["tables"]["immune"]
+    p, f = design.profiles[0], made["ctx"].sets["immune"].fitted[0]
+    st = s5.static(design, p)
+    st = dataclasses.replace(st, lib_dx=1000.0 * st.cell_block + 7.0)   # the block of a cell, readable in a unit
+
+    def value(block: int) -> tuple[float, float]:
+        return 0.01 * (block + 1), math.nan if block % 3 == 0 else 0.5 - 0.02 * block
+
+    monkeypatch.setattr(s5, "unit_z", lambda ya, yb, lib_dx, lib_raw: value(int(lib_dx[0] // 1000)))
+    sizes = dataclasses.replace(SIZES, truth_donors=8, truth_donors_max=8, truth_cells=50)
+    got = s5.profile_truth(st, f.m, f.sigma, "test.sim_cond_s5.weights", TAU_LAT, TAU_RUN_LAT, sizes, units="block")
+    info = b.loc[p.blocks].reset_index(drop=True)                       # row = the block's index in the profile
+    sub = common.rng("test.sim_cond_s5.weights.block")
+    lay = s5.layout(st)
+    z = np.empty((8, 3, 2))
+    for d in range(8):
+        pick = sub.random()
+        sub.standard_normal(lay.max_runs - 1)
+        for k in range(3):
+            donors = sorted(set(info.loc[info["state"] == k, "donor"]))
+            mine = info[(info["state"] == k) & (info["donor"] == donors[min(int(pick * len(donors)), len(donors) - 1)])]
+            for i in (0, 1):
+                units = []
+                for _, tissue in mine.groupby("tissue"):
+                    rows = [(x.n_qc, value(x.Index)[i]) for x in tissue.itertuples()
+                            if not math.isnan(value(x.Index)[i])]
+                    if rows:
+                        units.append(sum(w * v for w, v in rows) / sum(w for w, _ in rows))
+                z[d, k, i] = np.mean(units) if units else math.nan
+    for i, scale in enumerate(("O", "L")):
+        has = ~np.isnan(z[:, :, i])
+        want = [z[has[:, k], k, i].mean() if has[:, k].any() else math.nan for k in range(3)]
+        assert got["mu"][scale] == pytest.approx(want, abs=1e-12, nan_ok=True)
+    two = info.groupby(["state", "donor", "tissue"]).size()
+    assert (two == 2).any() and (info.groupby(["state", "donor"])["tissue"].nunique() == 2).any()
+
+
+def test_block_truth_equals_state_truth_where_every_state_is_one_block():
+    """One donor, one tissue, one label block and one 10X run per state: the cells of a state are those of its
+    block, so the two readings describe the same unit and give the same numbers."""
+    design, _, _ = block_design([(0, 0, 0, 3000, 1.0, 200), (1, 0, 0, 6000, 2.0, 250), (2, 0, 0, 1500, 1.0, 220)], 3,
+                                n_runs=1)
+    p = design.profiles[0]
+    st = s5.static(design, p)
+    assert (st.n_blocks, st.n_units, st.n_ds, st.n_runs) == (3, 3, 3, 1)
+    m, sigma, _ = s5.solve_profile(st, p)
+    sizes = dataclasses.replace(SIZES, truth_donors=5, truth_donors_max=5, truth_cells=400)
+    one, other = (s5.profile_truth(st, m, sigma, "test.sim_cond_s5.one_block", TAU_LAT, TAU_RUN_LAT, sizes, units=u)
+                  for u in ("state", "block"))
+    for scale in ("O", "L"):
+        for name in ("mu", "delta", "se"):
+            assert other[name][scale] == pytest.approx(one[name][scale], abs=1e-12, nan_ok=True)
+    assert np.isfinite(one["delta"]["O"]).all() and abs(one["delta"]["O"]).max() > 0.001
+
+
+def test_block_truth_is_the_mean_of_the_analysed_values_and_the_state_truth_is_not():
+    """A profile whose label blocks differ clearly in depth within state 1: every donor has there a tissue with a
+    block near 1,200 and a block near 9,000 counts per cell (and every second donor another tissue near 4,000),
+    while the blocks of states 2 and 3 are all near 3,500.  A unit that pools the libraries of state 1 has a wider
+    spread of depth than any of its blocks, and its scale-O statistic is another one.  The mean over donors and
+    replicates of the donor-state values that the analysis forms (60 null-arm datasets, the application's
+    functions) agrees with the truth of the reading 'block' within Monte Carlo error, and not with that of the
+    reading 'state'."""
+    spec = []
+    for s in range(3):
+        for d in range(6):
+            if s == 0:
+                spec += [(s, d, 0, 1200, 3.0, 320), (s, d, 0, 9000, 1.0, 360)]
+                spec += [(s, d, 1, 4000, 1.0, 340)] * (d % 2 == 0)
+            else:
+                spec += [(s, d, 0, 3500, 1.0, 330)] + [(s, d, 0, 3500, 2.0, 350)] * (s == 2)
+    design, _, _ = block_design(spec, 3)
+    p = design.profiles[0]
+    st = s5.static(design, p)
+    m, sigma, bound = s5.solve_profile(st, p)
+    assert not bound.any() and st.n_blocks == 33
+    tau_lat, tau_run_lat = 0.05, 0.02                   # little heterogeneity, so that the means are sharp
+    sizes = dataclasses.replace(C.SIZES, truth_donors=96, truth_donors_max=96, truth_cells=3000, truth_se=1.0)
+    truth = {u: s5.profile_truth(st, m, sigma, "test.sim_cond_s5.depth", tau_lat, tau_run_lat, sizes, units=u)
+             for u in s5.READINGS}
+    f = s5.Fitted("000", m, sigma, bound, np.ones((3, 2)), np.ones((3, 2)), {})
+    cell, n_rep = D.cell("s5", "arm=null"), 60
+    values = np.empty((n_rep, 3))
+    for r in range(n_rep):
+        drawn = s5.draw(cell, r, st, f, tau_lat, tau_run_lat)
+        zeta, _ = s5.combine(st, s5.block_values(cell, r, st, drawn, do_l=False)[:, 0])
+        assert drawn.present.all() and np.isfinite(zeta).all()
+        values[r] = [zeta[st.ds_state == k].mean() for k in range(3)]
+    contrasts = values @ (np.eye(3) - (1 - np.eye(3)) / 2).T
+    mean, se = contrasts.mean(axis=0), contrasts.std(axis=0, ddof=1) / math.sqrt(n_rep)
+    block, state = truth["block"], truth["state"]
+    assert (se < 0.006).all() and (block["se"]["O"] < 0.003).all()
+    # the block truth: every contrast within Monte Carlo error of the mean of the analysed values
+    assert (np.abs(block["delta"]["O"] - mean) < 3.5 * np.hypot(se, block["se"]["O"])).all()
+    # the state truth: its contrast of state 1 is about 0.09, where the analysed values have none
+    gap = state["delta"]["O"] - mean
+    assert gap[0] > 0.06 and gap[0] > 10 * math.hypot(se[0], state["se"]["O"][0])
+    assert (np.abs(gap[1:]) > 5 * np.hypot(se[1:], state["se"]["O"][1:])).all()
+    # the state means themselves: the readings differ in state 1 only, whose blocks differ in depth
+    assert state["mu"]["O"][0] - block["mu"]["O"][0] > 0.06
+    assert np.abs(state["mu"]["O"][1:] - block["mu"]["O"][1:]).max() < 0.006
+    assert np.abs(block["mu"]["O"] - values.mean(axis=0)).max() < 0.012
 
 
 # ----------------------------------------------------------------------------- prepare
@@ -304,25 +543,39 @@ def test_prepare_is_reproducible_and_reads_its_rows_back(made, tmp_path, monkeyp
     again = s5.prepare(calibration(), tmp_path / "a" / "cond", 5, designs=designs, sizes=SIZES)
 
     def same(x: s5.Context, y: s5.Context) -> bool:
-        return all(np.array_equal(getattr(f, name)[s] if s else getattr(f, name), getattr(g, name)[s] if s else
-                                  getattr(g, name), equal_nan=True)
-                   for name_ in x.sets for f, g in zip(x.sets[name_].fitted, y.sets[name_].fitted)
-                   for name, s in (("m", None), ("sigma", None), ("bound", None), ("mean_x_real", None),
-                                   ("mean_x_sim", None), ("mu", "O"), ("mu", "L"), ("delta", "O"), ("delta", "L"),
-                                   ("se", "O"), ("se", "L")))
+        pairs = [(f, g) for name in x.sets for f, g in zip(x.sets[name].fitted, y.sets[name].fitted)]
+        marginals = all(np.array_equal(getattr(f, name), getattr(g, name), equal_nan=True) for f, g in pairs
+                        for name in ("m", "sigma", "bound", "mean_x_real", "mean_x_sim"))
+        truths = all(np.array_equal(getattr(f.truths[r], name)[scale], getattr(g.truths[r], name)[scale],
+                                    equal_nan=True) and f.truths[r][3:] == g.truths[r][3:]
+                     for f, g in pairs for r in s5.READINGS for name in ("mu", "delta", "se") for scale in ("O", "L"))
+        return marginals and truths and all(list(f.truths) == list(s5.READINGS) for f, _ in pairs)
 
     assert same(ctx, again) and again.rows == ctx.rows and (ctx.tau_lat, ctx.tau_run_lat) == (TAU_LAT, TAU_RUN_LAT)
     assert sorted(x.name for x in (made["root"] / "work").iterdir()) == ["s5_profiles.csv", "s5lung_profiles.csv"]
     names = {x["quantity"] for x in ctx.rows}
+    # the truths are stored under both readings of the truth units, each under its name
     assert {"s5.j", "s5lung.j", "s5.000.edge", "s5.001.TF.sigma.2", "s5lung.002.target.mean_x_sim.1",
-            "truth.s5.000.O.delta.3", "truth.s5.001.L.mu.2", "truth.s5lung.002.O.se.1", "truth.s5.000.n_donors",
-            "s5.sigma_bounds"} <= names
+            "truth.s5.000.block.O.delta.3", "truth.s5.000.state.O.delta.3", "truth.s5.001.block.L.mu.2",
+            "truth.s5.001.state.L.mu.2", "truth.s5lung.002.block.O.se.1", "truth.s5lung.002.state.O.se.1",
+            "truth.s5.000.block.n_donors", "truth.s5.000.state.flagged", "s5.sigma_bounds"} <= names
+    assert not any(q.startswith("truth.") and q.split(".")[3] not in s5.READINGS for q in names)
     values = {x["quantity"]: x["value"] for x in ctx.rows}
     assert (values["s5.j"], values["s5lung.j"], values["s5.n_profiles"], values["s5.001.K"]) == (5, 4, 3, 2)
     assert values["s5.001.n_donors.1"] == 5 and values["s5.001.state.2"] == 2 and values["s5.001.edge"] == 11
     fitted = ctx.sets["immune"].fitted
-    assert values["truth.s5.000.O.delta.3"] == fitted[0].delta["O"][2] and [f.K for f in fitted] == [3, 2, 2]
-    assert fitted[1].mean_x_real.tolist() == [[0.9, 1.0], [0.7, 1.4]]
+    assert [f.K for f in fitted] == [3, 2, 2] and fitted[1].mean_x_real.tolist() == [[0.9, 1.0], [0.7, 1.4]]
+    for reading in s5.READINGS:
+        assert values[f"truth.s5.000.{reading}.O.delta.3"] == fitted[0].truths[reading].delta["O"][2]
+        assert values[f"truth.s5.000.{reading}.n_donors"] == fitted[0].truths[reading].n_donors == 4
+    # the reading in force is the one that the profile gives without a name; the two readings differ
+    f = fitted[0]
+    assert f.mu is f.truths["block"].mu and f.delta is f.truth().delta and f.truth("state") is f.truths["state"]
+    assert (f.n_donors, f.flagged) == (4, False) and f.se is f.truths[s5.TRUTH_UNITS].se
+    assert not np.allclose(f.truths["block"].mu["O"], f.truths["state"].mu["O"])
+    monkeypatch.setattr(s5, "TRUTH_UNITS", "state")
+    assert f.mu is f.truths["state"].mu and f.delta is f.truths["state"].delta
+    monkeypatch.undo()
     # nothing is computed again when the rows are in the calibration table, or in the working file
     monkeypatch.setattr(s5, "fit_profile", lambda *a, **k: pytest.fail("computed again"))
     from_table = s5.prepare(calibration().add(ctx.rows), tmp_path / "b" / "cond", 5, designs=designs, sizes=SIZES)
@@ -347,12 +600,48 @@ def test_prepare_is_reproducible_and_reads_its_rows_back(made, tmp_path, monkeyp
     with pytest.raises(KeyboardInterrupt):
         s5.prepare(calibration(), tmp_path / "e" / "cond", 5, designs=designs, sizes=SIZES, sets=("immune",))
     kept = C.read(s5.work_file(tmp_path / "e" / "cond", "immune"))
-    assert "truth.s5.001.flagged" in kept and "s5.002.edge" not in kept and kept["s5.n_profiles"] == 3
+    assert "truth.s5.001.block.flagged" in kept and "truth.s5.001.state.flagged" in kept
+    assert "s5.002.edge" not in kept and kept["s5.n_profiles"] == 3
     resumed = s5.prepare(calibration(), tmp_path / "e" / "cond", 5, designs=designs, sizes=SIZES, sets=("immune",))
     assert calls == ["000", "001", "002", "002"] and list(resumed.sets) == ["immune"]
     assert resumed.rows == [x for x in ctx.rows if x["quantity"].startswith(("s5.", "truth.s5."))]
     with pytest.raises(ValueError):
         s5.prepare(calibration(), tmp_path / "d" / "cond", designs={"lung": designs["lung"]})
+
+
+def test_prepare_completes_a_file_that_holds_one_reading(made, tmp_path, monkeypatch):
+    """A working file with the truths of one reading: the other reading is computed for every profile, on the
+    stored marginals, and the result is that of one call with both.  A replicate needs both."""
+    ctx, designs, root = made["ctx"], made["designs"], tmp_path / "sim" / "cond"
+    asked, truth, solve = [], s5.profile_truth, s5.solve_profile
+    monkeypatch.setattr(s5, "profile_truth", lambda *a, units, **k: asked.append(units) or truth(*a, units=units, **k))
+    one = s5.prepare(calibration(), root, 5, designs=designs, sizes=SIZES, sets=("immune",), readings=("state",))
+    assert asked == ["state"] * 3 and all(list(f.truths) == ["state"] for f in one.sets["immune"].fitted)
+    held = C.read(s5.work_file(root, "immune"))
+    assert "truth.s5.000.state.O.mu.1" in held and not any(".block." in q for q in held.rows["quantity"])
+    with pytest.raises(KeyError):                       # the reading in force is not there yet
+        one.sets["immune"].fitted[0].mu
+    with pytest.raises(ValueError, match="both"):
+        s5.replicate(D.cell("s5", "arm=null"), 0, one)
+    monkeypatch.setattr(s5, "solve_profile", lambda *a: pytest.fail("the marginals are solved again"))
+    both = s5.prepare(calibration(), root, 5, designs=designs, sizes=SIZES, sets=("immune",))
+    assert asked == ["state"] * 3 + ["block"] * 3       # only the missing reading
+    assert both.rows == [x for x in ctx.rows if x["quantity"].startswith(("s5.", "truth.s5."))]
+    for f, g in zip(both.sets["immune"].fitted, ctx.sets["immune"].fitted):
+        assert list(f.truths) == list(s5.READINGS) and np.array_equal(f.mean_x_sim, g.mean_x_sim)
+        assert all(np.array_equal(f.truths[r].delta["O"], g.truths[r].delta["O"]) for r in s5.READINGS)
+    # the other order: the block reading first; the mean expression of the truth units comes with the state reading
+    monkeypatch.setattr(s5, "solve_profile", solve)
+    first = s5.prepare(calibration(), tmp_path / "x" / "cond", 5, designs=designs, sizes=SIZES, sets=("immune",),
+                       readings=("block",))
+    assert np.isnan(first.sets["immune"].fitted[0].mean_x_sim).all() and asked[-3:] == ["block"] * 3
+    # one reading in the calibration table, the other in the working file: both are read, nothing is computed
+    n = len(asked)
+    split = s5.prepare(calibration().add(one.rows), tmp_path / "x" / "cond", 5, designs=designs, sizes=SIZES,
+                       sets=("immune",))
+    assert len(asked) == n and split.rows == both.rows
+    second = s5.prepare(calibration(), tmp_path / "x" / "cond", 5, designs=designs, sizes=SIZES, sets=("immune",))
+    assert second.rows == both.rows and asked[n:] == ["state"] * 3
 
 
 # ----------------------------------------------------------------------------- a replicate
@@ -429,8 +718,11 @@ def test_a_block_that_fails_detection_is_redrawn_and_then_absent(made, monkeypat
     # state 1 has no donor left: the fit holds the states 2 and 3, whose two contrasts are one test
     assert [rows[("M2-O", f"state {k}")]["counted"] for k in (1, 2, 3)] == [0, 1, 0]
     assert rows[("M2-O", "state 1")]["status"] == "untestable" and rows[("M0b", "state 1")]["status"] == "untestable"
-    assert rows[("M2-O", "state 2")]["true_delta"] == pytest.approx(f.mu["O"][1] - f.mu["O"][2])
-    assert rows[("M2-O", "state 3")]["true_delta"] == pytest.approx(f.mu["O"][2] - f.mu["O"][1])
+    for reading in s5.READINGS:                         # the true contrast among the two states of the fit
+        mu = f.truths[reading].mu["O"]
+        assert rows[("M2-O", "state 2")][f"true_delta_{reading}"] == pytest.approx(mu[1] - mu[2])
+        assert rows[("M2-O", "state 3")][f"true_delta_{reading}"] == pytest.approx(mu[2] - mu[1])
+        assert f"true_delta_{reading}" not in rows[("M2-O", "state 1")]
     assert rows[("M2-O", "units")]["donors_1"] == 0 and rows[("M2-O", "units")]["n_states"] == 2
     assert [rows[("M0", f"state {k}")]["counted"] for k in (1, 2, 3)] == [0, 1, 0]
 
@@ -471,15 +763,20 @@ def test_rows_equal_direct_calls_of_the_estimator_modules(made):
             want = stage2.contrast(fit, j)
             assert [got[x] for x in ("estimate", "se", "df", "p_value", "lo", "hi", "p_treat")] == pytest.approx(
                 [want.delta, want.se, want.df, want.p, want.lo, want.hi, want.p_treat], rel=1e-10)
-            truth = s5.true_contrasts(f.mu[scale], fit.states)[list(fit.states).index(j)]
-            assert got["true_delta"] == pytest.approx(truth, nan_ok=True)
-            if math.isfinite(truth):
-                assert got["covered"] == int(want.lo <= truth <= want.hi)
+            assert "true_delta" not in got and "covered" not in got
+            for reading in s5.READINGS:                 # against the truths of both readings of the truth units
+                truth = s5.true_contrasts(f.truths[reading].mu[scale], fit.states)[list(fit.states).index(j)]
+                assert got[f"true_delta_{reading}"] == pytest.approx(truth, nan_ok=True)
+                if math.isfinite(truth):
+                    assert got[f"covered_{reading}"] == int(want.lo <= truth <= want.hi)
         if fit is not None and scale == "O":
             om = rows[("M2-O", "omnibus")]
             assert om["p_value"] == pytest.approx(stage2.omnibus(fit).p)
-            assert om["p_region"] == pytest.approx(stage2.omnibus(fit, s5.true_contrasts(f.mu["O"], fit.states)).p)
-            assert om["noncoverage"] == int(om["p_region"] < 0.05)
+            for reading in s5.READINGS:
+                delta0 = s5.true_contrasts(f.truths[reading].mu["O"], fit.states)
+                assert om[f"p_region_{reading}"] == pytest.approx(stage2.omnibus(fit, delta0).p)
+                assert om[f"noncoverage_{reading}"] == int(om[f"p_region_{reading}"] < 0.05)
+            assert om["p_region_block"] != om["p_region_state"]
             assert rows[("CWB", "omnibus")]["p_value"] == CMP.cwb(fit, common.rng(
                 f"sim.cond.arm=alt.rep{r:04d}.cwb")).p
     # M0 and M0b on the pooled cells of the three states
@@ -491,7 +788,8 @@ def test_rows_equal_direct_calls_of_the_estimator_modules(made):
             got = rows[(method, f"state {j + 1}")]
             assert (got["estimate"], got["se"], got["p_value"], got["decision"]) == pytest.approx(
                 (test.estimate[j], test.se[j], test.p[j], int(test.reject[j])))
-            assert got["true_delta"] == pytest.approx(f.delta["O"][j]) and got["counted"] == 1
+            assert got["counted"] == 1 and all(got[f"true_delta_{x}"] == pytest.approx(f.truths[x].delta["O"][j])
+                                               for x in s5.READINGS)
 
 
 def test_lung_arm_and_memento(made, monkeypatch):
@@ -508,7 +806,8 @@ def test_lung_arm_and_memento(made, monkeypatch):
     for k in range(2):
         got = keyed[("replication count", f"state {k + 1}")]
         assert (got["decision"], got["n_pos"], got["n_neg"]) == (int(rep.replicated[k]), rep.n_pos[k], rep.n_neg[k])
-        assert got["true_delta"] == pytest.approx(f.delta["O"][k]) and got["status"] == "decided"
+        assert got["status"] == "decided" and all(got[f"true_delta_{x}"] == pytest.approx(f.truths[x].delta["O"][k])
+                                                  for x in s5.READINGS)
     assert keyed[("dataset", "")]["shifted"] == 0 and ps.j == 4
     calls = []
 
@@ -540,31 +839,48 @@ def test_m2_rows_on_a_hand_built_fit(made):
     fit = stage2.fit(zeta, v, st.ds_state, st.ds_donor)
     assert sc.fit.mu.tolist() == fit.mu.tolist() and sc.donors.tolist() == [6, 6, 6] and sc.eligible.all()
     base = {"method": "M2-O", "scale": "O", "analysis": ""}
-    f = dataclasses.replace(ctx.sets["immune"].fitted[0], mu={"O": fit.mu.copy(), "L": fit.mu.copy()})
+    f = with_mu(ctx.sets["immune"].fitted[0], fit.mu.copy())
     rows = s5.m2_rows(dict(base), sc, st, f, "O")
     assert [x["unit"] for x in rows] == ["units", "state 1", "state 2", "state 3", "omnibus"]
     for k in range(3):                                  # the truth at the estimate: covered, the region holds it
-        assert rows[1 + k]["true_delta"] == pytest.approx(stage2.contrast(fit, k).delta, abs=1e-15)
-        assert (rows[1 + k]["covered"], rows[1 + k]["counted"], rows[1 + k]["state_code"]) == (1, 1, k)
-    assert rows[-1]["p_region"] == pytest.approx(1.0) and rows[-1]["noncoverage"] == 0
-    far = dataclasses.replace(f, mu={"O": fit.mu + np.array([0.5, 0.0, 0.0])})
+        for reading in s5.READINGS:
+            assert rows[1 + k][f"true_delta_{reading}"] == pytest.approx(stage2.contrast(fit, k).delta, abs=1e-15)
+            assert rows[1 + k][f"covered_{reading}"] == 1
+        assert (rows[1 + k]["counted"], rows[1 + k]["state_code"]) == (1, k)
+    assert rows[-1]["p_region_block"] == pytest.approx(1.0) and rows[-1]["noncoverage_block"] == 0
+    assert rows[-1]["p_region_state"] == pytest.approx(1.0) and rows[-1]["noncoverage_state"] == 0
+    # the two readings with different truths: the block truth at the estimate, the state truth half a unit away;
+    # one replicate records both results
+    far = with_mu(f, block=fit.mu.copy(), state=fit.mu + np.array([0.5, 0.0, 0.0]))
     rows = s5.m2_rows(dict(base), sc, st, far, "O", shifted=1)
-    want = stage2.omnibus(fit, s5.true_contrasts(far.mu["O"], fit.states))
-    assert (rows[-1]["p_region"], rows[-1]["noncoverage"]) == (pytest.approx(want.p), 1) and want.p < 0.05
-    assert [x["covered"] for x in rows[1:4]] == [0, 0, 0] and [x["shifted"] for x in rows[1:4]] == [0, 1, 0]
-    assert rows[1]["true_delta"] == pytest.approx(stage2.contrast(fit, 0).delta + 0.5)
+    want = stage2.omnibus(fit, s5.true_contrasts(far.truths["state"].mu["O"], fit.states))
+    assert (rows[-1]["p_region_state"], rows[-1]["noncoverage_state"]) == (pytest.approx(want.p), 1) and want.p < 0.05
+    assert (rows[-1]["p_region_block"], rows[-1]["noncoverage_block"]) == (pytest.approx(1.0), 0)
+    assert [x["covered_state"] for x in rows[1:4]] == [0, 0, 0] and [x["covered_block"] for x in rows[1:4]] == [1] * 3
+    assert [x["shifted"] for x in rows[1:4]] == [0, 1, 0]
+    assert rows[1]["true_delta_state"] == pytest.approx(stage2.contrast(fit, 0).delta + 0.5)
+    assert rows[1]["true_delta_block"] == pytest.approx(stage2.contrast(fit, 0).delta)
+    assert not any(k in x for x in rows for k in ("true_delta", "covered", "p_region", "noncoverage"))
     # a state below the donor minimum leaves the fit: two states, one test, true contrasts among the two
     short = zeta.copy()
     short[np.flatnonzero(st.ds_state == 1)[:2]] = np.nan
     sc2 = s5.scale_fit(st, short, v, 5)
     assert sc2.donors.tolist() == [6, 4, 6] and sc2.fit.states.tolist() == [0, 2]
-    rows = s5.m2_rows(dict(base), sc2, st, f, "O")
+    rows = s5.m2_rows(dict(base), sc2, st, far, "O")
     assert [x["counted"] for x in rows[1:4]] == [1, 0, 0] and rows[2]["status"] == "untestable"
-    assert rows[3]["true_delta"] == pytest.approx(f.mu["O"][2] - f.mu["O"][0]) and "true_delta" not in rows[2]
+    for reading in s5.READINGS:
+        mu = far.truths[reading].mu["O"]
+        assert rows[3][f"true_delta_{reading}"] == pytest.approx(mu[2] - mu[0])
+        assert f"true_delta_{reading}" not in rows[2]
     assert s5.scale_fit(st, short, v, 7).fit is None                           # no state with 7 donors
     none = s5.m2_rows(dict(base), s5.scale_fit(st, short, v, 7), st, f, "O")
-    assert [x["status"] for x in none[1:]] == ["untestable"] * 4 and "noncoverage" not in none[-1]
+    assert [x["status"] for x in none[1:]] == ["untestable"] * 4
+    assert not any(k.startswith("noncoverage") for k in none[-1])
     assert s5.true_contrasts([0.1, 0.4, 0.7], np.array([0, 2])).tolist() == pytest.approx([-0.6, 0.6])
+    # a profile that holds one reading gives the columns of that reading
+    only = dataclasses.replace(far, truths={"state": far.truths["state"]})
+    rows = s5.m2_rows(dict(base), sc, st, only, "O")
+    assert "covered_state" in rows[1] and "covered_block" not in rows[1] and "p_region_block" not in rows[-1]
 
 
 def test_combine_is_the_unit_statistic_and_the_donor_state_value(made):
@@ -593,32 +909,39 @@ def test_combine_is_the_unit_statistic_and_the_donor_state_value(made):
 
 # ----------------------------------------------------------------------------- tables
 def contrast(r, k, profile, k_e, n_donors, status="decided", testable=1, covered=1, decision=0, counted=1,
-             method="M2-O", **more) -> dict:
+             method="M2-O", covered_state=None, **more) -> dict:
+    """A contrast row.  ``covered``: under the reading 'block' (and under 'state' unless ``covered_state`` is
+    given); the true contrasts are 0.02 k under 'block' and 0.03 k under 'state'."""
     out = {"replicate": r, "method": method, "scale": "O", "unit": f"state {k}", "status": status,
-           "profile": profile, "k_e": k_e, "n_donors": n_donors, "counted": counted, "true_delta": 0.02 * k,
-           "state_code": k - 1, "shifted": 0}
+           "profile": profile, "k_e": k_e, "n_donors": n_donors, "counted": counted, "true_delta_block": 0.02 * k,
+           "true_delta_state": 0.03 * k, "state_code": k - 1, "shifted": 0}
     if status == "decided":
-        out |= {"testable": testable, "covered": covered, "decision": decision, "p_value": 0.01 if decision else 0.5,
-                "p_treat": 0.9, "estimate": 0.02 * k + 0.01, "se": 0.05, "df": 6.0}
+        out |= {"testable": testable, "covered_block": covered,
+                "covered_state": covered if covered_state is None else covered_state, "decision": decision,
+                "p_value": 0.01 if decision else 0.5, "p_treat": 0.9, "estimate": 0.02 * k + 0.01, "se": 0.05,
+                "df": 6.0}
     elif status == "untestable":
         out |= {"testable": 0}
     return out | more
 
 
-def omnibus(r, profile, k_e, status="decided", noncoverage=0, decision=0) -> dict:
+def omnibus(r, profile, k_e, status="decided", noncoverage=0, decision=0, noncoverage_state=None) -> dict:
     out = {"replicate": r, "method": "M2-O", "scale": "O", "unit": "omnibus", "status": status, "profile": profile,
            "k_e": k_e}
-    return out | ({"testable": 1, "noncoverage": noncoverage, "decision": decision} if status == "decided" else {})
+    if status == "decided":
+        out |= {"testable": 1, "noncoverage_block": noncoverage, "decision": decision,
+                "noncoverage_state": noncoverage if noncoverage_state is None else noncoverage_state}
+    return out
 
 
 def null_records() -> list[dict]:
     """Five replicates of the null arm on the profiles 000 (K_e = 3; replicates 0, 1), 001 (K_e = 2; 2, 3) and
-    002 (K_e = 3; 4)."""
+    002 (K_e = 3; 4).  In the replicates 0 and 1 the coverage results differ between the two readings."""
     no_stat = R.NO_STATISTIC
-    rows = [contrast(0, 1, "000", 3, 5), contrast(0, 2, "000", 3, 9, covered=0, decision=1),
-            contrast(0, 3, "000", 3, 12, status="untestable"), omnibus(0, "000", 3, noncoverage=1),
-            contrast(1, 1, "000", 3, 5), contrast(1, 2, "000", 3, 9), contrast(1, 3, "000", 3, 12, decision=1),
-            omnibus(1, "000", 3),
+    rows = [contrast(0, 1, "000", 3, 5), contrast(0, 2, "000", 3, 9, covered=0, decision=1, covered_state=1),
+            contrast(0, 3, "000", 3, 12, status="untestable"), omnibus(0, "000", 3, noncoverage=1, noncoverage_state=0),
+            contrast(1, 1, "000", 3, 5, covered_state=0), contrast(1, 2, "000", 3, 9, covered_state=0),
+            contrast(1, 3, "000", 3, 12, decision=1), omnibus(1, "000", 3, noncoverage_state=1),
             contrast(2, 1, "001", 2, 16, covered=0, decision=1), contrast(2, 2, "001", 2, 16, covered=0, decision=1,
                                                                           counted=0),
             omnibus(2, "001", 2, status="untestable"),
@@ -637,7 +960,7 @@ def null_records() -> list[dict]:
     return rows
 
 
-def test_tables_from_hand_written_records(made, tmp_path):
+def test_tables_from_hand_written_records(made, tmp_path, monkeypatch):
     root, ctx = tmp_path / "sim" / "cond", made["ctx"]
     null, alt = small(D.cell("s5", "arm=null"), 5), small(D.cell("s5", "arm=alt"), 5)
     store.Store(tmp_path / "sim", null.stem).write(range(5), null_records())
@@ -647,10 +970,15 @@ def test_tables_from_hand_written_records(made, tmp_path):
     assert set(out) == {"sim_cond_plasmode", "sim_cond_s5_pooled", "switch_inputs"}
     skipped = [("sim.cond.arm=alt", 3, 5)]
     assert ctx.skipped == skipped and all(x.attrs["skipped"] == skipped for x in out.values())
-    # the companion table: m_r, x_r, rejections against 0 and the HTZ columns
+    # the companion table: m_r, x_r, rejections against 0 and the HTZ columns, for the reading in force ('block')
     c = out["sim_cond_s5_pooled"]
     assert list(c.columns) == s5.POOLED_COLUMNS and c["replicate"].tolist() == [0, 1, 2, 3, 4]
+    assert s5.POOLED_COLUMNS[:10] == ["cell_id", "replicate", "method", "profile", "m_r", "x_r", "rejections_0",
+                                      "htz_testable", "htz_noncoverage", "status"]      # the names that the rule reads
+    assert s5.POOLED_COLUMNS[10:] == ["truth_units", "x_r_block", "htz_noncoverage_block", "x_r_state",
+                                      "htz_noncoverage_state"]
     assert c["profile"].tolist() == ["000", "000", "001", "001", "002"] and set(c["cell_id"]) == {"arm=null"}
+    assert set(c["truth_units"]) == {"block"} == {s5.TRUTH_UNITS}
     got = c[["m_r", "x_r", "rejections_0", "htz_testable", "htz_noncoverage"]].values.tolist()
     assert got == [[2, 1, 1, 1, 1],                     # two testable contrasts, one interval misses, region misses
                    [3, 0, 1, 1, 0],
@@ -658,20 +986,29 @@ def test_tables_from_hand_written_records(made, tmp_path):
                    [1, 1, 1, 1, 1],                     # a failed fit: its contrast and its region count as events
                    [2, 2, 2, 1, 1]]                     # a testable contrast without a statistic: a failed replicate
     assert c["status"].tolist() == ["decided", "decided", "decided", FAILED, R.NO_STATISTIC]
+    # the counts under each reading next to them: the reading in force twice, the other one from the same records;
+    # a failed replicate is an event under either
+    assert c["x_r_block"].tolist() == c["x_r"].tolist() == [1, 0, 1, 1, 2]
+    assert c["htz_noncoverage_block"].tolist() == c["htz_noncoverage"].tolist() == [1, 0, 0, 1, 1]
+    assert c["x_r_state"].tolist() == [0, 2, 1, 1, 2] and c["htz_noncoverage_state"].tolist() == [0, 1, 0, 1, 1]
     # the count rows of the rule
     s = out["switch_inputs"].set_index("role")
     assert list(out["switch_inputs"].columns) == s5.SWITCH_COLUMNS and (s["entry"] == 3).all()
     named = s.loc["named", ["R", "n_decided", "n_untestable", "n_failed", "n_events", "n_tests"]].tolist()
     assert named == [5, 5, 0, 3, 2, 9] and named[3] + named[4] == c["x_r"].sum() and named[5] == c["m_r"].sum()
+    # the named row is a rate over tests: n_decided counts replicates, n_failed and n_events count contrasts
+    assert named[1] == (c["m_r"] >= 1).sum() and named[3] == c.loc[c["status"] != "decided", "m_r"].sum()
     assert s.loc["veto", ["R", "n_decided", "n_untestable", "n_failed", "n_events"]].tolist() == [5, 4, 1, 2, 1]
+    assert s.loc["veto", "n_tests"] == s.loc["veto", "n_decided"]           # one test per replicate
     assert (s.loc["veto", "candidate"], s.loc["named", "decision"], s.loc["named", "cell_id"]) == \
         ("point_null", "non-coverage", "arm=null")
     # the summary table
     t = out["sim_cond_plasmode"]
-    assert list(t.columns) == s5.COLUMNS and set(t["cell_id"]) == {"arm=null"}
+    assert list(t.columns) == s5.COLUMNS and set(t["cell_id"]) == {"arm=null"} and set(t["truth_units"]) == {"block"}
 
-    def one(method, band="all", k_class="all"):
-        q = t[(t["method"] == method) & (t["band"] == band) & (t["k_class"] == k_class)]
+    def one(method, band="all", k_class="all", table=None):
+        table = t if table is None else table
+        q = table[(table["method"] == method) & (table["band"] == band) & (table["k_class"] == k_class)]
         assert len(q) == 1, (method, band, k_class, len(q))
         return q.iloc[0]
 
@@ -709,6 +1046,29 @@ def test_tables_from_hand_written_records(made, tmp_path):
     assert math.isnan(one("M2-L contrast t")["rate"]) and one("M2-L contrast t")["n_tests"] == 0
     assert (row["j"], row["n_profiles"], row["tau_lat"], row["redraws"], row["absent"]) == (5, 3, TAU_LAT, 10, 1)
     assert row["mean_x_real"] == pytest.approx(np.mean([f.mean_x_real.mean() for f in ctx.sets["immune"].fitted]))
+    # the other reading from the same records: by name, or by the module constant, with nothing run again
+    other = s5.tables([null], root, ctx, reading="state")
+    co, to = other["sim_cond_s5_pooled"], other["sim_cond_plasmode"]
+    assert set(co["truth_units"]) == {"state"} == set(to["truth_units"])
+    assert co["x_r"].tolist() == [0, 2, 1, 1, 2] and co["htz_noncoverage"].tolist() == [0, 1, 0, 1, 1]
+    for name in ("m_r", "rejections_0", "htz_testable", "status", "x_r_block", "x_r_state", "htz_noncoverage_block",
+                 "htz_noncoverage_state"):
+        assert co[name].tolist() == c[name].tolist()                    # what does not depend on the reading in force
+    row = one("M2-O contrast CI", table=to)
+    kg = intervals.korn_graubard([2, 2, 2], [5, 2, 2])
+    assert (row["x"], row["n_tests"], row["rate"], row["lo"], row["hi"]) == (6, 9, 6 / 9, kg.lower, kg.upper)
+    assert one("M2-O omnibus region", table=to)["x"] == 3 == co["htz_noncoverage"].sum()
+    row = one("M2-O contrast t", table=to)              # the rejections do not move; the true contrasts do
+    assert (row["x"], row["n_tests"]) == (3, 7)
+    assert row["true_delta"] == pytest.approx(np.mean([0.03, 0.06, 0.03, 0.06, 0.09, 0.03, 0.03]))
+    assert row["bias_delta"] == pytest.approx(np.mean([0.01 - 0.01 * k for k in (1, 2, 1, 2, 3, 1, 1)]))
+    named = other["switch_inputs"].set_index("role").loc["named", ["n_failed", "n_events", "n_tests"]].tolist()
+    assert named == [3, 3, 9]
+    monkeypatch.setattr(s5, "TRUTH_UNITS", "state")
+    again = s5.tables([null], root, ctx)
+    assert all(again[name].equals(other[name]) for name in other)
+    with pytest.raises(ValueError, match="not a reading"):
+        s5.tables([null], root, ctx, reading="donor")
 
 
 def test_alt_arm_rows_for_the_shifted_state_and_the_others(made, tmp_path):
@@ -754,8 +1114,16 @@ def test_replicates_pass_through_the_store_and_the_tables(made, tmp_path, monkey
     rec = store.Store(root.parent, cells[0].stem).read()
     states = rec[(rec["method"] == "M2-O") & rec["unit"].str.startswith("state") & (rec["counted"] == 1)]
     assert pooled["m_r"].tolist() == states.groupby("replicate")["testable"].sum().astype(int).tolist()
-    assert pooled["x_r"].tolist() == (states["testable"].eq(1) & states["covered"].eq(0)).groupby(
-        states["replicate"]).sum().tolist()
+    assert "covered" not in rec.columns and "noncoverage" not in rec.columns        # every result names its reading
+    for reading in s5.READINGS:
+        assert pooled[f"x_r_{reading}"].tolist() == (states["testable"].eq(1) & states[f"covered_{reading}"].eq(0)
+                                                     ).groupby(states["replicate"]).sum().tolist()
+        region = rec[(rec["method"] == "M2-O") & (rec["unit"] == "omnibus")].sort_values("replicate")
+        assert pooled[f"htz_noncoverage_{reading}"].tolist() == (
+            region["status"].eq("decided") & region[f"noncoverage_{reading}"].eq(1)).astype(int).tolist()
+    assert pooled["x_r"].tolist() == pooled["x_r_block"].tolist() and set(pooled["truth_units"]) == {"block"}
+    assert s5.tables(cells[:1], root, ctx, reading="state")["sim_cond_s5_pooled"]["x_r"].tolist() == \
+        pooled["x_r_state"].tolist()
     null = t[t["cell_id"] == "arm=null"].set_index(["method", "band", "k_class"])
     assert null.loc[("M2-O contrast CI", "all", "all"), "n_tests"] == pooled["m_r"].sum()
     assert null.loc[("M2-O contrast CI", "all", "all"), "x"] == pooled["x_r"].sum()

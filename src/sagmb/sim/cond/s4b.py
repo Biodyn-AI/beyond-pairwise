@@ -45,17 +45,20 @@ Records of a replicate (``sagmb.sim.store``), all with method ``M2-O`` and scale
 * ``dataset``: the sizes of the replicate (edges, edge-states, stage-2 rows, testable contrasts, selections).
 * unit ``meaningful``, ``stage1`` and ``point_null``, one row per family: ``V`` (false calls), ``D`` (calls),
   ``fdp`` = V / max(D, 1), ``n_family`` (hypotheses), ``n_null`` (true nulls among them) and ``decision`` (1 when
-  V >= 1).  The status is 'decided', or the failure reason when the analysis of an edge failed.
+  V >= 1).  The status is 'decided', or the failure reason when the analysis of an edge failed.  Truth flags: a
+  meaningful hypothesis (a testable contrast) is null when |delta_ek| <= m; a stage-1 hypothesis (an edge with a
+  testable contrast) is null when max_k |delta_ek| <= m over every eligible state of the edge, testable or not,
+  as the key writes it; a point-null hypothesis is null when no state of the edge is shifted.
 * unit ``power <family> <effect> <band>``: ``n_alt`` false null hypotheses of that family, effect size and
   donor-count band, and ``n_called`` of them called; written where ``n_alt`` > 0.
 
 Readings, where the texts are silent: one chi-square value per edge and unit; the shares 20%, 5% and 10% of the
 edges are rounded half up and the truth is drawn anew in each replicate; half of the large effects are 0.2 and
-half 0.3, an odd one by a fair coin; the truth flag of a stage-1 selection is the intersection over the edge's
-testable contrasts; power is counted over the false null hypotheses in a family, by the true |delta| of the
-contrast (meaningful calls) or the |mu| of the edge's shifted state (selections, point-null family) and by the
-donor-count band of ``sim.cond_s5`` of that edge-state; a replicate with an edge whose analysis failed is a failed
-replicate: its family rows keep the counts over the other edges, and the tables give it FDP = 1.
+half 0.3, an odd one by a fair coin; power is counted over the false null hypotheses in a family, by the true
+|delta| of the contrast (meaningful calls) or the |mu| of the edge's shifted state (selections, point-null family)
+and by the donor-count band of ``sim.cond_s5`` of that edge-state, also where the shifted state of a selected edge
+is not testable; a replicate with an edge whose analysis failed is a failed replicate: its family rows keep the
+counts over the other edges, and the tables give it FDP = 1.
 """
 from __future__ import annotations
 
@@ -495,8 +498,8 @@ def _power_rows(family: str, effect: np.ndarray, band: np.ndarray, called: np.nd
 def analyse(c: Context, zeta: np.ndarray, v: np.ndarray, truth: Truth, fits: stage2.ManyFits | None = None
             ) -> list[dict]:
     """The records of one replicate: stage 2 of every edge, the two-stage screen and the point-null family on
-    scale O, and the false-call and power counts of each family against the truth.  ``fits`` replaces the
-    stage-2 fits (a test passes hand-made p-values)."""
+    scale O, and the false-call and power counts of each family against the truth (the truth flags: module
+    docstring).  ``fits`` replaces the stage-2 fits (a test passes hand-made p-values)."""
     if fits is None:
         fits = stage2.fit_many(zeta, v, c.ds_state, c.ds_donor, c.edge_ptr)
     if len(fits.state) != c.n_edge_states:
@@ -509,10 +512,10 @@ def analyse(c: Context, zeta: np.ndarray, v: np.ndarray, truth: Truth, fits: sta
         index = index[~failed[fits.edge[index]]]
         ptr = np.concatenate(([0], np.cumsum(np.bincount(fits.edge[index], minlength=c.n_edges))))
         p_omnibus = np.where(failed, np.nan, p_omnibus)
-    scr = M.screen(np.minimum(fits.p_treat[index], 1.0), ptr)
+    scr = M.screen(fits.p_treat[index], ptr)
     null = M.interval_null(truth.delta[index])
     inside = np.diff(ptr) > 0
-    null_edge = M.edge_null(null, ptr)
+    null_edge = M.edge_null(M.interval_null(truth.delta), c.es_ptr)     # max_k |delta_ek| <= m, every eligible state
     in_point = ~np.isnan(p_omnibus)
     calls_point = M.point_null(p_omnibus)
     null_point = truth.shift == 0

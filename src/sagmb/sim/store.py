@@ -15,7 +15,9 @@ replicates.
   under its temporary name is ignored.  Each part records the replicate indices that it completes (a replicate may
   have no row), which :meth:`Store.done` reads without reading a row.  Nothing is loaded to append: parts are
   concatenated only on read (:meth:`Store.read`, with ``columns=`` for a subset; :meth:`Store.iter_parts` for one
-  part at a time).
+  part at a time).  The rows of a batch are typed together and the batches of a cell are not, so an extra column
+  may be text in one part and, where no row of a part has a value, float in another: the read joins them, the
+  rows of the latter part missing.
 * :func:`run`: the run loop of one process.  It calls ``fn(r)`` for every missing replicate index of its shard in
   increasing order and writes a part per batch; two processes take the shards ``(0, 2)`` and ``(1, 2)``.  The wall
   time and the peak memory of each replicate are kept with the part (:meth:`Store.timing`,
@@ -110,6 +112,39 @@ def records(rows) -> pd.DataFrame:
 
 def _pandas(table: pa.Table, categories: bool) -> pd.DataFrame:
     return table.to_pandas(types_mapper=_PANDAS_TYPES.get, strings_to_categorical=categories)
+
+
+def _number(kind: pa.DataType) -> bool:
+    return pa.types.is_floating(kind) or pa.types.is_integer(kind) or pa.types.is_null(kind)
+
+
+def _without_value(column: pa.ChunkedArray) -> bool:
+    """True for a float column in which every entry is missing or NaN."""
+    return bool(np.isnan(column.to_numpy()).all())
+
+
+def _joinable(tables: list[pa.Table]) -> list[pa.Table]:
+    """The tables of the parts, ready to be joined: an extra column that one part holds as text or as booleans
+    and another part as floats without a single value (NaN in every row of that part, which a batch types as
+    float) is given the null type in the latter, so that its rows are missing in the joined table.  A float column
+    that holds a number in a part where another part holds text stays as it is (the join then fails: the column
+    has two meanings)."""
+    kinds: dict[str, set] = {}
+    for table in tables:
+        for f in table.schema:
+            kinds.setdefault(f.name, set()).add(f.type)
+    mixed = [name for name, found in kinds.items() if name not in _TYPES
+             and any(pa.types.is_floating(k) for k in found) and not all(_number(k) for k in found)]
+    if not mixed:
+        return tables
+    out = []
+    for table in tables:
+        for name in mixed:
+            i = table.schema.get_field_index(name)
+            if i >= 0 and pa.types.is_floating(table.schema.field(i).type) and _without_value(table.column(i)):
+                table = table.set_column(i, name, pa.nulls(len(table)))
+        out.append(table)
+    return out
 
 
 # ----------------------------------------------------------------------------
@@ -217,12 +252,13 @@ class Store:
 
         ``columns`` selects columns (the table is sorted in the same way).  With ``categories`` the string
         columns are pandas categories: group them with ``observed=True``.  An extra column that a part does not
-        have is missing in its rows.  A cell too large for memory is read with :meth:`iter_parts`.
+        have, or holds without a value in any of its rows, is missing in the rows of that part, whatever the type
+        of the column in the other parts.  A cell too large for memory is read with :meth:`iter_parts`.
         """
         self.done()                                           # a replicate in two parts is an error
         want = None if columns is None else list(dict.fromkeys(columns))
         cols = want if want is None or "replicate" in want else ["replicate"] + want
-        tables = list(self._tables(cols))
+        tables = _joinable(list(self._tables(cols)))
         df = _pandas(pa.concat_tables(tables, promote_options="permissive"), categories) if tables else records([])
         if want is not None:
             missing = [c for c in want if c not in df.columns]

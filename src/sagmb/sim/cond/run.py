@@ -267,6 +267,15 @@ def without_truth(calibration: C.Calibration, cell) -> C.Calibration:
     return C.Calibration(calibration.rows[~calibration.rows["quantity"].isin(names)])
 
 
+def _lacks_last_part(calibration: C.Calibration) -> bool:
+    """Whether a table that holds the tau calibration lacks a piece of the last part of step 0 (``C.missing``);
+    False for a table without the tau calibration, which ``C.complete`` cannot work on."""
+    try:
+        return any(C.missing(calibration))
+    except KeyError:
+        return False
+
+
 def calibrate(root, cells=None, values: C.Values | None = None, sizes: C.Sizes = C.SIZES, only_truths: bool = False,
               redo: bool = False, wait: bool = True, say: Callable[[str], None] = _say) -> C.Calibration:
     """Step 0 of ``sim.cond_sequencing`` and the truths of ``sim.cond_truth``; returns the calibration table.
@@ -287,10 +296,19 @@ def calibrate(root, cells=None, values: C.Values | None = None, sizes: C.Sizes =
     if only_truths or path.is_file():
         calibration = read_calibration(root)
         say(f"step 0: read from {path}")
+        if not only_truths and _lacks_last_part(calibration):
+            # a table written before the last part of step 0 existed: the ceilings at their own pair's tau_lat
+            # and the realised values of the laws that are not tau targets (no target is solved again)
+            if wait:
+                wait_for_machine(say)
+            calibration = C.complete(calibration, sizes, save=lambda c: write_calibration(c, root))
+            write_calibration(calibration, root)
+            say(f"step 0: completed in {path}")
     else:
         if wait:
             wait_for_machine(say)
-        calibration = C.run(C.load_values() if values is None else values, sizes)
+        calibration = C.run(C.load_values() if values is None else values, sizes,
+                            save=lambda c: write_calibration(c, root))
         write_calibration(calibration, root)
         say(f"step 0: written to {path}")
     again = {c.stem for c in selected} if redo else set()

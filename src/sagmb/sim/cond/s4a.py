@@ -8,6 +8,17 @@ only null edges; in cell B 20 edges have a scale-O contrast of 0.15 and 40 edges
 replicate is analysed as one family: the within-unit statistics of the 200 edges with ranks shared over the genes
 of a unit, the stage-2 fit of every edge, the two-stage screen and the point-null family.
 
+Classes of edges.  The redraw rule of the key acts on the two coefficients of a target together.  In state 1 of
+cell B a target with a non-null edge is redrawn often (at the coefficient of a 0.15 edge for about four donors in
+ten), and a pair passes more easily when the coefficient of the target's other edge is small.  That other edge, the
+*sibling* of the non-null edge, keeps its centre atanh(0.3) in every state, but its accepted coefficients are
+smaller in state 1 than in the states 2 to 4, so it has a small true contrast of its own (negative in state 1).
+The edges of cell B therefore fall into five classes: ``delta_1=0.15`` (20 edges) and ``delta_1=0.05`` (40),
+``sibling_of_delta_1=0.15`` (20) and ``sibling_of_delta_1=0.05`` (40), and ``null`` (the 80 edges of the 40
+targets without a non-null edge, whose law is the same in every state: their true contrasts are 0 by
+construction).  The true contrasts of the two sibling classes are computed on the truth units of the edge they
+share a target with, on the same random numbers, and stored with them.
+
 Keys followed (``PRESPECIFIED`` of ``sagmb.common``):
 
 * ``sim.cond_s4a``: the graph (stream ``sim.cond.s4a.graph``); latent target noise
@@ -25,14 +36,18 @@ Keys followed (``PRESPECIFIED`` of ``sagmb.common``):
   10,000-cell unit per donor; 200 donors, doubled up to 3,200 until the SE of delta_1 is at most 0.002); bisection
   with tolerance 0.002; the reachability rule with the bound beta_a1^2 + beta_a2^2 = 0.95 and the fallback to the
   high pair for every gene.
+* ``sim.cond_s4b`` and ``cond.screen_multiplicity`` for the truth flags of the three families: a meaningful
+  hypothesis is null when |delta_ek| <= m, a stage-1 hypothesis when max_k |delta_ek| <= m over every state of
+  the edge, and a point-null hypothesis when the state means are equal.
 * ``cond.scales``, ``cond.unit_variance``, ``cond.eligibility``, ``cond.unit_statistic``,
   ``cond.donor_state_value``, ``cond.stage2`` and ``cond.screen_multiplicity``: the analysis (``unit.block_z``,
   ``stage2.fit_many``, ``multiplicity.screen`` and ``multiplicity.point_null``).
 * ``sim.cond_metrics``, ``shared.mc_interval``, ``sim.replicate_policy`` and ``sim.run_rules`` (ii): the records and
   the rows of the table ``sim_cond_power``.
 
-Entry points: :func:`prepare` (the graph, the edges of cell B, the reachability check and the bisections),
-:func:`replicate` (one replicate of a cell as record rows) and :func:`tables` (the rows of ``sim_cond_power``).
+Entry points: :func:`prepare` (the graph, the edges of cell B, the reachability check, the bisections and the true
+contrasts of the sibling classes), :func:`replicate` (one replicate of a cell as record rows) and :func:`tables`
+(the rows of ``sim_cond_power``).
 
 Layout.  Genes 0..19 are the TFs and genes 20..119 the targets.  Edge 2 t + i links target t to its i-th TF (the two
 TFs of a target in increasing order).  The library of a cell is the sum of its 120 gene counts and of Z.
@@ -57,18 +72,24 @@ that target again and keeps b, at most 1,000 times, after which the unit is abse
 when every one of its 120 genes passes, and a unit that fails has its cells drawn again; the fallback to the high
 pair applies to every gene of both cells; one bisection per effect size serves every edge of that size, on truth
 units that are S4a units of 10,000 cells in which the first edge of the graph carries the effect and every other
-edge is null;
-the other genes of a truth unit are drawn on the sub-stream ``library`` of the truth stream; the redraw rule applies
-to the truth units as to the data; the true contrast of a null edge is 0, and the states 2 to 4 of a non-null edge
-have the contrast -delta_1 / 3; a replicate with a failed edge is left out of the rates of the families and counted;
-the per-edge size is the rejection rate of the state-1 contrast pooled over the null edges and the replicates, with
-the Korn-Graubard interval whose cluster is the replicate.
+edge has the centre atanh(0.3);
+the other genes of a truth unit are drawn on the sub-stream ``library`` of the truth stream, and the count of the
+second TF of target 0 is split off the rest of the library on the sub-stream ``sibling``; the redraw rule applies
+to the truth units as to the data; the true contrast of an edge of the class ``null`` is 0 by construction, that of
+a sibling edge is the Monte Carlo value of the second edge of target 0 on the truth units, and the states 2 to 4 of
+a non-null or sibling edge have the contrast -delta_1 / 3 (they share one law); an edge is a true point null only
+when it is of the class ``null``, and a true interval null while its stored true contrasts lie within the margin; a
+replicate with a failed edge is left out of the rates of the families and counted; the per-edge size is the
+rejection rate of the state-1 contrast pooled over the edges of the class ``null`` and the replicates, with the
+Korn-Graubard interval whose cluster is the replicate; the TREAT rate of a class whose true delta_1 lies within the
+margin is a rejection rate inside TREAT's own null (label kind 'interval null', no Bradley label), that of the
+class at 0.15 a power.
 """
 from __future__ import annotations
 
 import math
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import NamedTuple
 
@@ -103,6 +124,8 @@ CLASS_STREAM = labels.sub("sim.cond.s4a", "truth")
 METHOD, SCALE = "M2-O", "O"
 CONTRAST, OMNIBUS, UNITS, FAMILIES = "contrast", "omnibus", "units", "families"
 NULL = "null"
+SIBLING = "sibling_of_"                     # class prefix of the other edge of a target that holds a non-null edge
+INSIDE = "interval null"                    # label kind of a TREAT rate of a class inside TREAT's interval null
 TABLE = D.TABLES[SCENARIO]
 WORK_FILE = "sim_cond_s4a_truth.csv"
 EXTRA = ["edge_class", "n_edges", "n_tests", "clusters", "design_effect", "boot_lo", "boot_hi", "edge_rate_min",
@@ -111,9 +134,18 @@ COLUMNS = T.COLUMNS[TABLE] + EXTRA
 INTEGERS = T.INTEGERS + ("n_edges", "n_tests", "clusters", "beta_redraws")
 
 
-def class_token(effect: float) -> str:
-    """The class of an edge by its design effect: 'null', 'delta_1=0.05' or 'delta_1=0.15'."""
-    return NULL if effect == 0 else f"delta_1={labels.value_token(float(effect))}"
+def class_token(effect: float, partner: float = 0.0) -> str:
+    """The class of an edge by its design effect and by that of the other edge of its target (``partner``):
+    'delta_1=0.05' or 'delta_1=0.15' for an edge with that effect; for an edge without one, 'null' when the other
+    edge has none either, and otherwise 'sibling_of_delta_1=0.05' or 'sibling_of_delta_1=0.15'."""
+    if effect != 0:
+        return f"delta_1={labels.value_token(float(effect))}"
+    return NULL if partner == 0 else f"{SIBLING}delta_1={labels.value_token(float(partner))}"
+
+
+def partner_effects(effect) -> np.ndarray:
+    """The design effect of the other edge of each edge's target (the edges 2 t and 2 t + 1 share target t)."""
+    return np.asarray(effect, dtype=float).reshape(-1, 2)[:, ::-1].reshape(-1)
 
 
 # ----------------------------------------------------------------------------
@@ -315,19 +347,25 @@ def draw(cell, r: int, p: Params, graph: Graph) -> G.Dataset:
 
 class TruthUnits:
     """The truth units of S4a on common random numbers: per donor one unit of ``n_cells`` cells of the S4a law, in
-    which the edge of target 0 to its first TF carries the state's coefficient and every other edge is null.
+    which the edge of target 0 to its first TF carries the state's coefficient and every other edge has the centre
+    atanh(0.3).  A unit gives two statistics: the z of the edge that carries the coefficient, and the z of its
+    *sibling*, the edge of target 0 to its second TF.
 
     Every draw is made once per donor, in donor order, whatever the coefficient.  On the stream ``label``: the
     effects alpha of the two TFs of target 0 and of the target, eta, b of its two edges, their u followed by 1,000
     further pairs of u for the redraws, and per cell the depth noise, the noise of the two TFs, the residual of the
-    target and three uniforms (the inverse-CDF Poisson draws of the TF, of the target and of the rest of the
+    target and three uniforms (the inverse-CDF Poisson draws of the first TF, of the target and of the rest of the
     library).  On the sub-stream ``label.library``: the other genes of the donor's unit (alpha; b, u and the redraws
-    of the other targets; the noise of the other TFs and the residuals of the other targets).  Their counts and Z
-    are the rest of the library, one Poisson count of the summed mean; it does not depend on the coefficient, is
-    computed when a donor is first drawn and is kept, while the draws of the stream ``label`` are made again at
-    each pass.  The z of the edge is a deterministic function of the state's coefficient: only the count of target
-    0 depends on it.  The redraw rule of the data applies: the u of the two edges of target 0 are replaced by the
-    donor's next pair until beta_1^2 + beta_2^2 < 0.95, and a donor without such a pair has no unit (NaN).
+    of the other targets; the noise of the other TFs and the residuals of the other targets).  The counts of every
+    gene but the first TF and the target, and Z, are the rest of the library, one Poisson count of the summed mean.
+    On the sub-stream ``label.sibling``: the count of the second TF of target 0, split off the rest of the library
+    by a binomial draw with the share of its mean in the summed mean (so it is a Poisson count of its own mean,
+    independent of what is left).  The rest and the count of the second TF do not depend on the coefficient; they
+    are computed when a donor is first drawn and kept, while the draws of the stream ``label`` are made again at
+    each pass.  Both z are deterministic functions of the state's coefficient: only the count of target 0 depends
+    on it.  The redraw rule of the data applies: the u of the two edges of target 0 are replaced by the donor's next
+    pair until beta_1^2 + beta_2^2 < 0.95, and a donor without such a pair has no unit (NaN).  The coefficient of
+    the sibling is that of the accepted pair, which is how its z comes to depend on the state's coefficient.
     """
 
     def __init__(self, label: str, graph: Graph, m: np.ndarray, sigma: np.ndarray, S_: float, sd_lib: float,
@@ -336,8 +374,10 @@ class TruthUnits:
         self.S, self.sd_lib, self.sd_eta, self.tau_lat, self.n_cells = S_, sd_lib, sd_eta, tau_lat, int(n_cells)
         self.genes = (int(graph.tf[0, 0]), int(graph.tf[0, 1]), graph.n_tf)        # the two TFs and target 0
         self._library = common.rng(labels.sub(label, "library"))
+        self._split = common.rng(labels.sub(label, "sibling"))
         self._rest: list[np.ndarray] = []
-        self._z: dict[float, list[float]] = {}
+        self._second: list[np.ndarray] = []
+        self._z: dict[float, tuple[list[float], list[float]]] = {}
         self._redrawn: dict[float, list[bool]] = {}
 
     def _donor(self, rng: np.random.Generator) -> dict:
@@ -350,9 +390,10 @@ class TruthUnits:
         return {"alpha": alpha, "b": b, "u": u, "logs": logs, "eps": rng.standard_normal((3, n)),
                 "uniform": rng.random((3, n))}
 
-    def _rest_of_library(self, d: dict) -> np.ndarray:
-        """The rest of the library of a donor's unit, from the sub-stream of the other genes: the counts of every
-        gene but the two of the edge, and Z (float32; a count below 2^24)."""
+    def _rest_of_library(self, d: dict) -> tuple[np.ndarray, np.ndarray]:
+        """``(rest, second)`` of a donor's unit: the rest of its library, from the sub-stream of the other genes
+        (the counts of every gene but the first TF and the target of the edge, and Z), and the count of the second
+        TF of target 0, which is part of it, from the sub-stream ``sibling`` (float32; counts below 2^24)."""
         g, rng, scale = self.graph, self._library, self.tau_lat / G.SQRT2
         a1, a2, row_b = self.genes
         alpha = G.SD_ALPHA * rng.standard_normal(g.n_genes)
@@ -366,45 +407,56 @@ class TruthUnits:
         eps[g.n_tf + 1:] = target_noise(eps[:g.n_tf], eps[g.n_tf + 1:], beta[1:, :1], beta[1:, 1:], g.tf[1:])
         rate = np.exp((self.m + alpha)[:, None] + self.sigma[:, None] * eps)
         rate[[a1, row_b]] = 0.0                         # the two genes of the edge have their own draws
-        return G.poisson_ppf(d["uniform"][2], np.exp(d["logs"]) * (1.0 + rate.sum(axis=0))).astype(np.float32)
+        total = 1.0 + rate.sum(axis=0)
+        rest = G.poisson_ppf(d["uniform"][2], np.exp(d["logs"]) * total)
+        second = self._split.binomial(rest.astype(np.int64), rate[a2] / total)
+        return rest.astype(np.float32), second.astype(np.float32)
 
-    def _unit(self, d: dict, ya: np.ndarray, rest: np.ndarray, beta: float) -> tuple[float, bool]:
-        """z of the donor's unit at the state coefficient ``beta``, and whether its u were redrawn."""
+    def _unit(self, d: dict, ya: np.ndarray, second: np.ndarray, rest: np.ndarray, beta: float
+              ) -> tuple[float, float, bool]:
+        """z of the donor's unit at the state coefficient ``beta``, z of the sibling edge (the count ``second`` of
+        the second TF with the same target count and library), and whether the u of the target were redrawn."""
         scale = self.tau_lat / G.SQRT2
         b1 = np.tanh(math.atanh(beta) + scale * (d["b"][0] + d["u"][:, 0]))
         b2 = np.tanh(ATANH0 + scale * (d["b"][1] + d["u"][:, 1]))
         ok = b1 * b1 + b2 * b2 < BETA_BOUND
         if not ok.any():
-            return math.nan, True
+            return math.nan, math.nan, True
         c = int(np.argmax(ok))
         row_b = self.genes[2]
         eps_b = target_noise(d["eps"][:2], d["eps"][2:], b1[c], b2[c], np.array([[0, 1]]))[0]
         level = d["logs"] + self.m[row_b] + d["alpha"][2]
         yb = G.poisson_ppf(d["uniform"][1], np.exp(level + self.sigma[row_b] * eps_b))
-        return float(G.unit_z(ya, yb, ya + yb + rest)[0]), c > 0
+        lib = ya + yb + rest
+        return float(G.unit_z(ya, yb, lib)[0]), float(G.unit_z(second, yb, lib)[0]), c > 0
 
-    def z(self, betas, n_donors: int) -> dict:
+    def z(self, betas, n_donors: int, sibling: bool = False) -> dict:
         """``{beta: z}``: the scale-O z of the first ``n_donors`` donors' units at each state coefficient of
-        ``betas``, arrays (n_donors,).  The z already computed for a coefficient are kept."""
-        have = {float(x): self._z.setdefault(float(x), []) for x in betas}
-        first = min(len(v) for v in have.values())
+        ``betas``, arrays (n_donors,): of the edge that carries the coefficient or, with ``sibling``, of the other
+        edge of its target.  The z already computed for a coefficient are kept."""
+        keys = [float(x) for x in betas]
+        have = {x: self._z.setdefault(x, ([], [])) for x in keys}
+        first = min(len(v[0]) for v in have.values())
         if first < n_donors:
             rng = common.rng(self.label)
             a1 = self.genes[0]
             for i in range(n_donors):
                 d = self._donor(rng)
                 if i == len(self._rest):
-                    self._rest.append(self._rest_of_library(d))
+                    rest, second = self._rest_of_library(d)
+                    self._rest.append(rest)
+                    self._second.append(second)
                 if i < first:
                     continue
                 ya = G.poisson_ppf(d["uniform"][0],
                                    np.exp(d["logs"] + self.m[a1] + d["alpha"][0] + self.sigma[a1] * d["eps"][0]))
-                for x, zs in have.items():
-                    if len(zs) == i:
-                        value, again = self._unit(d, ya, self._rest[i], x)
-                        zs.append(value)
+                for x, (edge, other) in have.items():
+                    if len(edge) == i:
+                        value, beside, again = self._unit(d, ya, self._second[i], self._rest[i], x)
+                        edge.append(value)
+                        other.append(beside)
                         self._redrawn.setdefault(x, []).append(again)
-        return {x: np.array(v[:n_donors]) for x, v in have.items()}
+        return {x: np.array(v[int(sibling)][:n_donors]) for x, v in have.items()}
 
     def redrawn(self, beta: float, n_donors: int) -> float:
         """Share of the first ``n_donors`` donors whose u were redrawn at the coefficient ``beta``."""
@@ -413,9 +465,10 @@ class TruthUnits:
 
 
 class Effect(NamedTuple):
-    """The scale-O delta_1 of an edge at a state-1 coefficient: the mean over donors of z at ``beta`` minus z at
-    0.3 (the states 2 to 4 share one law), its Monte Carlo SE from the per-donor differences, the donors, whether
-    the SE exceeds its bound at the largest number of donors, and the mean z of the null state with its SE."""
+    """The scale-O delta_1 of an edge (or of its sibling) at a state-1 coefficient of the edge: the mean over
+    donors of z at ``beta`` minus z at 0.3 (the states 2 to 4 share one law), its Monte Carlo SE from the per-donor
+    differences, the donors, whether the SE exceeds its bound at the largest number of donors, and the mean z of
+    the null state with its SE."""
     beta: float
     delta: float
     se: float
@@ -425,12 +478,14 @@ class Effect(NamedTuple):
     mu_null_se: float
 
 
-def monte_carlo(units: TruthUnits, beta: float, sizes: C.Sizes = C.SIZES, n: int | None = None) -> Effect:
-    """delta_1 at the state-1 coefficient ``beta`` on the units of ``units``.  ``n``: a fixed number of donors (a
-    trial of a bisection); None applies the doubling rule of ``sim.cond_truth``."""
+def monte_carlo(units: TruthUnits, beta: float, sizes: C.Sizes = C.SIZES, n: int | None = None,
+                sibling: bool = False) -> Effect:
+    """delta_1 at the state-1 coefficient ``beta`` on the units of ``units``: of the edge that carries the
+    coefficient or, with ``sibling``, of the other edge of its target on the same units.  ``n``: a fixed number of
+    donors (a trial of a bisection); None applies the doubling rule of ``sim.cond_truth``."""
     donors = sizes.truth_donors if n is None else int(n)
     while True:
-        z = units.z([BETA0, beta], donors)
+        z = units.z([BETA0, beta], donors, True) if sibling else units.z([BETA0, beta], donors)
         null = z[BETA0]
         diff = z[float(beta)] - null
         diff = diff[~np.isnan(diff)]
@@ -476,9 +531,11 @@ def solve(calibration: C.Calibration, graph: Graph, sizes: C.Sizes = C.SIZES, ef
     under the bound): the scale-O delta_1 at the largest state-1 beta, at the median pair and, where an effect
     size exceeds it, at the high pair; per effect size ``reach.s4a.B.delta_1=<x>.high`` and ``.unreachable``;
     ``reach.s4a.B.high`` (every gene of both cells at the high pair) and ``reach.s4a.B.unreachable`` (cell B is
-    not run); per effect size ``truth.s4a.B.delta_1=<x>.<beta, delta, se, n_donors, trials, redrawn>``; and
-    ``truth.s4a.B.<unreachable, n_donors, flagged, mu_null, mu_null.se>``.  These rows replace the rows of the same
-    names that the calibration computes with the pair generator.
+    not run); per effect size ``truth.s4a.B.delta_1=<x>.<beta, delta, se, n_donors, trials, redrawn>`` and
+    ``truth.s4a.B.sibling_of_delta_1=<x>.<delta, se, n_donors>``, the true scale-O delta_1 of the other edge of the
+    target of such an edge, on the units of the solved coefficient (at least its donors, doubled while its own SE
+    exceeds the bound); and ``truth.s4a.B.<unreachable, n_donors, flagged, mu_null, mu_null.se>``.  These rows
+    replace the rows of the same names that the calibration computes with the pair generator.
     """
     key = C.cell_key(D.cell(SCENARIO, "B"))
     label = TR.stream(D.cell(SCENARIO, "B"))
@@ -512,10 +569,12 @@ def solve(calibration: C.Calibration, graph: Graph, sizes: C.Sizes = C.SIZES, ef
     if any(lost.values()):
         return out
     units = by_pair["high" if any(high.values()) else "median"]
-    solved = []
+    solved, beside = [], []
     for t in targets:
         res, trials = bisect(units, t, sizes)
         solved.append(res)
+        sib = monte_carlo(units, res.beta, replace(sizes, truth_donors=res.n_donors), sibling=True)
+        beside.append(sib)
         name = f"truth.{key}.delta_1={labels.value_token(t)}"
         out += [C.row(f"{name}.beta", res.beta, "state-1 coefficient of the edges of this effect size (bisection, "
                                                f"tolerance {TR.EFFECT_TOL} on the scale-O delta_1)"),
@@ -525,11 +584,17 @@ def solve(calibration: C.Calibration, graph: Graph, sizes: C.Sizes = C.SIZES, ef
                 C.row(f"{name}.trials", trials, "evaluations of the last bisection"),
                 C.row(f"{name}.redrawn", units.redrawn(res.beta, res.n_donors),
                       "share of the truth donors whose state-1 coefficients were redrawn under the bound")]
+        name = f"truth.{key}.{SIBLING}delta_1={labels.value_token(t)}"
+        out += [C.row(f"{name}.delta", sib.delta, "true scale-O delta_1 of the other edge of the target of an edge "
+                                                  "of this effect size, on the same truth units (its centre is "
+                                                  "atanh(0.3) in every state; the redraw rule selects its accepted "
+                                                  "coefficients in state 1)"),
+                C.row(f"{name}.se", sib.se, "its Monte Carlo SE"),
+                C.row(f"{name}.n_donors", sib.n_donors, "truth donors")]
     last = max(solved, key=lambda x: x.n_donors)
     return out + [C.row(f"truth.{key}.n_donors", last.n_donors, "truth donors of the Monte Carlo run"),
-                  C.row(f"truth.{key}.flagged", any(x.flagged for x in solved), "1 when a Monte Carlo SE exceeds "
-                                                                               "its bound at the largest number "
-                                                                               "of donors"),
+                  C.row(f"truth.{key}.flagged", any(x.flagged for x in solved + beside),
+                        "1 when a Monte Carlo SE exceeds its bound at the largest number of donors"),
                   C.row(f"truth.{key}.mu_null", last.mu_null, "mean scale-O z of a null edge of the cell"),
                   C.row(f"truth.{key}.mu_null.se", last.mu_null_se, "its Monte Carlo SE")]
 
@@ -543,9 +608,10 @@ def solve(calibration: C.Calibration, graph: Graph, sizes: C.Sizes = C.SIZES, ef
 class Context:
     """What the replicates and the tables of S4a need: the ``graph``; ``effect`` (n_edges,), the design effect of
     every edge of cell B; ``params`` (cell id -> :class:`Params`; a cell that is not run has none); ``delta`` and
-    ``se`` (cell id -> arrays (n_edges, K)), the true scale-O contrasts and their Monte Carlo SEs; ``latent``
-    (effect size -> state-1 beta); ``unreachable`` (cell ids that are not run); ``rows``, the rows for the
-    calibration table; ``values``, the same as a mapping."""
+    ``se`` (cell id -> arrays (n_edges, K)), the true scale-O contrasts and their Monte Carlo SEs (0 for the class
+    ``null``, the solved value for an edge with an effect, the stored Monte Carlo value for its sibling);
+    ``latent`` (effect size -> state-1 beta); ``unreachable`` (cell ids that are not run); ``rows``, the rows for
+    the calibration table; ``values``, the same as a mapping."""
     graph: Graph
     effect: np.ndarray
     params: dict
@@ -561,7 +627,15 @@ class Context:
         return self.effect if cell.cell_id == "B" else np.zeros(self.graph.n_edges)
 
     def classes(self, cell) -> list[str]:
-        return [class_token(x) for x in self.effects(cell)]
+        """The class of every edge in a cell (:func:`class_token`)."""
+        effect = self.effects(cell)
+        return [class_token(x, y) for x, y in zip(effect, partner_effects(effect))]
+
+    def zero(self, cell) -> np.ndarray:
+        """True for the edges of the class ``null``, whose true contrasts are 0 by construction: neither edge of
+        the target has a design effect, so the law of the edge is the same in every state."""
+        effect = self.effects(cell)
+        return (effect == 0) & (partner_effects(effect) == 0)
 
 
 def inputs(calibration: C.Calibration, sizes: C.Sizes) -> dict:
@@ -575,14 +649,33 @@ def inputs(calibration: C.Calibration, sizes: C.Sizes) -> dict:
     return out
 
 
+def _complete(rows: list[dict]) -> bool:
+    """True when stored rows hold what :func:`prepare` reads: the cell is recorded as unreachable, or every effect
+    size has its solved coefficient and the true contrast of its sibling edges (rows written before the sibling
+    classes existed lack the latter and are computed again)."""
+    key = C.cell_key(D.cell(SCENARIO, "B"))
+    values = {x["quantity"]: float(x["value"]) for x in rows}
+    if f"reach.{key}.unreachable" not in values or f"reach.{key}.high" not in values:
+        return False
+    if values[f"reach.{key}.unreachable"]:
+        return True
+    tokens = [labels.value_token(float(delta)) for delta, _ in EFFECTS]
+    return all(f"truth.{key}.{name}" in values for t in tokens
+               for name in (f"delta_1={t}.beta", f"delta_1={t}.delta", f"delta_1={t}.se",
+                            f"{SIBLING}delta_1={t}.delta", f"{SIBLING}delta_1={t}.se"))
+
+
 def _stored(calibration: C.Calibration, root, sizes: C.Sizes) -> list[dict] | None:
     """The rows of :func:`solve` that the calibration table holds, or that an earlier call wrote under
-    ``root/work`` from the same calibration values and sizes; None when there are none."""
+    ``root/work`` from the same calibration values and sizes; None when there are none or they are not complete
+    (:func:`_complete`)."""
     key = C.cell_key(D.cell(SCENARIO, "B"))
     if f"truth.{key}.unreachable" in calibration:
         q = calibration.rows["quantity"]
-        return calibration.rows[q.str.startswith(f"reach.{key}.") | q.str.startswith(f"truth.{key}.")].to_dict(
+        rows = calibration.rows[q.str.startswith(f"reach.{key}.") | q.str.startswith(f"truth.{key}.")].to_dict(
             "records")
+        if _complete(rows):
+            return rows
     path = None if root is None else Path(root) / "work" / WORK_FILE
     if path is None or not path.is_file():
         return None
@@ -590,7 +683,8 @@ def _stored(calibration: C.Calibration, root, sizes: C.Sizes) -> list[dict] | No
     want = inputs(calibration, sizes)
     if any(table.get(name) != value for name, value in want.items()):
         return None
-    return table.rows[~table.rows["quantity"].isin(set(want))].to_dict("records")
+    rows = table.rows[~table.rows["quantity"].isin(set(want))].to_dict("records")
+    return rows if _complete(rows) else None
 
 
 def _write(root, rows: list[dict], given: dict) -> Path:
@@ -607,13 +701,19 @@ def _write(root, rows: list[dict], given: dict) -> Path:
 
 def prepare(calibration: C.Calibration, root=None, j_star=None, sizes: C.Sizes = C.SIZES) -> Context:
     """Everything that S4a computes once: the graph, the non-null edges of cell B, the reachability check of cell
-    B with S4a units and the bisection of its two effect sizes (:func:`solve`), and the parameters and true
-    contrasts of both cells.  When an effect size of cell B needs the high pair, every gene of both cells runs at
-    it; when cell B cannot be reached, it is not run and cell A runs at the median pair.
+    B with S4a units, the bisection of its two effect sizes and the true contrasts of their sibling edges
+    (:func:`solve`), and the parameters and true contrasts of both cells.  When an effect size of cell B needs the
+    high pair, every gene of both cells runs at it; when cell B cannot be reached, it is not run and cell A runs at
+    the median pair.
 
-    The rows of :func:`solve` are read from the calibration table when it holds them (``truth.s4a.B.unreachable``),
-    otherwise from ``root/work/sim_cond_s4a_truth.csv`` when an earlier call wrote them from the same calibration
-    values, and otherwise computed and written there.  ``j_star`` is not used (S4a does not need J_min).
+    The true contrasts of cell B: (delta_1, -delta_1 / 3, -delta_1 / 3, -delta_1 / 3) with the solved delta_1 for
+    an edge with a design effect, and with the stored delta_1 of the sibling class for the other edge of its
+    target; 0 for the edges of the class ``null``.  In cell A every edge is of the class ``null``.
+
+    The rows of :func:`solve` are read from the calibration table when it holds them complete (the solved effects
+    and their sibling truths), otherwise from ``root/work/sim_cond_s4a_truth.csv`` when an earlier call wrote them
+    from the same calibration values, and otherwise computed and written there.  ``j_star`` is not used (S4a does
+    not need J_min).
     """
     graph = draw_graph()
     effect = draw_effects(graph)
@@ -633,11 +733,14 @@ def prepare(calibration: C.Calibration, root=None, j_star=None, sizes: C.Sizes =
     if not unreachable:
         contrast = np.concatenate([[1.0], np.full(K - 1, -1.0 / (K - 1))])
         delta[b.cell_id], se[b.cell_id] = zero.copy(), zero.copy()
+        partner = partner_effects(effect)
         for target, _ in EFFECTS:
-            name = f"truth.{key}.delta_1={labels.value_token(float(target))}"
-            latent[target] = values[f"{name}.beta"]
-            delta[b.cell_id][effect == target] = values[f"{name}.delta"] * contrast
-            se[b.cell_id][effect == target] = values[f"{name}.se"] * np.abs(contrast)
+            token = labels.value_token(float(target))
+            latent[target] = values[f"truth.{key}.delta_1={token}.beta"]
+            for name, edges in ((f"truth.{key}.delta_1={token}", effect == target),
+                                (f"truth.{key}.{SIBLING}delta_1={token}", (effect == 0) & (partner == target))):
+                delta[b.cell_id][edges] = values[f"{name}.delta"] * contrast
+                se[b.cell_id][edges] = values[f"{name}.se"] * np.abs(contrast)
         params[b.cell_id] = cell_params(b, calibration, graph, pair, effect, latent)
     return Context(graph, effect, params, delta, se, latent, unreachable, rows, values)
 
@@ -838,8 +941,10 @@ def pooled_row(sub: pd.DataFrame, column: str, row_class: str, kind: str, label:
     """A rate pooled over the tests of each replicate (``shared.mc_interval``): the events of ``column`` over the
     decided tests of ``sub`` (one row per replicate and test), with the Korn-Graubard interval whose cluster is
     the replicate, the design effect and the replicate-bootstrap percentile interval on the stream ``label``, and
-    the label of a rate of this ``kind`` (the Bradley label of a size, with the wording of the row's class at the
-    number of replicates with a decided test)."""
+    the label of a rate of this ``kind``: the Bradley label of a size, with the wording of the row's class at the
+    number of replicates with a decided test; no label for a power; and for a TREAT rate inside TREAT's interval
+    null (:data:`INSIDE`) no label either, with that kind written in ``label_kind``, so that the row does not read
+    as a power."""
     per = summary.replicate_counts(sub, by=[], decision=column).sort_values("replicate")
     x, m = per["x"].to_numpy(), per["m"].to_numpy()
     kg = intervals.korn_graubard(x, m)
@@ -857,7 +962,7 @@ def pooled_row(sub: pd.DataFrame, column: str, row_class: str, kind: str, label:
                 "label": summary.class_wording(summary.bradley_label(lo, hi), row_class, kg.clusters),
                 "p_calibrated": summary.p_calibrated(kg.n_eff) if kg.n_eff else math.nan}
     else:
-        out |= {"label_kind": "", "label": ""}
+        out |= {"label_kind": INSIDE if kind == INSIDE else "", "label": ""}
     return out
 
 
@@ -882,19 +987,39 @@ def fdr_row(v: np.ndarray, d: np.ndarray, size: np.ndarray, all_null: bool, labe
             "calls_mean": float(np.mean(d)), "false_calls_mean": float(np.mean(v)), "family_mean": float(np.mean(size))}
 
 
+def class_order(effect: np.ndarray) -> list[str]:
+    """The classes of the edges with the design effects ``effect``, in the order of the table: ``null``, the
+    sibling classes, the classes with an effect, each by increasing effect size."""
+    pairs = sorted(set(zip(np.asarray(effect, dtype=float).tolist(), partner_effects(effect).tolist())))
+    return [class_token(x, y) for x, y in pairs]
+
+
 def summarise(cell, records: pd.DataFrame, context: Context) -> list[dict]:
     """The rows of an S4a cell in ``sim_cond_power`` from its replicate records.
 
-    Per class of edges (null, delta_1 = 0.05, delta_1 = 0.15): the rejection rates of the state-1 contrast t, of
-    TREAT and of the omnibus, pooled over the edges of the class and the replicates (the per-edge size on the null
-    edges, a power elsewhere).  Per family (the meaningful calls and the stage-1 selections of the two-stage
-    screen, the point-null family): the realised FDR, and in cell B the power on the hypotheses that are not null,
-    pooled over them and the replicates.  Truth of a contrast: null when |delta| <= m; of a stage-1 hypothesis:
-    null when every contrast of the edge is; of a point-null hypothesis: null when every contrast is 0."""
+    Per class of edges (``null``, the two sibling classes, delta_1 = 0.05, delta_1 = 0.15): the rejection rates of
+    the state-1 contrast t, of TREAT and of the omnibus, pooled over the edges of the class and the replicates,
+    next to the true delta_1 of the class.  The contrast t and the omnibus of the class ``null`` are sizes (the
+    per-edge size of the null edges, with its Bradley label); in every other class the truth is not 0 and the rate
+    carries no label.  The kind of a TREAT rate follows TREAT's own null: a class whose true delta_1 lies within
+    the margin is inside it (label kind 'interval null', no Bradley label and no power), the class at 0.15 is a
+    power.
+
+    Per family (the meaningful calls and the stage-1 selections of the two-stage screen, the point-null family):
+    the realised FDR, and in cell B the power on the hypotheses that are not null, pooled over them and the
+    replicates, per class.  The truth flags come from the stored true contrasts and from the construction of the
+    classes: a contrast is null when |delta| <= m; a stage-1 hypothesis is null when every contrast of the edge is
+    (max_k |delta_ek| <= m over its four states); a point-null hypothesis is null only for an edge of the class
+    ``null``, whose state means are equal by construction.  So a sibling edge is a true null of the two
+    interval-null families while its true contrasts stay within the margin, and a false null of the point-null
+    family: a call on it there is a discovery, not a false call."""
     row = cell.row(METHOD, SCALE)
     rec = records[records["replicate"] < row.n]
     kind = rec["kind"].astype(object) if "kind" in rec.columns else pd.Series("", index=rec.index)
     effects = context.effects(cell)
+    classes = np.array(context.classes(cell), dtype=object)
+    tokens = class_order(effects)
+    zero_edge = context.zero(cell)
     delta, se = context.delta[cell.cell_id], context.se[cell.cell_id]
     par = context.params[cell.cell_id]
     ident = {"scenario": cell.scenario, "cell_id": cell.cell_id, "scale": SCALE, "class": row.cls, "role": ""}
@@ -905,14 +1030,15 @@ def summarise(cell, records: pd.DataFrame, context: Context) -> list[dict]:
                                                                                     "beta_redraws")
                if c in data.columns}
 
-    def of_edges(frame_: pd.DataFrame, value: float) -> pd.DataFrame:
-        return frame_[np.isin(frame_["edge"].to_numpy(dtype=float), np.flatnonzero(effects == value))]
+    def of_class(frame_: pd.DataFrame, token: str) -> pd.DataFrame:
+        return frame_[np.isin(frame_["edge"].to_numpy(dtype=float), np.flatnonzero(classes == token))]
 
-    def truth(value: float) -> dict:
-        edges = np.flatnonzero(effects == value)
-        out = {"edge_class": class_token(value), "n_edges": int(len(edges)), "true_delta": float(delta[edges[0], 0]),
+    def truth(token: str) -> dict:
+        edges = np.flatnonzero(classes == token)
+        out = {"edge_class": token, "n_edges": int(len(edges)), "true_delta": float(delta[edges[0], 0]),
                "true_delta_se": float(se[edges[0], 0])}
-        if value in context.latent:
+        value = float(effects[edges[0]])
+        if value in context.latent:                     # an edge with a design effect: its solved coefficient
             beta = context.latent[value]
             out |= {"rho_1": beta, "latent_delta": math.atanh(beta) - ATANH0}
         return out
@@ -923,16 +1049,18 @@ def summarise(cell, records: pd.DataFrame, context: Context) -> list[dict]:
                                          (_num(first, "p_treat") < ALPHA).astype(float), np.nan))
     omn = rec[kind == OMNIBUS]
     out = []
-    for value in sorted(set(effects.tolist())):
-        token = class_token(value)
-        rate_kind = T.SIZE if value == 0 else T.POWER
-        for method, unit, sub, column in (("M2-O contrast t", R.state_unit(0), of_edges(first, value), "decision"),
-                                          ("M2-O TREAT", R.state_unit(0), of_edges(first, value), "_treat"),
-                                          ("M2-O omnibus", R.OMNIBUS, of_edges(omn, value), "decision")):
+    for token in tokens:
+        edge = int(np.flatnonzero(classes == token)[0])
+        at_zero = T.SIZE if zero_edge[edge] else T.POWER            # the truth is 0 by construction, or it is not
+        treat = INSIDE if M.interval_null(delta[edge, 0]) else T.POWER
+        for method, unit, sub, column, rate_kind in (
+                ("M2-O contrast t", R.state_unit(0), of_class(first, token), "decision", at_zero),
+                ("M2-O TREAT", R.state_unit(0), of_class(first, token), "_treat", treat),
+                ("M2-O omnibus", R.OMNIBUS, of_class(omn, token), "decision", at_zero)):
             if not len(sub):
                 continue
             tag = method.split()[-1]
-            out.append(ident | {"method": method, "unit": unit} | truth(value)
+            out.append(ident | {"method": method, "unit": unit} | truth(token)
                        | pooled_row(sub, column, row.cls, rate_kind, cell.mcboot(tag, token))
                        | edge_spread(sub, column))
 
@@ -941,8 +1069,8 @@ def summarise(cell, records: pd.DataFrame, context: Context) -> list[dict]:
     counts = {"R": n_read, "n_decided": int(len(fam)), "n_untestable": n_read - int(len(fam)),
               "n_failed": int(len(fam) - len(decided)), "failures": "excluded"}
     failed = set(fam["replicate"].to_numpy()[(fam["status"] != DECIDED).to_numpy()].tolist())
-    null_contrast = M.interval_null(delta)                                  # (edges, K)
-    null_edge, zero_edge = null_contrast.all(axis=1), (delta == 0).all(axis=1)
+    null_contrast = M.interval_null(delta)                                  # (edges, states)
+    null_edge = M.edge_null(null_contrast.ravel(), np.arange(0, delta.size + 1, delta.shape[1]))
 
     def per_replicate(frame_: pd.DataFrame, column: str, null: np.ndarray) -> tuple[np.ndarray, ...]:
         """V, D and the number of hypotheses of a family in each replicate whose families are decided."""
@@ -969,12 +1097,12 @@ def summarise(cell, records: pd.DataFrame, context: Context) -> list[dict]:
         v, d, size = per_replicate(sub, column, null)
         out.append(ident | {"method": method, "unit": "FDR", "edge_class": "all", "n_edges": int(len(effects))}
                    | counts | fdr_row(v, d, size, bool(null.all()), cell.mcboot("fdr", tag)))
-        for value in sorted(set(effects.tolist())):
-            alt = of_edges(sub[~null], value)
+        for token in tokens:
+            alt = of_class(sub[~null], token)
             if len(alt):
-                out.append(ident | {"method": method, "unit": "power"} | truth(value)
+                out.append(ident | {"method": method, "unit": "power"} | truth(token)
                            | pooled_row(power(alt, column), "_call", row.cls, T.POWER,
-                                        cell.mcboot("power", tag, class_token(value))))
+                                        cell.mcboot("power", tag, token)))
     return [x | {k: v for k, v in shared.items() if k not in x and k in COLUMNS} for x in out]
 
 

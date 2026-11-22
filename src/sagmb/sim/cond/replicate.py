@@ -39,8 +39,10 @@ Record layout.  Every row holds ``replicate``, ``method`` (the method of the des
 
 * ``dataset``, unit '': ``n_units``, ``n_cells``, ``redraws``, ``absent`` (the unit redraws of the generator).
 * an M2 row, unit ``units`` (one per scale and analysis): ``n_units``, ``n_eligible`` (units that enter the scale),
-  ``donors_<k>`` (donors of state k with such a unit), ``n_states`` and ``n_rows`` of the fit and ``tau2``; in S0 on
-  scale O also the sums over the eligible units of z, z^2 and of the five variance estimates of D-var.
+  ``donors_<k>`` (donors of state k with such a unit), ``n_states`` and ``n_rows`` of the fit, ``tau2`` and
+  ``mu_<k>``, the estimated mean of every state of the fit (the bias of mu-hat of ``sim.cond_metrics`` for any
+  state); in S0, on every scale of the replicate, also the sums over the eligible units of z, z^2 and of the five
+  variance estimates of D-var.
 * an M2 row, unit ``state <k>``: the contrast of state k: ``decision`` (p < alpha), ``p_value``, ``estimate``,
   ``se``, ``df``, ``lo``, ``hi``, ``p_treat``, ``mu`` (the state mean) and ``testable`` (df >= 4).  The decision
   and the p-values are kept below the floor, with the status 'untestable', so that a table can report both counts.
@@ -48,8 +50,15 @@ Record layout.  Every row holds ``replicate``, ``method`` (the method of the des
 * M0, M0b, PB1 (unit ``state <k>``), HKSJ, M3, M1, memento (unit ``state 1 vs state 2``) and CWB (unit
   ``omnibus``): the core columns; M0 in S2 with the E5a components of its comparator pool (``e5a_pooled``,
   ``e5a_w``, ``e5a_d``, ``e5a_s``); M0b with the four design terms of ``cond.size_formula`` (``sf_within``,
-  ``sf_run``, ``sf_donor``, ``sf_shared``); PB1 with ``testable``; memento with ``size_genes``.
-* the run-split placebo, one row per unit (``donor <j> state <k>``): the test and ``n_run0``, ``n_run1``.
+  ``sf_run``, ``sf_donor``, ``sf_shared``); memento with ``size_genes``.  PB1, HKSJ, M3, M1, memento and CWB also
+  hold ``n_used`` (what the method ran on: the donors of the fit for PB1 and CWB, the donors with both states for
+  HKSJ, M3 and memento, the pooled cells for M1), ``n_draws`` (the resampling draws used: B, the B_stop of a
+  stopped test, the sign vectors of an exact test; 0 without resampling), ``n_exceed`` (the exceedances among
+  them) and, where the method gives one, ``note`` (why a row is untestable, or the message of a failure, whose
+  kind is the status).  PB1 has ``testable`` (df >= 4) when its contrast exists, and 0 when state 1 is not in the
+  fit.
+* the run-split placebo, one row per unit of the dataset (``donor <j> state <k>``): the test and ``n_run0``,
+  ``n_run1``; a unit that fails the block rules is 'untestable'.
 * D-var, unit ``block``, one row per scale: ``estimate`` (z), ``se`` and the five variance estimates
   (:data:`DVAR_COLUMNS`), ``n_cells``.
 
@@ -90,6 +99,7 @@ DVAR_COLUMNS = dict(zip(D.DVAR_ESTIMATES, ("v_inv_n3", "v_fieller", "v_bonett_wr
 E5A_COLUMNS = ("e5a_pooled", "e5a_w", "e5a_d", "e5a_s")
 FORMULA_COLUMNS = ("sf_within", "sf_run", "sf_donor", "sf_shared")
 MEMENTO_SIZE_GENES = inspect.signature(C.memento_test).parameters["size_genes"].default
+SUM_COLUMNS = ("sum_z", "sum_z2") + tuple(f"sum_{c}" for c in DVAR_COLUMNS.values())
 
 
 def state_unit(k: int) -> str:
@@ -288,7 +298,8 @@ def omnibus_record(fit: stage2.Fit | None) -> dict:
 
 def variance_sums(values: np.ndarray, n_cells: np.ndarray) -> dict:
     """Sums over the eligible units of one scale of z, z^2 and of the five variance estimates of D-var
-    (``sim.cond_s0``: 'D-var ratios')."""
+    (``sim.cond_s0``: 'D-var ratios'; ``cond.diagnostics``: 'by detection, n, rho and scale'): the columns
+    :data:`SUM_COLUMNS`.  The estimates that take a correlation use r = tanh(z), the clipped value."""
     e = values[:, U.ELIGIBLE] > 0
     z = values[e, U.Z]
     other = U.other_variances(np.tanh(z), n_cells[e])
@@ -297,9 +308,20 @@ def variance_sums(values: np.ndarray, n_cells: np.ndarray) -> dict:
     return {"sum_z": float(z.sum()), "sum_z2": float(z @ z)} | {f"sum_{k}": float(np.sum(x)) for k, x in v.items()}
 
 
+def state_means(sc: Scale) -> dict:
+    """``mu_<k>``: the estimated mean of every state of the fit of one scale (states counted from 1); empty without
+    a fit.  With them the bias and RMSE of mu-hat (``sim.cond_metrics``) can be computed for any state, not only
+    for the tested one."""
+    fit = sc.fit
+    if fit is None or not fit.ok:
+        return {}
+    return {f"mu_{int(k) + 1}": float(m) for k, m in zip(fit.states, fit.mu)}
+
+
 def m2_records(base: dict, sc: Scale, n_units: int, tested=(0,), free=False, sums: dict | None = None) -> list[dict]:
     """The rows of M2 on one scale: ``units``, the contrast of each state of ``tested`` and the omnibus.
-    ``free``: the contrast of state 1 is read without the df floor."""
+    ``free``: the contrast of state 1 is read without the df floor.  ``sums``: further fields of the ``units`` row
+    (:func:`state_means`, :func:`variance_sums`)."""
     fit = sc.fit
     units = {"unit": UNITS, "status": DECIDED, "n_units": n_units, "n_eligible": int((~np.isnan(sc.zeta)).sum()),
              "n_states": int(sc.eligible.sum()), "n_rows": int(sc.rows.sum()),
@@ -317,10 +339,16 @@ def m2_records(base: dict, sc: Scale, n_units: int, tested=(0,), free=False, sum
 
 
 def result_record(res: C.Result) -> dict:
-    """The record fields of a comparator result."""
-    out = {"status": res.status, "p_value": res.p, "estimate": res.estimate, "se": res.se, "df": res.df}
+    """The record fields of a comparator result: the core columns, ``n_used`` (``Result.n_units``: the donors of
+    the fit for PB1 and CWB, the donors with both states for HKSJ, M3 and memento, the pooled cells for M1),
+    ``n_draws`` and ``n_exceed`` (the resampling draws used and the exceedances among them; 0 without resampling)
+    and, when the result has one, ``note`` (the reason of an 'untestable' row, the message of a failure)."""
+    out = {"status": res.status, "p_value": res.p, "estimate": res.estimate, "se": res.se, "df": res.df,
+           "n_used": int(res.n_units), "n_draws": int(res.n_draws), "n_exceed": int(res.n_exceed)}
     if res.reject is not None:
         out["decision"] = int(res.reject)
+    if res.note:
+        out["note"] = str(res.note)
     return out
 
 
@@ -353,14 +381,22 @@ def formula_terms(designs: list[N.Design], k: int) -> dict:
             "sf_shared": N.variances(designs, w, tau2_donor=1.0, tau2_b=1.0, f=0.0)[1]}
 
 
-def naive_records(base: dict, pooled: tuple, tested=(0,), e5a: bool = False) -> list[dict]:
+def pooled_statistics(pooled: tuple) -> N.Pools | None:
+    """The pooled correlations of the states of :func:`pooled_states`; None with fewer than two states."""
+    return N.pool_statistics(pooled[1]) if len(pooled[0]) >= 2 else None
+
+
+def naive_records(base: dict, pooled: tuple, tested=(0,), e5a: bool = False,
+                  pools: N.Pools | None = None) -> list[dict]:
     """The rows of M0 or M0b (``base['method']``) for the states of ``tested``, at the unadjusted level alpha.  A
-    state without cells, a single state and an M0 state below 50 cells are 'untestable'."""
+    state without cells, a single state and an M0 state below 50 cells are 'untestable'.  ``pools``: the result of
+    :func:`pooled_statistics` for ``pooled``, when the caller has it (M0 and M0b of one replicate share it)."""
     codes, cells, designs = pooled
     m0 = base["method"] == "M0"
-    test = pools = None
-    if len(codes) >= 2:
-        pools = N.pool_statistics(cells)
+    if pools is None:
+        pools = pooled_statistics(pooled)
+    test = None
+    if pools is not None:
         test = N.m0(pools) if m0 else N.m0b(pools)
     out = []
     for k in tested:
@@ -383,20 +419,24 @@ def naive_records(base: dict, pooled: tuple, tested=(0,), e5a: bool = False) -> 
 
 
 def run_split_records(base: dict, units: Units) -> list[dict]:
-    """The simulated run-split placebo of ``sim.cond_run``: one row per unit, run 0 against run 1
-    (``naive.run_split``); a unit whose runs do not both hold 50 cells and pass the detection rule is
-    'untestable'."""
-    c = units.cells()
-    if c["run"] is None:
+    """The simulated run-split placebo of ``sim.cond_run``: one row per unit of the dataset, run 0 against run 1
+    (``naive.run_split``).  A unit whose runs do not both hold 50 cells and pass the detection rule is
+    'untestable', and so is a unit that fails the block rules (its cells do not enter the test); a dataset without
+    a unit gives no row.  The 10X run of every cell is needed."""
+    if any(u.run is None for u in units.units):
         raise ValueError("the run-split placebo needs the 10X run of every cell")
-    if not c["ya"].size:
-        return []
-    split = N.run_split(N.Cells(c["ya"], c["yb"], c["lib"], unit=c["unit"]), c["run"])
+    c = units.cells()
+    split, row_of = None, {}
+    if c["ya"].size:
+        split = N.run_split(N.Cells(c["ya"], c["yb"], c["lib"], unit=c["unit"]), c["run"])
+        row_of = {int(i): j for j, i in enumerate(split.unit)}
     out = []
-    for j, i in enumerate(split.unit):
+    for i, u in enumerate(units.units):
+        j = row_of.get(i)
+        n_run = split.n[j] if j is not None else np.bincount(np.asarray(u.run, dtype=np.int64), minlength=2)[:2]
         rec = base | {"unit": f"donor {units.donor[i]} {state_unit(units.state[i])}",
-                      "n_run0": int(split.n[j, 0]), "n_run1": int(split.n[j, 1])}
-        if split.test.tested[j]:
+                      "n_run0": int(n_run[0]), "n_run1": int(n_run[1])}
+        if j is not None and split.test.tested[j]:
             rec |= {"status": DECIDED, "decision": int(split.test.reject[j]), "p_value": float(split.test.p[j]),
                     "estimate": float(split.test.estimate[j]), "se": float(split.test.se[j])}
         else:
@@ -412,11 +452,15 @@ def comparator_record(row, cell, r: int, units: Units, sc: Scale) -> dict:
     method = row.method
     if method == "PB1":
         if sc.fit is None:
-            return {"unit": state_unit(0), "status": UNTESTABLE}
+            return {"unit": state_unit(0), "status": UNTESTABLE, "testable": 0}
         res = C.pb1(zeta, state, donor, 0)
-        rec = result_record(res) | {"testable": int(res.testable)}
-        if not res.testable:                            # the floor of 4 degrees of freedom, as for M2
-            rec["status"] = UNTESTABLE
+        rec = result_record(res)
+        if res.status == UNTESTABLE:                    # state 1 is not in the fit, as for M2
+            rec["testable"] = 0
+        elif math.isfinite(res.df):                     # the contrast exists: the floor of 4 degrees of freedom
+            rec["testable"] = int(res.testable)
+            if not res.testable:
+                rec["status"] = UNTESTABLE
         return {"unit": state_unit(0)} | rec
     if method == "CWB":
         if sc.fit is None:
@@ -461,6 +505,7 @@ def _cell_level(cell, r: int, dataset) -> list[dict]:
     tested = TESTED_STATES.get(cell.scenario, (0,))
     scale_o: dict[str, Scale] = {}
     pooled: dict[str, tuple] = {}
+    pools: dict[str, N.Pools | None] = {}
     for analysis in dict.fromkeys(row.analysis for row in plan):
         rows = [row for row in plan if row.analysis == analysis]
         scales = [row.scale for row in rows if row.method.startswith("M2-")]
@@ -472,12 +517,15 @@ def _cell_level(cell, r: int, dataset) -> list[dict]:
                 sc = scale_o[analysis] if row.scale == "O" else \
                     stage2_scale(values[row.scale], units.donor, units.state, units.K, row.scale)
                 free = row.has_role(D.J_MIN, "rung") and cell.value("J") == 4
-                sums = variance_sums(values["O"], units.n) if cell.scenario == "s0" and row.scale == "O" else None
-                out += m2_records(base, sc, len(units), tested, free, sums)
+                extra = state_means(sc)
+                if cell.scenario == "s0":               # D-var of S0, on every scale of the replicate
+                    extra |= variance_sums(values[row.scale], units.n)
+                out += m2_records(base, sc, len(units), tested, free, extra)
             elif row.method in ("M0", "M0b"):
-                if analysis not in pooled:
+                if analysis not in pooled:              # the pools serve M0 and M0b of the replicate
                     pooled[analysis] = pooled_states(units, analysis)
-                out += naive_records(base, pooled[analysis], tested, e5a=cell.scenario == "s2")
+                    pools[analysis] = pooled_statistics(pooled[analysis])
+                out += naive_records(base, pooled[analysis], tested, e5a=cell.scenario == "s2", pools=pools[analysis])
             elif row.method == D.RUN_SPLIT:
                 out += run_split_records(base, units)
             else:

@@ -43,10 +43,15 @@ Failure
 A fit does not raise on its data.  ``Fit.ok`` is False, with the reason in ``Fit.status``, when there is no row, a
 value or a variance is not finite, a variance is not positive, or a state has fewer than two rows (its leverage is
 1, so CR2 does not exist); every estimate is then NaN.  A contrast or an omnibus whose statistic does not exist (a
-standard error of zero, a singular covariance of the constraints, which needs fewer donors than constraints) has
-NaN in its statistic and p-value and ``ok = False``.  The residuals of a state whose values are identical up to
-rounding are set to exactly zero, so that such a standard error is zero and not a rounding error.  The callers
-count these results as their keys say (in the simulations, as an event).  Misuse does raise ``ValueError``: arrays
+standard error of zero; a singular covariance of the constraints, which needs fewer donors than constraints; an
+omnibus without denominator degrees of freedom, eta - q + 1 <= 0) has NaN in its statistic and p-value and
+``ok = False``.  The omnibus rule is stated on the degrees of freedom because a singular covariance is recognised
+by a Cholesky pivot of the size of rounding error, which two implementations can read differently: every singular
+case met has eta - q + 1 < 0, so both paths return NaN there whatever the pivot.  The residuals of a state whose
+values are identical up to rounding are set to exactly zero, so that such a standard error is zero and not a
+rounding error.  A TREAT p-value is at most 1 (the two tails sum to 1 at t = 0 and can exceed it by one unit of
+rounding; the sum is cut at 1).  The callers count these results as their keys say (in the simulations, as an
+event).  Misuse does raise ``ValueError``: arrays
 of different lengths, two rows of one donor in one state, a state code the fit does not hold, given contrast
 values that do not sum to zero.
 """
@@ -151,8 +156,9 @@ class Contrast:
 @dataclass(frozen=True)
 class Omnibus:
     """HTZ Wald test of q = K - 1 constraints: F = (eta - q + 1) Q / (eta q) on (df1, df2) = (q, eta - q + 1)
-    degrees of freedom; ``testable`` is df2 >= 4, whether or not the statistic exists.  ``p`` exists whenever
-    df2 > 0 and the Wald statistic does; F is 0 when df2 <= 0."""
+    degrees of freedom; ``testable`` is df2 >= 4, whether or not the statistic exists.  F and ``p`` exist whenever
+    df2 > 0 and the Wald statistic does; both are NaN when df2 <= 0 (no F distribution, and the case of every
+    singular covariance of the constraints)."""
 
     F: float
     df1: int
@@ -163,7 +169,8 @@ class Omnibus:
 
     @property
     def ok(self) -> bool:
-        """False when the Wald statistic does not exist (failed fit, singular covariance of the constraints)."""
+        """False when the statistic does not exist: a failed fit, a singular covariance of the constraints, or no
+        denominator degrees of freedom (eta - q + 1 <= 0)."""
         return math.isfinite(self.F)
 
 
@@ -359,7 +366,7 @@ def _contrast_stats(delta: float, se: float, df: float, m: float) -> Contrast:
         p = 2.0 * float(stdtr(df, -at))
         half = float(stdtrit(df, 1.0 - ALPHA / 2.0)) * se
         shift = m / se
-        p_treat = float(stdtr(df, -(at - shift))) + float(stdtr(df, -(at + shift)))
+        p_treat = min(1.0, float(stdtr(df, -(at - shift))) + float(stdtr(df, -(at + shift))))
         return Contrast(delta, se, df, t, p, delta - half, delta + half, p_treat, testable)
     nan = math.nan
     return Contrast(delta, se, df, nan, nan, nan, nan, nan, testable)
@@ -368,7 +375,8 @@ def _contrast_stats(delta: float, se: float, df: float, m: float) -> Contrast:
 def linear(fit_: Fit, c, m: float = M_FISHER_Z) -> Contrast:
     """The contrast c'mu of a fit: CR2 t with Satterthwaite df (HTZ with q = 1), two-sided p at m = 0, interval
     delta +- t_(nu, 1 - alpha/2) se, and the TREAT p-value F_nu(-(|t| - m/se)) + F_nu(-(|t| + m/se)) of the
-    interval null |c'mu| <= m (``cond.stage2``).  ``c`` has one entry per state of the fit, in its order."""
+    interval null |c'mu| <= m (``cond.stage2``), cut at 1 (the sum can exceed 1 by one unit of rounding at
+    t = 0).  ``c`` has one entry per state of the fit, in its order."""
     m = _margin(m)
     c = np.asarray(c, dtype=float)
     if c.shape != fit_.mu.shape:
@@ -487,7 +495,8 @@ def omnibus(fit_: Fit, delta0=None) -> Omnibus:
     means; with ``delta0`` (one value per state of the fit, summing to zero), of the null that every contrast
     delta_k equals ``delta0[k]``, whose rejection at level alpha is the non-coverage of the HTZ confidence region
     for those values (``sim.cond_s5``).  F = (eta - q + 1) Q / (eta q) on (q, eta - q + 1) df with q = K - 1; not
-    testable when eta - q + 1 < 4 (``cond.stage2``).  eta does not depend on ``delta0``."""
+    testable when eta - q + 1 < 4 (``cond.stage2``); F and p are NaN when eta - q + 1 <= 0 or the covariance of
+    the constraints is singular.  eta does not depend on ``delta0``."""
     d0 = _delta0(fit_, delta0)
     q = fit_.states.size - 1
     if not fit_.ok or q < 1:
@@ -503,11 +512,10 @@ def omnibus(fit_: Fit, delta0=None) -> Omnibus:
 def _omnibus_stats(Q: float, q: int, eta: float) -> Omnibus:
     df2 = eta - q + 1.0
     testable = math.isfinite(df2) and df2 >= DF_MIN - DF_TOL
-    if not (math.isfinite(Q) and math.isfinite(eta) and eta > 0):
+    if not (math.isfinite(Q) and math.isfinite(eta) and df2 > 0):   # no statistic without denominator df
         return Omnibus(math.nan, q, df2, math.nan, eta, testable)
-    F = max(df2, 0.0) * Q / (eta * q)
-    p = float(fdtrc(q, df2, F)) if df2 > 0 else math.nan
-    return Omnibus(F, q, df2, p, eta, testable)
+    F = df2 * Q / (eta * q)
+    return Omnibus(F, q, df2, float(fdtrc(q, df2, F)), eta, testable)
 
 
 def c_score(fit_: Fit) -> float:
@@ -942,18 +950,17 @@ def fit_many(zeta, v, state, donor, edge_ptr, m: float = M_FISHER_Z, *, tau2=Non
     p[good] = 2.0 * stdtr(f_, -at)
     lo[good] = d_ - half
     hi[good] = d_ + half
-    p_treat[good] = stdtr(f_, -(at - shift)) + stdtr(f_, -(at + shift))
+    p_treat[good] = np.minimum(1.0, stdtr(f_, -(at - shift)) + stdtr(f_, -(at + shift)))
     testable = np.isfinite(df) & (df >= DF_MIN - DF_TOL)
 
     # omnibus: F, df and p, as _omnibus_stats
     q = n_states - 1
     df2 = eta - q + 1.0
-    exists = np.isfinite(q_wald) & np.isfinite(eta) & (eta > 0)
+    exists = np.isfinite(q_wald) & np.isfinite(eta) & (df2 > 0)     # no statistic without denominator df
     F = np.full(n_edges, np.nan)
     p_omnibus = np.full(n_edges, np.nan)
-    F[exists] = np.maximum(df2[exists], 0.0) * q_wald[exists] / (eta[exists] * q[exists])
-    pos = exists & (df2 > 0)
-    p_omnibus[pos] = fdtrc(q[pos], df2[pos], F[pos])
+    F[exists] = df2[exists] * q_wald[exists] / (eta[exists] * q[exists])
+    p_omnibus[exists] = fdtrc(q[exists], df2[exists], F[exists])
     omnibus_testable = np.isfinite(df2) & (df2 >= DF_MIN - DF_TOL)
 
     return ManyFits(ok=status == 0, status=status, n_states=n_states, n_rows=np.diff(edge_ptr), n_donors=n_donors,

@@ -6,6 +6,8 @@ values of ``test_sim_cond_calibrate``:
 * the defining feature of each scenario in a drawn dataset: the shifted detection of S1 (i), the two sub-states of
   S2b, the half of the donors of the half-donor arm, the two runs, the zero inflation and the gamma factor, the 200
   genes of S6, the dominant share, the single block of D-var;
+* a run-arm dataset with shares as close to 1 as the real ones (a unit with one run, or with a second run of a few
+  cells) through the analysis of a replicate;
 * the redraw rule on a detection so low that units fail;
 * the large units on common random numbers: the inverse-CDF Poisson draw against scipy, counts as a monotone
   function of their parameters, and the unit z against the numpy reference of ``sagmb.cond.stats``.
@@ -180,6 +182,46 @@ def test_run_arm_two_runs_per_unit(cal):
     none = G.draw(D.cell("run", "J=8,nbar=200,tau_run=0"), 0, C.params(D.cell("run", "J=8,nbar=200,tau_run=0"), cal))
     assert np.array_equal(none.info["rho"][:, 0], none.info["rho"][:, 1])               # no latent run effect
     assert G.run_split(0.5, 51) == 26 and G.run_split(0.999, 50) == 50 and G.run_split(0.61, 200) == 122
+
+
+def test_run_arm_with_shares_close_to_one_goes_through_the_analysis(cal):
+    """``sim.cond_run``: 'each unit's cells are split into 2 10X runs, with the larger run's share drawn from the
+    empirical distribution of the largest-run share'.  The largest empirical shares are close to 1 (0.998), so the
+    larger run can take every cell of a unit, or all but a few.  M0b and M2-O read such a unit whole; the simulated
+    run-split placebo tests a unit only when both runs hold 50 cells and pass the detection rule."""
+    from sagmb.sim import store
+    from sagmb.sim.cond import replicate as R
+    cell = D.cell("run", "J=8,nbar=200,tau_run=0.05")
+    p = replace(C.params(cell, cal), run_shares=np.array([0.62, 0.99, 0.998]))
+    ds = G.draw(cell, 0, p)
+    n = np.array([u.block.n_cells for u in ds.units])
+    second = np.array([int((u.run == 1).sum()) for u in ds.units])
+    larger = [min(k, int(math.floor(s * k + 0.5))) for s, k in zip(ds.info["share"], n)]      # round half up
+    assert second.tolist() == (n - larger).tolist() and set(ds.info["share"]) == {0.62, 0.99, 0.998}
+    assert (second == 0).sum() >= 3 and ((second > 0) & (second < 4)).sum() >= 3 and (second >= 50).sum() >= 3
+    assert all(u.run.tolist() == [0] * (k - m) + [1] * m for u, k, m in zip(ds.units, n, second))
+    rows = R.analyse(cell, 0, ds)                       # every row of the plan, without an error
+    assert {x["method"] for x in rows} == {"dataset", "M0b", "M2-O", D.RUN_SPLIT}
+    assert len(store.records(rows)) == len(rows)        # and they are records that a store takes
+    whole = {(x["method"], x["unit"]): x for x in rows if x["method"] in ("M0b", "M2-O")}
+    assert whole[("M2-O", "units")]["n_units"] == whole[("M2-O", "units")]["n_eligible"] == len(ds.units) == 32
+    for method in ("M0b", "M2-O"):                      # a unit with one run is a unit like the others
+        x = whole[(method, "state 1")]
+        assert x["status"] == "decided" and x["decision"] in (0, 1) and 0 < x["p_value"] <= 1
+    split = [x for x in rows if x["method"] == D.RUN_SPLIT]
+    assert [x["unit"] for x in split] == [f"donor {u.donor} state {u.state + 1}" for u in ds.units]
+    assert [(x["n_run0"], x["n_run1"]) for x in split] == list(zip((n - second).tolist(), second.tolist()))
+    low, share = S.DETECTION["min_nonzero"], S.DETECTION["min_fraction"]
+    for u, x in zip(ds.units, split):                   # the rule of the placebo, on the cells of each run
+        tested = True
+        for run in (0, 1):
+            y = u.block.counts[:, u.run == run]
+            nonzero = (y > 0).sum(axis=1)
+            tested &= y.shape[1] >= 50 and bool(np.all((nonzero >= low) & (nonzero >= share * y.shape[1])))
+        assert x["status"] == ("decided" if tested else "untestable"), x["unit"]
+        assert ("decision" in x and 0 <= x["p_value"] <= 1) if tested else "decision" not in x
+    assert 0 < sum(x["status"] == "decided" for x in split) <= sum(second >= 50) < len(split)
+    assert G.run_split(0.998, 250) == 250 and G.run_split(0.998, 251) == 250 and G.run_split(0.99, 50) == 50
 
 
 def test_misspecification_arms(cal):

@@ -5,7 +5,8 @@ values of ``test_sim_cond_calibrate`` and small truth runs:
   a large simulated unit, the attenuation curve of E6 against the same unit, the TREAT boundary range;
 * the truth streams; the units on common random numbers (first donors kept, a loop over the stream), the Monte
   Carlo means, contrasts and SEs against a direct computation, the doubling rule;
-* delta = 0 by construction in S0; the closed form of scale L where the key gives one and Monte Carlo elsewhere;
+* delta = 0 by construction in S0; the number of donors and the Monte Carlo SE behind a reported state mean, against
+  loops over the truth streams; the closed form of scale L where the key gives one and Monte Carlo elsewhere;
 * the bisection of an effect size and the truths of the three S3 arms; the rows of the calibration table.
 
 Run: ``cd repo && python -m pytest -q tests/sagmb/test_sim_cond_truth.py``
@@ -164,6 +165,59 @@ def test_delta_is_zero_by_construction_in_s0(cal):
     assert T.truth(D.cell("dvar", "n=50,pair=low,rho=0"), cal).scales == ()             # no stage 2, no truth
     with pytest.raises(ValueError):
         T.truth(D.cell("s4a", "B"), cal, SMALL)
+
+
+def test_true_state_means_are_reported_with_their_donors_and_their_se(cal):
+    """``sim.cond_truth``: 'mu_k = the mean over donors of the scale's Fisher z of one 10,000-cell unit per donor ...
+    200 donors, doubled (up to 3,200) until the Monte Carlo SE of each delta_k, computed from the per-donor
+    differences, is <= 0.002'.  The rule looks at delta: where the states share one law every per-donor difference
+    is 0 and mu_k stays the mean of the first number of donors, whatever its own SE.  The loops below draw the
+    truth units of two cells from their streams and give the number of donors and the SE that must be reported."""
+    def units(label, laws, n):
+        rng = common.rng(label)
+        z = np.empty((n, len(laws), 2))
+        for d in range(n):
+            donor, cells = G.crn_donor(rng), G.crn_cells(rng, SMALL.truth_cells)
+            z[d] = [G.unit_z(*G.crn_counts(law, donor, cells), ("O", "D")) for law in laws]
+        return z
+
+    base = G.Law(m=(cal["m.median.TF"], cal["m.median.target"]), sigma=sig(cal), rho=0.3, S=3000.0, sd_lib=0.4,
+                 sd_eta=0.25, tau_lat=0.3)
+    # S0: one law, delta = 0 by construction; a bound that no SE of a mean could meet changes nothing
+    cell = D.cell("s0", "J=16,nbar=200,tau=0.05,rho0=0.3,pair=median")
+    sizes = replace(SMALL, truth_se=1e-9)
+    t = T.truth(cell, cal, sizes)
+    z = units("sim.cond.truth.s0.J=16,nbar=200,tau=0.05,rho0=0.3,pair=median", [base], 24)[:, 0]
+    assert t.n_donors == sizes.truth_donors == 24 and not t.flagged
+    for i, s in enumerate(("O", "D")):
+        assert np.allclose(t.mu[s], z[:, i].mean(), atol=1e-12)
+        assert np.allclose(t.se_mu[s], z[:, i].std(ddof=1) / math.sqrt(24), atol=1e-12)
+        assert not t.se[s].any() and t.se_mu[s][0] > 0.002      # the SE of mu is not bounded by the rule
+    assert not t.se_mu["L"].any()                               # the closed form has no Monte Carlo error
+    stored = {x["quantity"]: x["value"] for x in T.rows(t, cell)}
+    key = f"truth.{C.cell_key(cell)}"
+    assert stored[f"{key}.n_donors"] == 24 and stored[f"{key}.O.se_mu.3"] == t.se_mu["O"][2]
+    back = T.truth(cell, T.store(cal, t, cell))                 # what a table reads
+    assert back.n_donors == 24 and np.array_equal(back.se_mu["O"], t.se_mu["O"])
+    # S1 (i): two laws, delta is not 0; the donors are doubled while the SE of a delta exceeds the bound
+    cell = D.cell("s1", "factor=i,rho0=0.3")
+    laws = [replace(base, m=(cal[f"m.s1_i.{where}.TF"], base.m[1])) for where in ("state1", "other")]
+    z = units("sim.cond.truth.s1.factor=i,rho0=0.3", laws, 48)
+
+    def se_delta(n):                                    # state k against the unweighted mean of the others
+        states = np.stack([z[:n, 0], z[:n, 1], z[:n, 1], z[:n, 1]])                # (state, donor, scale)
+        diff = np.stack([states[k] - np.delete(states, k, axis=0).mean(axis=0) for k in range(4)])
+        return diff.std(axis=1, ddof=1) / math.sqrt(n)                             # (state, scale)
+
+    for bound in (0.5 * se_delta(24).max(), 2.0 * se_delta(24).max(), 0.5 * se_delta(48).max()):
+        t = T.truth(cell, cal, replace(SMALL, truth_se=bound))
+        n = 24 if se_delta(24).max() <= bound else 48
+        assert t.n_donors == n and t.flagged == bool(se_delta(n).max() > bound)
+        for i, s in enumerate(("O", "D")):
+            assert np.allclose(t.se[s], se_delta(n)[:, i], atol=1e-12)
+            assert np.allclose(t.mu[s], z[:n, [0, 1, 1, 1], i].mean(axis=0), atol=1e-12)
+            assert np.allclose(t.se_mu[s], z[:n, [0, 1, 1, 1], i].std(axis=0, ddof=1) / math.sqrt(n), atol=1e-12)
+    assert [T.truth(cell, cal, replace(SMALL, truth_se=b)).n_donors for b in (1.0, 1e-9)] == [24, 48]
 
 
 def test_scale_l_closed_form_and_monte_carlo_by_scenario(cal):

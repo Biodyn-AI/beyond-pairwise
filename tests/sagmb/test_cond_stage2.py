@@ -13,7 +13,9 @@ Three independent references:
   through the incomplete beta function).
 
 The compiled kernel is compared with the plain path on 1,000 random designs to 1e-10, the unit test that
-``sim.cond_s4b`` asks for: it compares two implementations and computes no rate.
+``sim.cond_s4b`` asks for: it compares two implementations and computes no rate.  A second comparison takes 1,500
+designs with fewer donors than constraints, where the covariance of the constraints is singular and the omnibus
+has no statistic in either path.
 """
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ import pytest
 from scipy import special, stats
 
 from sagmb.common import rng
+from sagmb.cond import multiplicity
 from sagmb.cond import stage2 as S2
 
 FIXTURE = Path(__file__).parent / "fixtures" / "cond_stage2" / "clubsandwich_cr2.json"
@@ -196,9 +199,11 @@ def test_against_clubsandwich(design):
         for om, r in ((S2.omnibus(f), ref["omnibus"]),
                       (S2.omnibus(f, ref["omnibus_delta0"]["delta0"]), ref["omnibus_delta0"])):
             assert om.df1 == r["df1"] == K - 1
-            close([om.F, om.df2], [r["F"], r["df2"]])
+            # without denominator df clubSandwich prints F = 0 and no p-value; the module has no statistic there
+            close([om.F, om.df2], [r["F"] if r["df2"] > 0 else math.nan, r["df2"]])
             close(om.p, math.nan if r["p"] is None else r["p"])
-            assert om.testable == (r["df2"] >= 4) and om.ok
+            assert om.testable == (r["df2"] >= 4) and om.ok == (r["df2"] > 0)
+            assert (r["df2"] > 0) or (r["F"] == 0 and r["p"] is None)
         close(S2.omnibus(f).eta, ref["omnibus"]["eta"])
 
 
@@ -217,6 +222,7 @@ def test_against_dense_formulas():
     # a donor with a single row, and donors that each sit in one state only
     cases.append((np.array([0.21, 0.35, 0.18, 0.40, 0.25, 0.31, 0.5]), np.array([.01, .02, .01, .03, .02, .01, .02]),
                   np.array([0, 1, 0, 1, 0, 1, 0]), np.array([0, 0, 1, 1, 2, 2, 3])))
+    seen = {True: 0, False: 0}
     for n_case, (zeta, v, state, donor) in enumerate(cases):
         for weights in (None, np.ones(zeta.size)):
             f = S2.fit(zeta, v, state, donor, weights=weights)
@@ -238,10 +244,14 @@ def test_against_dense_formulas():
             for d0 in (None, delta0):
                 F, eta = ref["htz"](C[:K - 1], np.zeros(K - 1) if d0 is None else d0[:K - 1])
                 om = S2.omnibus(f, d0)
+                seen[om.ok] += 1
                 if om.ok:
-                    close([om.F, om.eta, om.df2], [max(F, 0.0), eta, eta - (K - 1) + 1], 1e-8)
-                else:               # fewer donors than constraints: C V C' is singular
-                    assert n_case == 4 and f.n_donors < K and om.eta == pytest.approx(eta, rel=1e-8)
+                    assert eta - (K - 1) + 1 > 0
+                    close([om.F, om.eta, om.df2], [F, eta, eta - (K - 1) + 1], 1e-8)
+                else:               # no denominator df (case 4: as many donors as constraints): no statistic
+                    assert om.df2 == pytest.approx(eta - (K - 1) + 1, rel=1e-8) and om.df2 <= 0
+                    assert math.isnan(om.F) and math.isnan(om.p) and om.eta == pytest.approx(eta, rel=1e-8)
+    assert seen[True] >= 12 and seen[False] >= 4
     assert S2.fit(*cases[-1]).adjustment_matrices()[3][1].shape == (1, 1)
 
 
@@ -287,6 +297,35 @@ def test_contrast_t_interval_and_treat_formula():
         S2.contrast(f, f.states[0], -0.1)
     with pytest.raises(ValueError):
         S2.linear(f, np.ones(3))
+
+
+def test_treat_p_is_cut_at_one_in_both_paths(monkeypatch):
+    # The two tails of TREAT sum to 1 at t = 0, and their rounded values can sum to 1 + 2^-52 (met once in 2e7
+    # random cases below 4 df).  Here the distribution function is replaced by one whose two values sum to exactly
+    # that, so the cut is reached whatever the platform rounds.
+    lo = 0.4
+    hi = float(np.nextafter(np.nextafter(0.6, 1.0), 1.0))
+    assert lo + hi == 1.0000000000000002
+    monkeypatch.setattr(S2, "stdtr", lambda df, x: np.where(np.asarray(x) < 0, lo, hi))
+    zeta = np.array([0.1, 0.3, 0.2, 0.4, 0.3, 0.1, 0.4, 0.2])          # the two state means are equal: t = 0
+    v, state, donor = np.full(8, 0.01), np.repeat([0, 1], 4), np.tile(np.arange(4), 2)
+    f = S2.fit(zeta, v, state, donor)
+    c = S2.contrast(f, 0)
+    assert c.delta == 0.0 and c.se > 0 and c.t == 0.0 and c.p_treat == 1.0
+    assert S2.linear(f, [1.0, -1.0]).p_treat == 1.0
+    assert S2._contrast_stats(0.0, 0.05, 3.0, 0.1).p_treat == 1.0
+    many = S2.fit_many(zeta, v, state, donor, [0, 8])
+    assert many.p_treat.tolist() == [1.0, 1.0] and many.t.tolist() == [0.0, 0.0]
+    # the screen takes no value above 1: it accepts these as they are
+    multiplicity.screen(many.p_treat[:1], [0, 1])
+    with pytest.raises(ValueError):
+        multiplicity.screen([lo + hi], [0, 1])
+    monkeypatch.undo()
+    # with the real distribution function: at t = 0 the sum is 1, and never above it on a grid below and above 4 df
+    for df in np.linspace(1.05, 12.0, 40):
+        for shift in np.linspace(0.05, 4.0, 60):
+            for t in (0.0, 1e-17, 2.1e-16):
+                assert S2._contrast_stats(t * 0.05, 0.05, float(df), shift * 0.05).p_treat <= 1.0
 
 
 def test_two_states_are_one_test():
@@ -444,6 +483,44 @@ def test_fit_many_matches_plain_path_on_1000_designs():
     assert np.array_equal(~np.isnan(pn), many.omnibus_testable & (np.diff(eptr) > 0) & ~np.isnan(many.p_omnibus))
     assert np.array_equal(pn[~np.isnan(pn)], many.p_omnibus[~np.isnan(pn)])
     assert many.failed.tolist() == failed and 30 < sum(failed) <= 40
+
+
+def test_singular_omnibus_has_no_statistic_in_either_path():
+    # Fewer donors than the K - 1 constraints: C V C' is singular, and its last Cholesky pivot is rounding error of
+    # about the size of the pivot tolerance, which the two paths can read differently.  The statistic is NaN in both
+    # because the denominator df are negative.  (With F = max(df2, 0) Q / (eta q), 6 of these 1,500 designs gave 0.0
+    # in one path and NaN in the other on the machine on which this test was written.)
+    g = rng("test.cond.stage2.singular")
+    parts, ptr = [], [0]
+    while len(parts) < 1500:
+        K = int(g.integers(4, 9))
+        J = int(g.integers(2, K - 1))
+        inc = g.random((J, K)) < g.uniform(0.6, 1.0)
+        if inc.sum(axis=0).min() < 2:
+            continue
+        j, k = np.nonzero(inc)
+        parts.append((g.normal(0.2, 0.1, j.size), np.exp(g.uniform(math.log(0.002), math.log(0.05), j.size)), k, j))
+        ptr.append(ptr[-1] + j.size)
+    many = S2.fit_many(*(np.concatenate(x) for x in zip(*parts)), ptr)
+    assert many.ok.all() and np.isnan(many.F).all() and np.isnan(many.p_omnibus).all()
+    assert (many.df2 < 0).all() and not many.omnibus_testable.any() and not many.failed.any()
+    plain = [S2.omnibus(S2.fit(*x)) for x in parts]
+    assert all(math.isnan(o.F) and math.isnan(o.p) and not o.ok and not o.testable for o in plain)
+    close(many.df2, [o.df2 for o in plain], 1e-10)
+    close(many.eta, [o.eta for o in plain], 1e-10)
+    assert (many.n_donors < many.n_states - 1).all()
+    # the Wald statistic itself exists in some of them by rounding: this is what the statistic must not depend on
+    wald = np.array([float(S2.wald(S2.fit(*x))) for x in parts])
+    assert np.isnan(wald).sum() > 1000
+    # as many donors as constraints with unit weights: the scores of a state sum to zero over the donors, so the
+    # covariance is singular there too; and with other weights it is not, but no denominator df are left
+    for weights, tau2 in ((np.ones(12), None), (None, None)):
+        zeta, v = g.normal(0.2, 0.1, 12), g.uniform(0.004, 0.02, 12)
+        state, donor = np.tile(np.arange(4), 3), np.repeat(np.arange(3), 4)
+        f = S2.fit(zeta, v, state, donor, weights=weights)
+        o, m = S2.omnibus(f), S2.fit_many(zeta, v, state, donor, [0, 12], weights=weights)
+        assert f.n_donors == 3 == o.df1 and o.df2 <= 0 and math.isnan(o.F) and math.isnan(m.F[0])
+        assert math.isnan(o.p) and math.isnan(m.p_omnibus[0]) and m.df2[0] == pytest.approx(o.df2, rel=1e-10)
 
 
 def test_fit_many_options_and_codes():

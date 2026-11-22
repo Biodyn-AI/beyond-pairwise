@@ -5,8 +5,11 @@ handful of them.
 
 * the rows of a replicate are exactly the planned rows, inside and outside the replicate range of a method;
 * each row equals a direct call of the estimator modules on the same units and jackknife allocations;
-* units without a statistic give 'untestable' rows, never an exception and never a missing row;
+* units without a statistic give 'untestable' rows, never an exception and never a missing row, also in the run
+  arm; a PB1 row without state 1 is not 'testable';
 * the J = 4 reading of ``sim.cond_j_min_size`` and the L-testability of ``cond.l_scale_switch``;
+* the sums of the D-var ratios of S0 on every scale of the replicate, the state means of every fit, and what a
+  comparator ran on (donors, cells, draws), each counted in the test;
 * the two analyses of the compositional arm differ only in the library; the run arm; the D-var block;
 * the L2 statistic against the reference of ``sagmb.cond``; one draw of the generator, when it is there.
 
@@ -149,6 +152,8 @@ def test_rows_of_the_other_scenarios(monkeypatch):
         states = {x["unit"] for x in rows if x["method"] in ("M2-O", "M2-L", "M0", "M0b")} - {R.UNITS, R.OMNIBUS}
         assert states == ({"state 1", "state 2"} if scenario == "s2" else {"state 1"})
         assert all(("e5a_s" in x) == (scenario == "s2") for x in rows if x["method"] == "M0")
+        units = [x for x in rows if x["unit"] == R.UNITS]
+        assert units and all("mu_1" in x and "sum_z" not in x for x in units)      # the D-var sums are those of S0
 
 
 # ----------------------------------------------------------------------------- direct calls
@@ -156,6 +161,7 @@ def test_rows_equal_direct_calls_of_the_estimator_modules(monkeypatch):
     stub_memento(monkeypatch)
     cell, r = D.cell("s0", S0), 7
     data = dataset(3, J=5, donors=7)
+    ordered = sorted(data.units, key=lambda u: (u.donor, u.state))
     rows = by_key(R.analyse(cell, r, data))
     for scale in ("O", "D", "L"):
         vals, used, donor, state, counts, fit = direct(cell, r, data, scale)
@@ -170,16 +176,20 @@ def test_rows_equal_direct_calls_of_the_estimator_modules(monkeypatch):
         got = rows[(f"M2-{scale}", scale, "", R.UNITS)]
         assert got["tau2"] == pytest.approx(fit.tau2, abs=1e-14) and got["n_rows"] == used.sum() == fit.n_rows
         assert [got[f"donors_{k + 1}"] for k in range(4)] == counts.tolist() and got["n_units"] == len(data.units)
-    # scale O: the sums of the D-var ratios of S0 and the comparators on the same donor-state values
+        assert [got[f"mu_{k + 1}"] for k in range(4)] == pytest.approx(fit.mu.tolist(), abs=1e-14)    # every state
+        # sim.cond_s0 and cond.diagnostics: the D-var ratios of S0 'by detection, n, rho and scale', so the sums
+        # of z, z^2 and of each variance estimate over the units that enter the scale, on every scale; the
+        # analytic estimates are written out here: 1 / (n - 3), 1.06 / (n - 3), (1 + r^2 / 2) / (n - 3)
+        ok = vals[:, U.ELIGIBLE] > 0
+        zs, ns = vals[ok, U.Z], np.array([u.block.n_cells for u in ordered])[ok]
+        want = {"sum_z": zs.sum(), "sum_z2": (zs ** 2).sum(), "sum_v_jackknife": vals[ok, U.V].sum(),
+                "sum_v_jackknife_raw": vals[ok, U.V_RAW].sum(), "sum_v_inv_n3": (1.0 / (ns - 3)).sum(),
+                "sum_v_fieller": (1.06 / (ns - 3)).sum(),
+                "sum_v_bonett_wright": ((1.0 + np.tanh(zs) ** 2 / 2.0) / (ns - 3)).sum()}
+        assert set(want) == set(R.SUM_COLUMNS) and got["n_eligible"] == ok.sum() == 20
+        assert {k: got[k] for k in want} == pytest.approx(want, rel=1e-12), scale
+    # scale O: the comparators on the same donor-state values
     vals, used, donor, state, counts, fit = direct(cell, r, data, "O")
-    n = np.array([u.block.n_cells for u in sorted(data.units, key=lambda u: (u.donor, u.state))])
-    other = U.other_variances(np.tanh(vals[:, U.Z]), n)
-    got = rows[("M2-O", "O", "", R.UNITS)]
-    want = {"sum_z": vals[:, U.Z].sum(), "sum_z2": (vals[:, U.Z] ** 2).sum(), "sum_v_jackknife": vals[:, U.V].sum(),
-            "sum_v_jackknife_raw": vals[:, U.V_RAW].sum(), "sum_v_inv_n3": other["inv_n3"].sum(),
-            "sum_v_fieller": other["fieller"].sum(), "sum_v_bonett_wright": other["bonett_wright"].sum()}
-    assert {k: got[k] for k in want} == pytest.approx(want, rel=1e-12)
-    assert "sum_z" not in rows[("M2-D", "D", "", R.UNITS)]
     z, v = vals[used, U.Z], vals[used, U.V]
     results = {"PB1": (C.pb1(z, state[used], donor[used], 0), "state 1"),
                "HKSJ": (C.hksj(z, v, state[used], donor[used], 0, 1), R.PAIR),
@@ -197,6 +207,22 @@ def test_rows_equal_direct_calls_of_the_estimator_modules(monkeypatch):
         assert got["p_value"] == pytest.approx(res.p, abs=1e-12), method
         for k in ("estimate", "se", "df"):
             assert got[k] == pytest.approx(getattr(res, k), abs=1e-12, nan_ok=True), (method, k)
+        assert "note" not in got, method
+    # what each comparator ran on, counted here from the units: the donors of the fit (PB1, CWB), the donors with
+    # both states (HKSJ, M3), the pooled cells of the two states (M1); and the draws that sim.cond_methods gives
+    in_state = {s: {u.donor for u in ordered if u.state == s} for s in range(4)}
+    both = len(in_state[0] & in_state[1])
+    used_by = {m: rows[(m, "O", "", u)]["n_used"] for m, (_, u) in results.items()}
+    assert used_by == {"PB1": 7, "CWB": 7, "HKSJ": both, "M3": both, "M1": sum(u.block.n_cells for u in two)}
+    assert len(set.union(*in_state.values())) == 7 and 2 <= both < 5
+    draws = {m: rows[(m, "O", "", u)]["n_draws"] for m, (_, u) in results.items()}
+    assert (draws["PB1"], draws["HKSJ"], draws["M1"], draws["M3"]) == (0, 0, 199, 2 ** both)    # M3: exact
+    cwb, m1 = rows[("CWB", "O", "", R.OMNIBUS)], rows[("M1", "O", "", R.PAIR)]
+    assert 20 <= draws["CWB"] <= 399 and cwb["n_exceed"] <= 20              # Besag-Clifford: h = 20, B_max = 399
+    assert cwb["p_value"] == pytest.approx(20 / draws["CWB"] if cwb["n_exceed"] == 20 else (1 + cwb["n_exceed"]) / 400)
+    assert m1["p_value"] == pytest.approx((1 + m1["n_exceed"]) / 200)
+    assert rows[("M3", "O", "", R.PAIR)]["p_value"] == pytest.approx(rows[("M3", "O", "", R.PAIR)]["n_exceed"]
+                                                                     / 2 ** both)
     # the naive tests on the pooled cells of the four states
     cells = [N.Cells(*(np.concatenate([getattr(u.block, a)[g] if g is not None else u.block.lib
                                        for u in units if u.state == k]) for a, g in (("counts", 0), ("counts", 1),
@@ -216,6 +242,22 @@ def test_rows_equal_direct_calls_of_the_estimator_modules(monkeypatch):
         assert N.predicted_size(got["sf_within"], v_true) == pytest.approx(
             N.m0b_size(designs, 0, tau2_donor=tau2, tau2_b=tau2_b, f=f), abs=1e-13)
     assert got["sf_run"] == pytest.approx(got["sf_donor"])         # one run per unit, one unit per donor and state
+
+
+def test_the_pooled_statistics_of_a_replicate_are_computed_once(monkeypatch):
+    stub_memento(monkeypatch)
+    calls, real = [], N.pool_statistics
+    monkeypatch.setattr(R.N, "pool_statistics", lambda cells, *a, **k: calls.append(len(cells)) or real(cells, *a, **k))
+    cell, data = D.cell("s0", S0), dataset(3, J=5, donors=7)
+    assert {"M0", "M0b"} <= {x.method for x in cell.rows_at(0)}
+    rows = by_key(R.analyse(cell, 0, data))
+    assert calls == [4]                                          # M0 and M0b read the pools of the four states
+    pooled = R.pooled_states(R.Units(cell, 0, data))
+    for method, test in (("M0", N.m0), ("M0b", N.m0b)):          # and each row is its own test of them
+        want, got = test(real(pooled[1])), rows[(method, "O", "", "state 1")]
+        assert (got["estimate"], got["se"], got["p_value"]) == (want.estimate[0], want.se[0], want.p[0])
+    alone = R.naive_records({"method": "M0b"}, pooled)           # a caller without the pools: computed for it
+    assert alone[0]["p_value"] == rows[("M0b", "O", "", "state 1")]["p_value"] and calls == [4, 4]
 
 
 def test_memento_is_called_with_its_default_and_the_option_is_recorded(monkeypatch):
@@ -244,6 +286,13 @@ def test_units_without_a_statistic_give_untestable_rows(monkeypatch):
     for method in ("M2-O", "M2-D", "M2-L", "M0", "M0b", "PB1"):
         row = lost[(method, method[-1] if method.startswith("M2") else "O", "", "state 1")]
         assert row["status"] == store.UNTESTABLE and "decision" not in row
+        assert row.get("testable", 0) == 0                      # no row without state 1 says 'testable'
+    assert lost[("PB1", "O", "", "state 1")]["testable"] == lost[("M2-O", "O", "", "state 1")]["testable"] == 0
+    assert "mu_1" not in lost[("M2-O", "O", "", R.UNITS)] and "mu_2" in lost[("M2-O", "O", "", R.UNITS)]
+    # the record keeps why a comparator has no test, and on how many donors with both states it stood
+    assert lost[("HKSJ", "O", "", R.PAIR)]["note"] == "fewer than two donors with both states"
+    assert lost[("M3", "O", "", R.PAIR)]["note"] == "no donor with both states"
+    assert lost[("HKSJ", "O", "", R.PAIR)]["n_used"] == lost[("M3", "O", "", R.PAIR)]["n_used"] == 0
     assert lost[("M2-O", "O", "", R.UNITS)]["donors_1"] == 0 and lost[("M2-O", "O", "", R.UNITS)]["n_states"] == 3
     assert lost[("M2-O", "O", "", R.OMNIBUS)]["status"] == store.DECIDED       # the omnibus of states 2 to 4
     assert lost[("HKSJ", "O", "", R.PAIR)]["status"] == lost[("M3", "O", "", R.PAIR)]["status"] == store.UNTESTABLE
@@ -255,6 +304,34 @@ def test_units_without_a_statistic_give_untestable_rows(monkeypatch):
         assert all(x["status"] == store.UNTESTABLE for x in rows if x["unit"] not in ("", R.UNITS))
     with pytest.raises(ValueError, match="two units in one state"):
         R.analyse(cell, 0, Dataset(dataset(5, J=5).units[:1] * 2, 4))
+
+
+def test_pb1_is_testable_only_when_state_1_is_in_its_fit(monkeypatch):
+    """``cond.stage2``: a contrast with fewer than 4 degrees of freedom is not testable; a state that is not in
+    the fit has no contrast, so its PB1 row is 'untestable' with ``testable`` 0, as its M2 row is."""
+    stub_memento(monkeypatch)
+    cell = D.cell("s0", S0)
+    data = dataset(5, J=6)
+    data.units = [u for u in data.units if not (u.state == 0 and u.donor > 0)]      # state 1 has one donor
+    rows = by_key(R.analyse(cell, 0, data))
+    pb1, m2 = rows[("PB1", "O", "", "state 1")], rows[("M2-O", "O", "", "state 1")]
+    assert rows[("M2-O", "O", "", R.UNITS)]["donors_1"] == 1 and rows[("M2-O", "O", "", R.UNITS)]["n_states"] == 3
+    assert (pb1["status"], pb1["testable"]) == (m2["status"], m2["testable"]) == (store.UNTESTABLE, 0)
+    assert "decision" not in pb1 and pb1["n_used"] == 6 and "without a row" in pb1["note"]
+    # with state 1 in the fit the flag is the floor itself: df >= 4
+    full = by_key(R.analyse(cell, 0, dataset(5, J=6)))[("PB1", "O", "", "state 1")]
+    assert full["df"] >= 4 and full["testable"] == 1 and full["status"] == store.DECIDED
+    # fewer than two states with two donors: no fit, and neither row is testable
+    alone = by_key(R.analyse(cell, 0, Dataset([u for u in dataset(5, J=6).units if u.state == 1], 4)))
+    assert alone[("PB1", "O", "", "state 1")] == {"method": "PB1", "scale": "O", "analysis": "", "unit": "state 1",
+                                                 "status": store.UNTESTABLE, "testable": 0, "replicate": 0}
+    # a comparator that fails keeps its message next to the kind of the failure
+    monkeypatch.setattr(R.C, "memento_test", lambda *a, **k: C.Result("memento", status="failed: ValueError",
+                                                                      note="bad input"))
+    failed = by_key(R.analyse(cell, 0, dataset(5, J=6)))[("memento", "raw", "", R.PAIR)]
+    assert (failed["status"], failed["note"], failed["n_draws"]) == ("failed: ValueError", "bad input", 0)
+    assert "decision" not in failed
+    store.records([failed, full, pb1])                           # a text column next to rows without it
 
 
 def test_the_j4_rung_is_read_without_the_df_floor():
@@ -355,6 +432,47 @@ def test_run_arm_rows():
     assert N.predicted_size(got["sf_within"], v_true) == pytest.approx(
         N.m0b_size(designs, 0, tau2_run=0.02 ** 2, tau2_donor=0.0025, tau2_b=0.0009), abs=1e-13)
     assert got["sf_run"] < got["sf_donor"]                      # two runs per donor: smaller squared shares
+
+
+def test_run_arm_replicates_without_a_tested_unit_give_rows():
+    """``sim.run_rules`` (ii): one row per replicate, method and test unit, with the status 'decided',
+    'untestable' or the failure reason.  A run-arm replicate in which no unit passes the block rules gives its
+    dataset row and 'untestable' rows, not an exception."""
+    cell = D.cell("run", "J=8,nbar=200,tau_run=0.02")
+    planned = {(x.method, x.scale) for x in cell.rows_at(0)}
+    assert (D.RUN_SPLIT, "O") in planned
+    rows = R.analyse(cell, 0, Dataset([], 4))                   # no unit: no test unit of the run split either
+    assert [x["method"] for x in rows].count(R.DATASET) == 1 and rows[0]["n_units"] == 0
+    assert {(x["method"], x["scale"]) for x in rows[1:]} == planned - {(D.RUN_SPLIT, "O")}
+    assert all(x["status"] == store.UNTESTABLE for x in rows if x["unit"] not in ("", R.UNITS))
+    small = dataset(21, J=5, n=40)                              # every unit below 50 cells
+    for u in small.units:
+        u.run = (np.arange(40) >= 25).astype(np.int8)
+    rows = R.analyse(cell, 0, small)
+    assert {(x["method"], x["scale"]) for x in rows[1:]} == planned
+    split = [x for x in rows if x["method"] == D.RUN_SPLIT]
+    assert [x["unit"] for x in split] == [f"donor {d} state {k}" for d in range(5) for k in range(1, 5)]
+    assert all((x["status"], x["n_run0"], x["n_run1"]) == (store.UNTESTABLE, 25, 15) for x in split)
+    assert all(x["status"] == store.UNTESTABLE for x in rows if x["unit"] not in ("", R.UNITS))
+    # a unit below 50 cells, one with an empty second run and one with a run of two cells, among units that are
+    # tested: the three give 'untestable' rows and the test of every other unit is that of these units alone
+    mixed = dataset(13, J=5, n=130)
+    mixed.units[2].block = draw(np.random.default_rng(2), n=40)
+    for i, u in enumerate(mixed.units):
+        n = u.block.n_cells
+        u.run = (np.arange(n) >= (n if i == 3 else 2 if i == 4 else n // 2)).astype(np.int8)
+    split = [x for x in R.analyse(cell, 0, mixed) if x["method"] == D.RUN_SPLIT]
+    assert len(split) == 20 and [i for i, x in enumerate(split) if x["status"] != store.DECIDED] == [2, 3, 4]
+    assert [(x["n_run0"], x["n_run1"]) for x in split[2:5]] == [(20, 20), (130, 0), (2, 128)]
+    rest = [u for i, u in enumerate(mixed.units) if i not in (2, 3, 4)]
+    want = N.run_split(N.Cells(*(np.concatenate([f(u) for u in rest]) for f in (
+        lambda u: u.block.counts[0], lambda u: u.block.counts[1], lambda u: u.block.lib)),
+        unit=np.repeat(np.arange(17), 130)), np.concatenate([u.run for u in rest]))
+    tested = [x for i, x in enumerate(split) if i not in (2, 3, 4)]
+    assert want.m == 17 and [x["p_value"] for x in tested] == pytest.approx(want.test.p.tolist(), abs=1e-14)
+    assert [x["decision"] for x in tested] == want.test.reject.astype(int).tolist()
+    with pytest.raises(ValueError, match="10X run of every cell"):
+        R.analyse(cell, 0, dataset(13, J=5, n=130))             # units without runs are not a run-arm dataset
 
 
 def test_dvar_block():

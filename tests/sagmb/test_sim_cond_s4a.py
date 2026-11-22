@@ -1,15 +1,21 @@
 """Tests of scenario S4a of the C1 simulation, 200 edges that share genes (``sagmb.sim.cond.s4a``), on small graphs
 and on the small design values of ``test_sim_cond_calibrate``:
 
-* the graph: the stated degrees, no repeated link, its stream; the non-null edges of cell B;
+* the graph: the stated degrees, no repeated link, its stream; the non-null edges of cell B and the five classes
+  of its edges;
 * the latent noise of a target: variance 1 and correlation with a TF equal to the coefficient (closed form on
   orthonormal vectors, and a large sample);
 * a dataset against a loop over its units written from the key text, with the redraw rule of the coefficients;
+  in one drawn dataset, the coefficients of an edge that shares its target with a 0.15 edge are smaller in state
+  1 than in the other states (the reason for the sibling classes);
 * all edges of a unit at once against one-edge analyses, on the 200 edges of the full graph; the stage 2 of all
   edges against one-edge fits, and the screen and the point-null family against ``multiplicity`` called by hand;
-* the truth units against a unit rebuilt from the two streams and against the contrast of a large dataset, the
-  doubling rule, the bisection, the reachability rule on stated values, and what ``prepare`` stores and reads back;
-* the rows of the table on scripted records, and one toy run through the store.
+* the truth units against a unit rebuilt from the three streams and against the contrast of a large dataset, the
+  true contrast of a sibling edge against a computation written from the key text on its own random numbers, the
+  doubling rule, the bisection, the reachability rule on stated values, and what ``prepare`` stores and reads back
+  (rows without the sibling truths are computed again);
+* the rows of the table on scripted records (the truth flags of the three families per class, the kind of the
+  TREAT rows), and one toy run through the store.
 
 Run: ``cd repo && python -m pytest -q tests/sagmb/test_sim_cond_s4a.py``
 """
@@ -87,6 +93,19 @@ def test_non_null_edges_of_cell_b_are_placed_as_the_key_says(monkeypatch, cal):
     assert {x: int((effect == x).sum()) for x in (0.15, 0.05, 0.0)} == {0.15: 20, 0.05: 40, 0.0: 140}
     assert (effect.reshape(100, 2) != 0).sum(axis=1).max() == 1         # no target holds two non-null edges
     assert [s4a.class_token(x) for x in (0.0, 0.05, 0.15)] == ["null", "delta_1=0.05", "delta_1=0.15"]
+    # the other edge of a target with a non-null edge is a class of its own; the two edges of target t are 2 t, 2 t + 1
+    assert [s4a.class_token(0.0, x) for x in (0.0, 0.05, 0.15)] == ["null", "sibling_of_delta_1=0.05",
+                                                                    "sibling_of_delta_1=0.15"]
+    assert s4a.class_token(0.15, 0.0) == "delta_1=0.15"
+    assert s4a.partner_effects([0.15, 0.0, 0.0, 0.05, 0.0, 0.0]).tolist() == [0.0, 0.15, 0.05, 0.0, 0.0, 0.0]
+    partner = s4a.partner_effects(effect)
+    assert np.array_equal(partner.reshape(100, 2), effect.reshape(100, 2)[:, ::-1]) and not (effect * partner).any()
+    classes = pd.Series([s4a.class_token(x, y) for x, y in zip(effect, partner)]).value_counts().to_dict()
+    assert classes == {"null": 80, "sibling_of_delta_1=0.05": 40, "delta_1=0.05": 40, "sibling_of_delta_1=0.15": 20,
+                       "delta_1=0.15": 20}
+    assert s4a.class_order(effect) == ["null", "sibling_of_delta_1=0.05", "sibling_of_delta_1=0.15", "delta_1=0.05",
+                                       "delta_1=0.15"]
+    assert s4a.class_order(np.zeros(200)) == ["null"]
     # the effect is in state 1 only, on the state-1 coefficient of the edge; cell A has none
     p = s4a.cell_params(B, cal, g, "median", effect, {0.15: 0.9, 0.05: 0.5})
     assert np.allclose(p.centre[0, effect == 0.15], math.atanh(0.9)) and np.allclose(p.centre[0, effect == 0.05],
@@ -207,6 +226,38 @@ def test_a_unit_that_fails_detection_or_never_passes_the_bound(cal, small):
     assert [u.state for u in gone.units].count(0) == 0          # 1,000 redraws of each, and a few of null edges
     assert 6 * G.MAX_REDRAWS <= gone.info["beta_redraws"] < 6 * G.MAX_REDRAWS + 50
     assert gone.info["beta"].shape == (18, 20)
+
+
+def test_redraw_rule_lowers_the_coefficients_of_the_sibling_of_a_strong_edge(cal):
+    # One drawn dataset of cell B with 48 donors per state.  The bound beta_1^2 + beta_2^2 < 0.95 is a rule on the
+    # two edges of a target together: next to a state-1 coefficient near 0.9 only a small coefficient of the other
+    # edge passes.  So that edge, whose centre is atanh(0.3) in every state, has smaller accepted coefficients in
+    # state 1 than in the states 2 to 4, and its law is not the same in every state.
+    g = s4a.draw_graph()
+    effect = s4a.draw_effects(g)
+    ctx = s4a.Context(g, effect, {}, {}, {}, {}, (), [], {})
+    classes = np.array(ctx.classes(B))
+    p = replace(s4a.cell_params(B, cal, g, "median", effect, {0.15: 0.9, 0.05: 0.5}), J=48, nbar=60.0)
+    ds = s4a.draw(B, 0, p, g)
+    state = np.array([u.state for u in ds.units])
+    beta = ds.info["beta"]
+    assert beta.shape == (len(ds.units), 200) and ds.info["beta_redraws"] > 1000
+
+    def means(name):
+        one, rest = beta[state == 0][:, classes == name], beta[state != 0][:, classes == name]
+        return one.mean(), rest.mean(), math.sqrt(one.var() / one.size + rest.var() / rest.size)
+
+    one, rest, se = means("sibling_of_delta_1=0.15")
+    assert one - rest < -0.05 and one - rest < -6 * se          # about 0.18 against 0.27
+    for name in ("null", "sibling_of_delta_1=0.05"):            # no such shift where no pair is near the bound
+        one, rest, se = means(name)
+        assert abs(one - rest) < 0.02 and abs(one - rest) < 3 * se
+    one, rest, _ = means("delta_1=0.15")
+    assert one > 0.85 and abs(rest - 0.28) < 0.02
+    # the edges that the redraw rule touches are no edges of the class 'null': their truth is not 0 by construction
+    zero = ctx.zero(B)
+    assert zero.sum() == 80 and (classes[zero] == "null").all() and ctx.zero(A).all()
+    assert not zero[np.char.startswith(classes.astype(str), "sibling_of")].any()
 
 
 # ----------------------------------------------------------------------------- analysis
@@ -333,13 +384,16 @@ def test_a_failed_edge_fails_the_families_of_the_replicate():
 
 
 # ----------------------------------------------------------------------------- truths
-def test_truth_unit_against_a_unit_rebuilt_from_its_two_streams(cal, small):
+def test_truth_unit_against_a_unit_rebuilt_from_its_three_streams(cal, small):
     g = small
     units = s4a.truth_units(cal, g, "median", TINY, "test.sim_cond_s4a.truth")
     beta = 0.8
     z = units.z([0.3, beta], 3)
+    beside = units.z([0.3, beta], 3, sibling=True)
     assert set(z) == {0.3, beta} and z[beta].shape == (3,) and np.isfinite(z[beta]).all()
+    assert set(beside) == {0.3, beta} and np.isfinite(beside[beta]).all() and not np.array_equal(beside[beta], z[beta])
     main, lib_rng = common.rng("test.sim_cond_s4a.truth"), common.rng("test.sim_cond_s4a.truth.library")
+    split_rng = common.rng("test.sim_cond_s4a.truth.sibling")
     n, scale = 300, 0.3 / math.sqrt(2.0)
     a1, a2 = g.tf[0]
     for d in range(2):
@@ -365,20 +419,26 @@ def test_truth_unit_against_a_unit_rebuilt_from_its_two_streams(cal, small):
             rest_mean += np.exp(units.m[gene] + alpha[gene] + units.sigma[gene] * e)
         ya = stats.poisson.ppf(unif[0], np.exp(logs + units.m[a1] + alpha3[0] + units.sigma[a1] * eps3[0]))
         rest = stats.poisson.ppf(unif[2], np.exp(logs) * rest_mean)
+        # the count of the second TF is part of the rest: a binomial share of it, its mean over the summed mean
+        share = np.exp(units.m[a2] + alpha3[1] + units.sigma[a2] * eps3[1]) / rest_mean
+        second = split_rng.binomial(rest.astype(np.int64), share).astype(float)
+        assert (second <= rest).all() and 0.5 < second.sum() / (np.exp(logs) * rest_mean * share).sum() < 2.0
         for x in (0.3, beta):
             b1 = np.tanh(math.atanh(x) + scale * (b[0] + u[:, 0]))
             b2 = np.tanh(ATANH0 + scale * (b[1] + u[:, 1]))
             c = int(np.argmax(b1 ** 2 + b2 ** 2 < 0.95))    # the first pair of u under the bound
             e_b = b1[c] * eps3[0] + b2[c] * eps3[1] + math.sqrt(1 - b1[c] ** 2 - b2[c] ** 2) * eps3[2]
             yb = stats.poisson.ppf(unif[1], np.exp(logs + units.m[4] + alpha3[2] + units.sigma[4] * e_b))
-            block = S.Block(counts=np.array([ya, yb]), lib=ya + yb + rest)
-            want = S.fisher_z(S.block_r(block, [[0, 1]], "O")[0], "O")[0]
-            assert z[x][d] == pytest.approx(want, abs=1e-10)
+            block = S.Block(counts=np.array([ya, yb, second]), lib=ya + yb + rest)
+            want = S.fisher_z(S.block_r(block, [[0, 1], [2, 1]], "O")[0], "O")
+            assert z[x][d] == pytest.approx(want[0], abs=1e-10)
+            assert beside[x][d] == pytest.approx(want[1], abs=1e-10)        # the sibling: second TF, same target
     # common random numbers: more donors keep the first; a second object gives the same; a larger beta a larger z
     more = units.z([beta], 5)[beta]
     assert np.array_equal(more[:3], z[beta])
     fresh = s4a.truth_units(cal, g, "median", TINY, "test.sim_cond_s4a.truth")
     assert np.array_equal(fresh.z([beta], 5)[beta], more) and np.array_equal(fresh.z([0.3], 5)[0.3][:3], z[0.3])
+    assert np.array_equal(fresh.z([beta], 5, sibling=True)[beta][:3], beside[beta])
     assert (more - fresh.z([0.3], 5)[0.3]).mean() > 0.05 and units.redrawn(0.3, 5) == 0.0
     assert s4a.truth_units(cal, g, "high", TINY).label == "sim.cond.truth.s4a.B"
 
@@ -389,12 +449,15 @@ def test_redraw_rule_of_the_truth_units(cal, small):
     d = {"b": np.zeros(2), "u": np.array([[9.0, 0.0], [0.0, 9.0], [-1.0, 0.5], [0.0, 0.0]]), "alpha": np.zeros(3),
          "logs": np.full(300, math.log(3000.0)), "eps": rng.standard_normal((3, 300)), "uniform": rng.random((3, 300))}
     ya, rest = np.arange(300.0) % 3, np.full(300, 3000.0, dtype=np.float32)
-    third, again = units._unit(d, ya, rest, 0.5)        # the first two pairs are above the bound: the third is taken
-    assert again and math.isfinite(third)
-    alone, first = units._unit(d | {"u": d["u"][2:]}, ya, rest, 0.5)
-    assert alone == third and not first
-    none, again = units._unit(d | {"u": d["u"][:2]}, ya, rest, 0.5)
-    assert math.isnan(none) and again                   # a donor without a pair under the bound has no unit
+    second = (np.arange(300.0) // 2) % 3
+    third, beside, again = units._unit(d, ya, second, rest, 0.5)       # the first two pairs are above the bound
+    assert again and math.isfinite(third) and math.isfinite(beside)    # the third is taken
+    alone, alone_beside, first = units._unit(d | {"u": d["u"][2:]}, ya, second, rest, 0.5)
+    assert (alone, alone_beside) == (third, beside) and not first
+    # the sibling has the coefficient of the accepted pair: with the fourth pair its z is another one
+    assert units._unit(d | {"u": d["u"][3:]}, ya, second, rest, 0.5)[1] != beside
+    none, no_beside, again = units._unit(d | {"u": d["u"][:2]}, ya, second, rest, 0.5)
+    assert math.isnan(none) and math.isnan(no_beside) and again        # no pair under the bound: no unit
     assert 0.3 < units.redrawn(s4a.BETA_MAX, 40) < 0.7  # at the largest beta about half of the donors are redrawn
     assert units.redrawn(0.3, 40) == 0.0
 
@@ -417,16 +480,77 @@ def test_data_units_and_truth_units_follow_the_same_law(cal, small):
     assert abs(z[state != 0].mean() - res.mu_null) < 0.04                           # and the same level
 
 
+def from_the_key_text(cal, graph, beta, n_donors, n_cells, label, redraw=True):
+    """delta_1 of an edge at the state-1 coefficient ``beta`` and of the other edge of its target, with their SEs,
+    written from the key text on random numbers of its own: the two TFs and the target with the latent noise
+    eps_b = beta_1 eps_1 + beta_2 eps_2 + sqrt(1 - beta_1^2 - beta_2^2) e_b, the rest of the library as one Poisson
+    count of its expected mean, the two u of the target drawn again while beta_1^2 + beta_2^2 >= 0.95, and the
+    state-1 law against the law of the other states on common random numbers."""
+    rng = common.rng(label)
+    m_tf, m_tg, s_tf, s_tg = (cal[x] for x in ("m.median.TF", "m.median.target", "sigma.TF", "sigma.target"))
+    scale = cal.tau(0.05, 0.3, "median")["tau_lat"] / math.sqrt(2.0)
+    other = ((graph.n_tf - 2) * math.exp(m_tf + (s_tf ** 2 + 0.09) / 2)
+             + (graph.n_target - 1) * math.exp(m_tg + (s_tg ** 2 + 0.09) / 2))
+    out = []
+    for _ in range(n_donors):
+        alpha, eta = 0.3 * rng.standard_normal(3), rng.standard_normal()
+        b, u = rng.standard_normal(2), rng.standard_normal((1001, 2))
+        logs = math.log(cal["S"]) + cal["sd_eta"] * eta + cal["sd_lib"] * rng.standard_normal(n_cells)
+        eps, uni = rng.standard_normal((3, n_cells)), rng.random((4, n_cells))
+        y1 = stats.poisson.ppf(uni[0], np.exp(logs + m_tf + alpha[0] + s_tf * eps[0]))
+        y2 = stats.poisson.ppf(uni[1], np.exp(logs + m_tf + alpha[1] + s_tf * eps[1]))
+        rest = stats.poisson.ppf(uni[2], np.exp(logs) * (1.0 + other))
+        z = []
+        for centre in (math.atanh(beta), ATANH0):       # state 1, and the states 2 to 4
+            b1, b2 = np.tanh(centre + scale * (b[0] + u[:, 0])), np.tanh(ATANH0 + scale * (b[1] + u[:, 1]))
+            under = b1 ** 2 + b2 ** 2 < 0.95
+            c = int(np.argmax(under)) if redraw else 0
+            if not under[c]:
+                break                                   # no pair under the bound: the donor has no unit
+            e_b = b1[c] * eps[0] + b2[c] * eps[1] + math.sqrt(1.0 - b1[c] ** 2 - b2[c] ** 2) * eps[2]
+            yb = stats.poisson.ppf(uni[3], np.exp(logs + m_tg + alpha[2] + s_tg * e_b))
+            block = S.Block(counts=np.array([y1, y2, yb]), lib=y1 + y2 + yb + rest)
+            z.append(S.fisher_z(S.block_r(block, [[0, 2], [1, 2]], "O")[0], "O"))
+        if len(z) == 2:
+            out.append(z[0] - z[1])
+    out = np.array(out)
+    return out.mean(axis=0), out.std(axis=0, ddof=1) / math.sqrt(len(out))
+
+
+def test_true_contrast_of_a_sibling_edge_against_a_computation_from_the_key_text(cal, small):
+    # 240 truth donors of 1,500 cells at a state-1 coefficient of 0.9 (4 donors in 10 are redrawn): the module's
+    # truth units against units written from the key text, on other random numbers and with another library
+    # (within Monte Carlo error).  The sibling has a negative delta_1, which the redraw rule makes: without the
+    # rule the same computation gives none.
+    sizes = C.Sizes(truth_donors=240, truth_donors_max=240, truth_cells=1500)
+    units = s4a.truth_units(cal, small, "median", sizes, "test.sim_cond_s4a.sibling")
+    edge, sib = s4a.monte_carlo(units, 0.9, sizes), s4a.monte_carlo(units, 0.9, sizes, sibling=True)
+    assert 0.3 < units.redrawn(0.9, 240) < 0.5 and (edge.n_donors, sib.n_donors) == (240, 240)
+    mean, se = from_the_key_text(cal, small, 0.9, 240, 1500, "test.sim_cond_s4a.sibling.key_text")
+    assert abs(edge.delta - mean[0]) < 3 * math.hypot(edge.se, se[0]) and edge.delta > 0.15
+    assert abs(sib.delta - mean[1]) < 3 * math.hypot(sib.se, se[1])
+    assert sib.delta < -4 * sib.se and mean[1] < -4 * se[1] and -0.04 < sib.delta < -0.015
+    free, se_free = from_the_key_text(cal, small, 0.9, 240, 1500, "test.sim_cond_s4a.sibling.key_text", redraw=False)
+    assert abs(free[1]) < 3 * se_free[1] and se_free[1] < 0.003
+    # the mean z of the sibling in the other states is that of a null edge: the same law as the edge at 0.3
+    assert abs(sib.mu_null - edge.mu_null) < 3 * math.hypot(sib.mu_null_se, edge.mu_null_se)
+    # at a coefficient far from the bound nothing is redrawn and the sibling has no contrast
+    far = s4a.monte_carlo(units, 0.5, sizes, sibling=True)
+    assert units.redrawn(0.5, 240) < 0.05 and abs(far.delta) < 0.004
+
+
 class Linear:
-    """Truth units whose z is a known function of the coefficient: delta_1(beta) = slope (beta - 0.3)."""
+    """Truth units whose z is a known function of the coefficient: delta_1(beta) = slope (beta - 0.3) for the edge
+    and a fifth of it, with the other sign, for its sibling."""
 
     def __init__(self, slope: float, sd: float = 0.0) -> None:
         self.slope, self.sd, self.asked = slope, sd, []
 
-    def z(self, betas, n_donors):
+    def z(self, betas, n_donors, sibling=False):
         self.asked.append((tuple(betas), n_donors))
         wave = np.where(np.arange(n_donors) % 2 == 0, 1.0, -1.0)
-        return {float(x): 0.1 + self.slope * (x - 0.3) * (1.0 + self.sd * wave) for x in betas}
+        slope = -self.slope / 5 if sibling else self.slope
+        return {float(x): 0.1 + slope * (x - 0.3) * (1.0 + self.sd * wave) for x in betas}
 
     def redrawn(self, beta, n_donors):
         return 0.25
@@ -443,6 +567,10 @@ def test_doubling_rule_and_bisection_on_a_known_function():
     assert noisy.se == pytest.approx(0.02 * math.sqrt(32 / 31) / math.sqrt(32))
     assert s4a.monte_carlo(Linear(0.25, 0.2), 0.7, replace(sizes, truth_donors_max=256)).n_donors == 128
     assert s4a.monte_carlo(Linear(0.25, 0.2), 0.7, sizes, n=6).n_donors == 6       # a trial of a bisection
+    beside = s4a.monte_carlo(Linear(0.25), 0.7, sizes, sibling=True)               # the other edge of the target
+    assert (beside.delta, beside.n_donors, beside.mu_null) == (pytest.approx(-0.02), 4, pytest.approx(0.1))
+    # its own doubling rule: differences -0.02 (1 +- 0.2), SD about 0.004, below the bound at 8 donors
+    assert s4a.monte_carlo(Linear(0.25, 0.2), 0.7, sizes, sibling=True).n_donors == 8
     # bisection on the state-1 beta: 0.25 (beta - 0.3) = 0.05 at beta = 0.5, within 0.002 of the target
     res, trials = s4a.bisect(Linear(0.25), 0.05, sizes)
     assert abs(res.delta - 0.05) <= 0.002 and abs(res.beta - 0.5) <= 0.002 / 0.25 and trials >= 2
@@ -465,8 +593,12 @@ def stated(monkeypatch, top: dict) -> list:
     """``solve`` with stated largest effects per pair and stated bisections; returns the pairs it asks for."""
     asked = []
     monkeypatch.setattr(s4a, "truth_units", lambda cal, graph, pair, sizes: asked.append(pair) or Named(pair))
-    monkeypatch.setattr(s4a, "monte_carlo",
-                        lambda units, beta, sizes: s4a.Effect(beta, top[str(units)], 0.001, 200, False, 0.1, 0.001))
+    def effect(units, beta, sizes, n=None, sibling=False):
+        if sibling:                                     # the other edge of the target, at the donors it is given
+            return s4a.Effect(beta, -0.1 * (beta - 0.3), 0.0005, sizes.truth_donors, False, 0.1, 0.001)
+        return s4a.Effect(beta, top[str(units)], 0.001, 200, False, 0.1, 0.001)
+
+    monkeypatch.setattr(s4a, "monte_carlo", effect)
     monkeypatch.setattr(s4a, "bisect", lambda units, target, sizes: (
         s4a.Effect(0.3 + 2 * target, target - 0.001, 0.0015, 400, False, 0.1 if units == "median" else 0.2, 0.001), 7))
     return asked
@@ -485,6 +617,12 @@ def test_reachability_rule_on_stated_values(cal, monkeypatch):
     assert (v["reach.s4a.B.max.median"], v["reach.s4a.B.high"], v["reach.s4a.B.unreachable"]) == (0.16, 0.0, 0.0)
     assert v["truth.s4a.B.delta_1=0.15.beta"] == 0.6 and v["truth.s4a.B.delta_1=0.05.delta"] == pytest.approx(0.049)
     assert (v["truth.s4a.B.n_donors"], v["truth.s4a.B.mu_null"], v["truth.s4a.B.unreachable"]) == (400.0, 0.1, 0.0)
+    # the sibling of each effect size, on the units of the solved coefficient (0.6 and 0.4), from its donors on
+    assert v["truth.s4a.B.sibling_of_delta_1=0.15.delta"] == pytest.approx(-0.03)
+    assert v["truth.s4a.B.sibling_of_delta_1=0.05.delta"] == pytest.approx(-0.01)
+    assert (v["truth.s4a.B.sibling_of_delta_1=0.15.se"], v["truth.s4a.B.sibling_of_delta_1=0.15.n_donors"]) == \
+        (0.0005, 400.0)
+    assert v["truth.s4a.B.flagged"] == 0.0 and len(v) == 33
     asked = stated(monkeypatch, {"median": 0.149, "high": 0.25})
     v = values_of(s4a.solve(cal, g))
     assert asked == ["median", "high"]                  # 0.15 is above the median value: the high pair
@@ -495,7 +633,7 @@ def test_reachability_rule_on_stated_values(cal, monkeypatch):
     v = values_of(s4a.solve(cal, g))
     assert (v["reach.s4a.B.delta_1=0.15.unreachable"], v["reach.s4a.B.delta_1=0.05.unreachable"]) == (1.0, 0.0)
     assert v["reach.s4a.B.unreachable"] == v["truth.s4a.B.unreachable"] == 1.0
-    assert not any(q.endswith(".beta") for q in v)      # no bisection for a cell that is not run
+    assert not any(q.endswith(".beta") or "sibling" in q for q in v)    # no bisection for a cell that is not run
 
 
 def test_prepare_solves_once_stores_its_rows_and_builds_the_context(cal, tmp_path, monkeypatch):
@@ -525,8 +663,37 @@ def test_prepare_solves_once_stores_its_rows_and_builds_the_context(cal, tmp_pat
     np.testing.assert_allclose(ctx.delta["B"][effect == 0.15], np.tile([0.149, -0.149 / 3, -0.149 / 3, -0.149 / 3],
                                                                     (20, 1)))
     np.testing.assert_allclose(ctx.se["B"][effect == 0.05], np.tile([0.0015, 0.0005, 0.0005, 0.0005], (40, 1)))
-    assert not ctx.delta["B"][effect == 0].any() and ctx.classes(A) == ["null"] * 200
-    assert pd.Series(ctx.classes(B)).value_counts().to_dict() == {"null": 140, "delta_1=0.05": 40, "delta_1=0.15": 20}
+    # the other edge of the target of a non-null edge has the stored truth of its sibling class, not 0
+    classes = np.array(ctx.classes(B))
+    assert pd.Series(classes).value_counts().to_dict() == {
+        "null": 80, "sibling_of_delta_1=0.05": 40, "delta_1=0.05": 40, "sibling_of_delta_1=0.15": 20,
+        "delta_1=0.15": 20}
+    np.testing.assert_allclose(ctx.delta["B"][classes == "sibling_of_delta_1=0.15"],
+                               np.tile([-0.03, 0.01, 0.01, 0.01], (20, 1)))
+    np.testing.assert_allclose(ctx.delta["B"][classes == "sibling_of_delta_1=0.05"],
+                               np.tile([-0.01, 0.01 / 3, 0.01 / 3, 0.01 / 3], (40, 1)))
+    np.testing.assert_allclose(ctx.se["B"][classes == "sibling_of_delta_1=0.15"],
+                               np.tile([0.0005, 0.0005 / 3, 0.0005 / 3, 0.0005 / 3], (20, 1)))
+    for t in range(100):                                # a sibling is the other edge of the same target
+        pair = set(classes[2 * t: 2 * t + 2])
+        assert pair in ({"null"}, {"delta_1=0.15", "sibling_of_delta_1=0.15"}, {"delta_1=0.05",
+                                                                                "sibling_of_delta_1=0.05"})
+    zero = ctx.zero(B)
+    assert zero.sum() == 80 and np.array_equal(zero, classes == "null") and not ctx.delta["B"][zero].any()
+    assert not ctx.se["B"][zero].any() and ctx.delta["B"][~zero].all()
+    assert ctx.classes(A) == ["null"] * 200 and ctx.zero(A).all()
+    # rows written before the sibling truths existed are not read back: the truths are computed again
+    old = [x for x in ctx.rows if "sibling" not in x["quantity"]]
+    assert len(old) == len(ctx.rows) - 6 and not s4a._complete(old) and s4a._complete(ctx.rows)
+    assert s4a.prepare(cal.add(old), None).values == ctx.values and calls == [1, 1, 1, 1, 1]
+    file = root / "work" / "sim_cond_s4a_truth.csv"
+    s4a.prepare(cal, root)                              # the working file at the default sizes again
+    assert s4a.prepare(cal, root).values == ctx.values and len(calls) == 6          # and read back
+    kept = C.read(file)
+    C.write(C.Calibration(kept.rows[~kept.rows["quantity"].str.contains("sibling")]), file)
+    assert s4a.prepare(cal, root).values == ctx.values and len(calls) == 7          # not complete: solved again
+    assert "truth.s4a.B.sibling_of_delta_1=0.15.delta" in C.read(file)              # and written complete
+    assert s4a.prepare(cal, root).values == ctx.values and len(calls) == 7
     # a cell that cannot be reached is not run
     stated(monkeypatch, {"median": 0.10, "high": 0.14})
     lost = s4a.prepare(cal, None)
@@ -539,12 +706,15 @@ def test_prepare_solves_once_stores_its_rows_and_builds_the_context(cal, tmp_pat
 
 # ----------------------------------------------------------------------------- the table
 def toy_context(effect) -> s4a.Context:
-    """Ten edges (5 TFs, 5 targets) with stated design effects, true contrasts and calibration values."""
+    """Ten edges (5 TFs, 5 targets; the edges 2 t and 2 t + 1 share target t) with stated design effects, true
+    contrasts (also of the sibling edges) and calibration values."""
     g = s4a.draw_graph(5, 5, "test.sim_cond_s4a.table")
     effect = np.asarray(effect, dtype=float)
+    partner = s4a.partner_effects(effect)
     delta = np.zeros((10, 4))
-    for target, true in ((0.15, 0.149), (0.05, 0.051)):
-        delta[effect == target] = true * np.array([1.0, -1 / 3, -1 / 3, -1 / 3])
+    for edges, true in ((effect == 0.15, 0.149), (effect == 0.05, 0.051), ((effect == 0) & (partner == 0.15), -0.02),
+                        ((effect == 0) & (partner == 0.05), -0.001)):
+        delta[edges] = true * np.array([1.0, -1 / 3, -1 / 3, -1 / 3])
     report = {"pair": "median", "d_a": 0.5, "d_b": 0.45, "tau": 0.05, "tau_b": 0.03, "tau_lat": 0.3}
     par = s4a.Params("B", "median", 16, 200.0, np.zeros(10), np.ones(10), 3000.0, 0.4, 0.25, 0.3, np.zeros((4, 10)),
                      report)
@@ -589,8 +759,14 @@ def test_table_rows_on_scripted_records():
     assert list(tab.columns) == s4a.COLUMNS and (tab["cell_id"] == "B").all() and (tab["class"] == "P").all()
     assert (tab["beta_redraws"] == 60).all() and (tab["redraws"] == 6).all() and (tab["pair"] == "median").all()
     by = {(x["method"], x["unit"], x["edge_class"]): x for x in rows}
-    assert len(by) == len(rows) == 9 + 3 + 4
-    null, sub, sup = effect == 0, effect == 0.05, effect == 0.15
+    # five classes with three tests each; three families; power of the hypotheses that are not null, per class
+    assert len(by) == len(rows) == 15 + 3 + (1 + 1 + 4)
+    classes = np.array(ctx.classes(B))
+    null, sub, sup = classes == "null", effect == 0.05, effect == 0.15
+    sib15, sib05 = classes == "sibling_of_delta_1=0.15", classes == "sibling_of_delta_1=0.05"
+    assert (null.sum(), sib15.sum(), sib05.sum()) == (2, 2, 2) and np.flatnonzero(sib15).tolist() == [1, 7]
+    assert [x["edge_class"] for x in rows[:15:3]] == ["null", "sibling_of_delta_1=0.05", "sibling_of_delta_1=0.15",
+                                                      "delta_1=0.05", "delta_1=0.15"]
 
     def pooled(x_r, m_r, label):
         kg = intervals.korn_graubard(x_r, m_r)
@@ -600,23 +776,43 @@ def test_table_rows_on_scripted_records():
     def got(x):
         return tuple(x[c] for c in ("n", "x", "clusters", "rate", "lo", "hi", "design_effect", "boot_lo", "boot_hi"))
 
-    # the per-edge size of the null edges: pooled over edges and replicates, the replicate as the cluster
+    # the per-edge size of the null edges: the two edges whose truth is 0 by construction, pooled over edges and
+    # replicates with the replicate as the cluster; the siblings of the non-null edges are not among them
     size = by["M2-O contrast t", "state 1", "null"]
-    want = pooled(decision[:, null, 0].sum(axis=1), np.full(n, 6), "sim.cond.s4a.B.mcboot.t.null")
-    assert got(size) == pytest.approx(want) and (size["R"], size["n_decided"], size["n_edges"]) == (6, 6, 6)
-    assert size["label_kind"] == "Bradley" and size["true_delta"] == 0.0
+    want = pooled(decision[:, null, 0].sum(axis=1), np.full(n, 2), "sim.cond.s4a.B.mcboot.t.null")
+    assert got(size) == pytest.approx(want) and (size["R"], size["n_decided"], size["n_edges"]) == (6, 6, 2)
+    assert size["label_kind"] == "Bradley" and size["true_delta"] == 0.0 and size["true_delta_se"] == 0.0
     assert size["label"] == summary.class_wording(summary.bradley_label(want[4], want[5]), "P", 6)
     per_edge = decision[:, null, 0].mean(axis=0)
     assert (size["edge_rate_min"], size["edge_rate_max"]) == pytest.approx((per_edge.min(), per_edge.max()))
+    beside = by["M2-O contrast t", "state 1", "sibling_of_delta_1=0.15"]
+    assert got(beside) == pytest.approx(pooled(decision[:, sib15, 0].sum(axis=1), np.full(n, 2),
+                                               "sim.cond.s4a.B.mcboot.t.sibling_of_delta_1=0.15"))
+    assert (beside["label_kind"], beside["label"], beside["true_delta"], beside["true_delta_se"]) == ("", "", -0.02,
+                                                                                                    0.01)
+    assert (beside["n_edges"], beside.get("rho_1")) == (2, None)        # its own centre is not shifted
+    assert by["M2-O contrast t", "state 1", "sibling_of_delta_1=0.05"]["true_delta"] == -0.001
     power = by["M2-O contrast t", "state 1", "delta_1=0.15"]
     assert got(power) == pytest.approx(pooled(decision[:, sup, 0].sum(axis=1), np.full(n, 2),
                                               "sim.cond.s4a.B.mcboot.t.delta_1=0.15"))
     assert (power["label"], power["true_delta"], power["rho_1"]) == ("", 0.149, 0.9)
     assert power["latent_delta"] == pytest.approx(math.atanh(0.9) - ATANH0)
-    treat = by["M2-O TREAT", "state 1", "delta_1=0.05"]
-    assert (treat["x"], treat["n"]) == (int((p_treat[:, sub, 0] < 0.05).sum()), 12) and treat["true_delta"] == 0.051
+    # TREAT follows its own null: a class within the margin is inside it (no Bradley label, no power), 0.15 a power
+    for name, mask, true in (("null", null, 0.0), ("sibling_of_delta_1=0.05", sib05, -0.001),
+                             ("sibling_of_delta_1=0.15", sib15, -0.02), ("delta_1=0.05", sub, 0.051)):
+        treat = by["M2-O TREAT", "state 1", name]
+        assert (treat["x"], treat["n"]) == (int((p_treat[:, mask, 0] < 0.05).sum()), 12)
+        assert (treat["label_kind"], treat["label"], treat["true_delta"]) == ("interval null", "", true)
+        assert "p_calibrated" not in treat
+    treat = by["M2-O TREAT", "state 1", "delta_1=0.15"]
+    assert (treat["label_kind"], treat["label"], treat["true_delta"]) == ("", "", 0.149)
+    # the omnibus: a size where the state means are equal by construction, and nowhere else
     assert by["M2-O omnibus", "omnibus", "null"]["x"] == int(omnibus[:, null].sum())
-    # the families: replicate 4 failed and is left out; a contrast is null when |delta| <= 0.1
+    assert by["M2-O omnibus", "omnibus", "null"]["label_kind"] == "Bradley"
+    assert by["M2-O omnibus", "omnibus", "sibling_of_delta_1=0.15"]["label_kind"] == ""
+    assert by["M2-O omnibus", "omnibus", "sibling_of_delta_1=0.15"]["x"] == int(omnibus[:, sib15].sum())
+    # the families: replicate 4 failed and is left out; a contrast is null when |delta| <= 0.1, so every contrast of
+    # a sibling edge is a true interval null and a call on it a false call
     ok = np.array([0, 1, 2, 3, 5])
     alt = np.zeros((10, 4), dtype=bool)
     alt[sup, 0] = True
@@ -633,16 +829,38 @@ def test_table_rows_on_scripted_records():
     first = by["M2-O screen: stage-1 selections", "FDR", "all"]
     v, d = selected[ok][:, ~sup].sum(axis=1), selected[ok].sum(axis=1)
     assert first["rate"] == pytest.approx((v / np.maximum(d, 1)).mean())
+    assert first["false_calls_mean"] == pytest.approx(v.mean())         # a selected sibling edge: a false selection
     assert by["M2-O screen: stage-1 selections", "power", "delta_1=0.15"]["x"] == int(selected[ok][:, sup].sum())
+    assert not any(k[0].startswith("M2-O screen") and k[1] == "power" and k[2] != "delta_1=0.15" for k in by)
+    # the point-null family: a true null only where the truth is 0 by construction; a call on a sibling edge is a
+    # discovery (it has a power row), not a false call
     pn = by["M2-O point-null family", "FDR", "all"]
     v, d = point[ok][:, null].sum(axis=1), point[ok].sum(axis=1)
     assert pn["rate"] == pytest.approx((v / np.maximum(d, 1)).mean()) and pn["fwer"] == pytest.approx((v > 0).mean())
+    assert pn["false_calls_mean"] == pytest.approx(v.mean()) and pn["calls_mean"] == pytest.approx(d.mean())
+    with_siblings = point[ok][:, effect == 0].sum(axis=1)               # what the count would be with them as nulls
+    assert with_siblings.sum() > v.sum() and pn["x"] == int((v > 0).sum())
     assert by["M2-O point-null family", "power", "delta_1=0.05"]["x"] == int(point[ok][:, sub].sum())
     assert by["M2-O point-null family", "power", "delta_1=0.15"]["n"] == 10
+    for name, mask, true in (("sibling_of_delta_1=0.15", sib15, -0.02), ("sibling_of_delta_1=0.05", sib05, -0.001)):
+        hit = by["M2-O point-null family", "power", name]
+        assert (hit["x"], hit["n"], hit["true_delta"], hit["n_edges"]) == (int(point[ok][:, mask].sum()), 10, true, 2)
+    assert ("M2-O point-null family", "power", "null") not in by
+    # a sibling truth outside the margin would be a false interval null too: the flags follow the stored truths
+    far = toy_context(effect)
+    far.delta["B"][sib15] = -0.12 * np.array([1.0, -1 / 3, -1 / 3, -1 / 3])
+    by_far = {(x["method"], x["unit"], x["edge_class"]): x for x in s4a.summarise(B, rec, far)}
+    assert by_far["M2-O screen: meaningful calls", "power", "sibling_of_delta_1=0.15"]["x"] == int(
+        call[ok][:, sib15, 0].sum())
+    assert by_far["M2-O screen: stage-1 selections", "power", "sibling_of_delta_1=0.15"]["n"] == 10
+    assert by_far["M2-O TREAT", "state 1", "sibling_of_delta_1=0.15"]["label_kind"] == ""
     # cell A: every hypothesis null, so the realised FDR is the FWER with its Clopper-Pearson interval
     rows_a = s4a.summarise(A, rec, toy_context(np.zeros(10)))
     by_a = {(x["method"], x["unit"], x["edge_class"]): x for x in rows_a}
     assert len(rows_a) == 3 + 3 and by_a["M2-O contrast t", "state 1", "null"]["n"] == 60
+    assert by_a["M2-O contrast t", "state 1", "null"]["label_kind"] == "Bradley"
+    assert (by_a["M2-O TREAT", "state 1", "null"]["label_kind"], by_a["M2-O TREAT", "state 1", "null"]["label"]) == \
+        ("interval null", "")
     for name, array in (("M2-O screen: meaningful calls", call[ok].any(axis=(1, 2))),
                         ("M2-O screen: stage-1 selections", selected[ok].any(axis=1)),
                         ("M2-O point-null family", point[ok].any(axis=1))):

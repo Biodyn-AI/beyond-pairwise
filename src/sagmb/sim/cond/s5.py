@@ -38,13 +38,36 @@ Keys followed (``PRESPECIFIED`` of ``sagmb.common``):
 
 Entry points: :func:`prepare`, :func:`replicate`, :func:`tables`.
 
+Truth units under two readings.  ``sim.cond_s5`` asks for 'one 10,000-cell unit per simulated donor and eligible
+state of the profile, with cell libraries drawn with replacement from the state's real cells of the profile
+design'.  Read literally (reading ``state``), a truth unit pools the libraries of every label block of the state.
+The replicates, however, are analysed within label blocks, each with its own libraries, and a statistic on scale O
+depends on the spread of the libraries in its sample; where the blocks of a state differ in depth, the literal
+truth is therefore not the expectation of the donor-state values that M2 analyses, and the non-coverage of 'the
+true contrast' contains that gap.  Under the reading ``block`` a truth donor takes, in each state, the design of
+one real donor of that state (drawn uniformly, at the same quantile in every state): one 10,000-cell unit per
+label block of that donor, with libraries drawn from that block's cells, the b, u and g of the truth donor and one
+h per 10X run of the donor-state's cells; the block values are combined as the analysis combines them
+(``cond.unit_statistic`` with the QC-cell weights of the blocks, then ``cond.donor_state_value`` with equal
+weights over the tissues).  The units of a truth donor share its g, and the label blocks its cell-level draws:
+the value of a donor-state is a weighted mean of block values, so its expectation does not depend on how the
+draws of different blocks are coupled, and common draws keep the Monte Carlo error of a contrast small.  Two runs
+within one block have their own h, as in the data, because the statistic of a block is not linear in its cells.
+:func:`prepare` computes and stores the truths under both readings (:data:`READINGS`), a replicate records its
+coverage results against both, and the summary table, the companion table and the count rows are written for the
+reading in force, :data:`TRUTH_UNITS`; the companion table holds the counts under each reading as further columns.
+
 Order of the draws.  A truth donor on its profile's truth stream: six standard normals (alpha of the TF and of the
 target, b, u, g, h), then per cell two standard normals (eps of the TF, the part of eps of the target independent
-of it) and three uniforms (the library, the two inverse-CDF Poisson draws); the states share all of them.  A
-replicate on its data stream: alpha (donors x 2), b (donors), u (donor-states), g (units), h (10X runs), then the
-cells of all label blocks at once (two standard normals per cell, the two counts), then, round by round, the cells
-of the label blocks that failed the detection rule.  The jackknife allocations of the blocks are drawn in block
-order on ``<data stream>.jk``.
+of it) and three uniforms (the library, the two inverse-CDF Poisson draws); the states share all of them, and so do
+the two readings.  The reading ``block`` draws besides, per truth donor on the sub-stream ``<truth stream>.block``:
+one uniform (the real donor of each state), then standard normals for the h of the further runs of a donor-state
+(as many as the largest number of runs of a donor-state of the profile, less one; the first run takes the truth
+donor's h).  A block reads its cells at the cell's library uniform, in increasing order of lib_raw (then
+lib_decontx, then run).  A replicate on its data stream: alpha (donors x 2), b (donors), u (donor-states), g
+(units), h (10X runs), then the cells of all label blocks at once (two standard normals per cell, the two counts),
+then, round by round, the cells of the label blocks that failed the detection rule.  The jackknife allocations of
+the blocks are drawn in block order on ``<data stream>.jk``.
 
 Records of a replicate (``sagmb.sim.store``; states are numbered 1..K_e in the order of the profile's eligible
 states; every row holds ``profile`` and ``k_e``):
@@ -53,23 +76,29 @@ states; every row holds ``profile`` and ``k_e``):
   ``shifted`` (the state with the latent effect).
 * ``M2-O`` and ``M2-L``: the rows of ``replicate.m2_records`` (``units``, one contrast per state, ``omnibus``).  A
   contrast row adds ``state_code``, ``n_donors`` (donors of the edge-state in the real design), ``counted`` (0 for
-  the second contrast of a fit with two states, which is the first one again), ``true_delta`` (the true contrast
-  against the other states of the fit), ``covered`` (the 95% interval holds it) and ``shifted`` (alt arm: the
-  contrast of the state with the latent effect); the omnibus row adds ``p_region`` and ``noncoverage`` (the test
-  of the null that every contrast equals its true value gives a rejection at alpha).
-* ``M0``, ``M0b``: one row per state; ``CWB``: unit ``omnibus``; ``memento``: unit ``state 1 vs state 2``;
-  ``replication count`` (lung arm): one row per state, ``decision`` = replicated, with ``n_pos`` and ``n_neg``.
+  the second contrast of a fit with two states, which is the first one again), ``shifted`` (alt arm: the contrast
+  of the state with the latent effect) and, for each reading of the truth units, ``true_delta_<reading>`` (the
+  true contrast against the other states of the fit) and ``covered_<reading>`` (the 95% interval holds it); the
+  omnibus row adds ``p_region_<reading>`` and ``noncoverage_<reading>`` (the test of the null that every contrast
+  equals its true value gives a rejection at alpha).  With these a table can be written for either reading
+  without another run.
+* ``M0``, ``M0b``: one row per state, with ``true_delta_<reading>``; ``CWB``: unit ``omnibus``; ``memento``: unit
+  ``state 1 vs state 2``; ``replication count`` (lung arm): one row per state, ``decision`` = replicated, with
+  ``n_pos``, ``n_neg`` and ``true_delta_<reading>``.
 
-Readings, where the texts are silent: the library distribution of a state is that of the in-cap cells of the
-profile's passing label blocks of the state; a detection target above 1 - 1e-6 is solved at that value; one h per
-10X run, shared by the blocks and states that hold cells of the run; a label block that fails the detection rule
-is redrawn (its cells only) and the real design is kept; a state enters a fit when at least J* donors (lung: 4)
-have a value on the scale; the true contrast of a fit with fewer states is taken among its states; M0 and M0b are
+Readings, where the texts are silent: the reading of the truth units in force is ``block`` (above); the marginals
+of a gene are solved on the state's library distribution under both readings, as the key writes; the library
+distribution of a state is that of the in-cap cells of the profile's passing label blocks of the state; a detection
+target above 1 - 1e-6 is solved at that value; one h per 10X run, shared by the blocks and states that hold cells
+of the run; a label block that fails the detection rule is redrawn (its cells only) and the real design is kept; a
+state enters a fit when at least J* donors (lung: 4) have a value on the scale; the true contrast of a fit with
+fewer states is taken among its states; M0 and M0b are
 computed once from the pooled cells; memento compares the profile's first two eligible states, with the real raw
 library less the two simulated counts as its third column; the profile is the cluster of every pooled rate.
 """
 from __future__ import annotations
 
+import dataclasses
 import math
 import os
 from dataclasses import dataclass, field
@@ -106,15 +135,18 @@ SCALES = ("O", "L")
 ALPHA = R.ALPHA
 DET_MAX = 1.0 - 1e-6                    # the largest detection target that is solved
 CHECKPOINT = 10                         # profiles computed between two writes of a set's working file
+READINGS = ("block", "state")           # the two readings of the truth units of a profile (module docstring)
+TRUTH_UNITS = "block"                   # the reading in force: the tables and the count rows are written for it
 K_CLASSES = (("2", 2, 2), ("3-5", 3, 5), ("6+", 6, math.inf))
 ENTRY = 3                               # sim.switch_register entry of cond.fdr_claim_rule
 TABLE, COMPANION, SWITCH = D.TABLES[SCENARIO], "sim_cond_s5_pooled", "switch_inputs"
 POOLED_COLUMNS = ["cell_id", "replicate", "method", "profile", "m_r", "x_r", "rejections_0", "htz_testable",
-                  "htz_noncoverage", "status"]
+                  "htz_noncoverage", "status", "truth_units"] + \
+    [f"{c}_{r}" for r in READINGS for c in ("x_r", "htz_noncoverage")]
 SWITCH_COLUMNS = TB.COLUMNS[TB.SWITCH] + ["n_tests"]
-COLUMNS = ["scenario", "cell_id", "method", "scale", "unit", "class", "role", "state_set", "band", "k_class", "R",
-           "n_decided", "n_untestable", "n_failed", "n_events", "failures", "n", "x", "n_tests", "clusters", "rate",
-           "lo", "hi", "design_effect", "boot_lo", "boot_hi", "label_kind", "label", "true_delta",
+COLUMNS = ["scenario", "cell_id", "method", "scale", "unit", "class", "role", "truth_units", "state_set", "band",
+           "k_class", "R", "n_decided", "n_untestable", "n_failed", "n_events", "failures", "n", "x", "n_tests",
+           "clusters", "rate", "lo", "hi", "design_effect", "boot_lo", "boot_hi", "label_kind", "label", "true_delta",
            "true_abs_delta_median", "estimate_mean", "bias_delta", "se_mean", "j", "n_profiles", "tau", "tau_lat",
            "tau_run", "tau_run_lat", "sigma_bounds", "mean_x_real", "mean_x_sim", "redraws", "absent"]
 INTEGERS = ("R", "n_decided", "n_untestable", "n_failed", "n_events", "n", "x", "n_tests", "clusters", "j",
@@ -306,29 +338,61 @@ def static(design: I.S5Design, p: I.Profile) -> Static:
 # ----------------------------------------------------------------------------
 
 
-@dataclass(frozen=True, eq=False)
-class Fitted:
-    """What :func:`prepare` computes for one profile.  ``m``, ``sigma`` and ``bound`` (K, 2): the solved log-mean
-    and latent SD of the TF and of the target in each state, and -1 or 1 where sigma sits at a bound;
-    ``mean_x_real`` and ``mean_x_sim`` (K, 2): the mean log1p expression of the real state and of the truth
-    units.  Per scale (O, L): ``mu`` (K,) true state means, ``delta`` (K,) true contrasts and ``se`` (K,) their
-    Monte Carlo SE, NaN where a truth unit of a state has no statistic.  ``n_donors``: truth donors; ``flagged``:
-    an SE above its bound at the largest number of donors."""
-    profile_id: str
-    m: np.ndarray
-    sigma: np.ndarray
-    bound: np.ndarray
-    mean_x_real: np.ndarray
-    mean_x_sim: np.ndarray
+class Truth(NamedTuple):
+    """The true state means and contrasts of a profile under one reading of the truth units.  Per scale (O, L):
+    ``mu`` (K,) true state means, ``delta`` (K,) true contrasts and ``se`` (K,) their Monte Carlo SE, NaN where a
+    truth unit of a state has no statistic.  ``n_donors``: truth donors; ``flagged``: an SE above its bound at the
+    largest number of donors."""
     mu: dict
     delta: dict
     se: dict
     n_donors: int
     flagged: bool
 
+
+@dataclass(frozen=True, eq=False)
+class Fitted:
+    """What :func:`prepare` computes for one profile.  ``m``, ``sigma`` and ``bound`` (K, 2): the solved log-mean
+    and latent SD of the TF and of the target in each state, and -1 or 1 where sigma sits at a bound;
+    ``mean_x_real`` and ``mean_x_sim`` (K, 2): the mean log1p expression of the real state and of the truth units
+    of the reading ``state`` (units with the state's libraries).  ``truths``: reading of the truth units ->
+    :class:`Truth`.  ``mu``, ``delta``, ``se``, ``n_donors`` and ``flagged`` are those of the reading in force
+    (:data:`TRUTH_UNITS`)."""
+    profile_id: str
+    m: np.ndarray
+    sigma: np.ndarray
+    bound: np.ndarray
+    mean_x_real: np.ndarray
+    mean_x_sim: np.ndarray
+    truths: dict
+
     @property
     def K(self) -> int:
         return len(self.m)
+
+    def truth(self, reading: str | None = None) -> Truth:
+        """The truths under ``reading`` (default: the reading in force)."""
+        return self.truths[TRUTH_UNITS if reading is None else reading]
+
+    @property
+    def mu(self) -> dict:
+        return self.truth().mu
+
+    @property
+    def delta(self) -> dict:
+        return self.truth().delta
+
+    @property
+    def se(self) -> dict:
+        return self.truth().se
+
+    @property
+    def n_donors(self) -> int:
+        return self.truth().n_donors
+
+    @property
+    def flagged(self) -> bool:
+        return self.truth().flagged
 
 
 def solve_profile(st: Static, p: I.Profile) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -359,25 +423,108 @@ def truth_label(name: str, profile_id: str) -> str:
     return labels.sub("sim.cond.truth", TOKEN[name], profile_id)
 
 
-def profile_truth(st: Static, m: np.ndarray, sigma: np.ndarray, label: str, tau_lat: float, tau_run_lat: float,
-                  sizes: C.Sizes = C.SIZES) -> dict:
-    """The true state means and contrasts of a profile on scales O and L by Monte Carlo (``sim.cond_s5``).
+class Layout(NamedTuple):
+    """The label blocks of a profile as the reading ``block`` of the truth units takes them.  ``ds`` (K entries):
+    the donor-states of each state, one per real donor of the state.  ``units`` (one entry per donor-state): its
+    units (tissues), each an array of block indices.  Per label block: ``raw`` and ``dx``, the libraries of its
+    cells in increasing order of lib_raw (then lib_decontx, then run); ``slot``, the run of each of these cells as
+    its rank among the runs of the donor-state (an int when the block has one run); ``n_qc``.  ``max_runs``: the
+    largest number of runs of a donor-state."""
+    ds: tuple
+    units: tuple
+    raw: tuple
+    dx: tuple
+    slot: tuple
+    n_qc: np.ndarray
+    max_runs: int
 
-    Each simulated donor has one unit of ``sizes.truth_cells`` cells per state.  The donor effects, the latent
-    normals and the uniforms of the library and of the inverse-CDF Poisson draws are common to the states: a
-    state differs through its marginals and through its library distribution, read at the same uniform from the
-    state's cells in increasing order of lib_raw (then lib_decontx).  mu_k: the mean over the donors with a
-    statistic in state k; delta_k and its SE: from the per-donor contrasts of the donors with a statistic in
+
+def layout(st: Static) -> Layout:
+    """The :class:`Layout` of a profile."""
+    units, raw, dx, slot = [], [None] * st.n_blocks, [None] * st.n_blocks, [None] * st.n_blocks
+    max_runs = 1
+    for i in range(st.n_ds):
+        mine = [np.arange(st.unit_first[u], st.unit_first[u] + st.unit_blocks[u])
+                for u in range(st.ds_first[i], st.ds_first[i] + st.ds_units[i])]
+        units.append(tuple(mine))
+        blocks = np.concatenate(mine)
+        runs = np.unique(st.cell_run[st.block_ptr[blocks[0]]:st.block_ptr[blocks[-1] + 1]])
+        max_runs = max(max_runs, len(runs))
+        for b in blocks:
+            sl = slice(st.block_ptr[b], st.block_ptr[b + 1])
+            order = np.lexsort((st.cell_run[sl], st.lib_dx[sl], st.lib_raw[sl]))
+            raw[b], dx[b] = st.lib_raw[sl][order], st.lib_dx[sl][order]
+            of_cell = np.searchsorted(runs, st.cell_run[sl][order])
+            slot[b] = int(of_cell[0]) if (of_cell == of_cell[0]).all() else of_cell
+    return Layout(tuple(np.flatnonzero(st.ds_state == k) for k in range(st.K)), tuple(units), tuple(raw), tuple(dx),
+                  tuple(slot), st.block_n_qc, max_runs)
+
+
+def block_donor(st: Static, lay: Layout, sub: np.random.Generator, m: np.ndarray, sigma: np.ndarray, zd: np.ndarray,
+                eps: np.ndarray, uni: np.ndarray, tau_lat: float, tau_run_lat: float) -> np.ndarray:
+    """The values of one truth donor under the reading ``block``, array (K, 2) (scales O and L): in each state the
+    donor-state value of one real donor's design, from one unit of ``len(uni[0])`` cells per label block.
+
+    ``zd``, ``eps`` and ``uni`` are the truth donor's draws on the truth stream (six normals; per cell two normals
+    and three uniforms), shared by every block and state; ``sub`` is the generator of the sub-stream ``block``,
+    from which the real donor (one uniform: the donor at that quantile of each state's donors) and the h of the
+    further runs are drawn.  A cell of run r has atanh rho = atanh(0.3) + (b + u + g) tau_lat / sqrt 2 +
+    h_r tau_run,lat.  The z of the blocks of a unit are combined by ``unit.unit_statistic`` with the QC-cell
+    counts of the blocks, and the unit values by ``unit.donor_state_value`` with equal weights, as :func:`combine`
+    does for a replicate; a block without a statistic on a scale does not enter on that scale."""
+    pick = sub.random()
+    h = np.concatenate([zd[5:6], sub.standard_normal(lay.max_runs - 1)])
+    centre = math.atanh(RHO0) + tau_lat * (zd[2] + zd[3] + zd[4]) / G.SQRT2
+    out = np.empty((st.K, 2))
+    for k in range(st.K):
+        i = lay.ds[k][min(int(pick * len(lay.ds[k])), len(lay.ds[k]) - 1)]
+        rate_a = np.exp(m[k, 0] + G.SD_ALPHA * zd[0] + sigma[k, 0] * eps[0])
+        values = np.empty((len(lay.units[i]), 2))
+        for t, blocks in enumerate(lay.units[i]):
+            z = np.empty((len(blocks), 2))
+            for row, b in enumerate(blocks):
+                raw, slot = lay.raw[b], lay.slot[b]
+                at = np.minimum((uni[0] * len(raw)).astype(np.int64), len(raw) - 1)
+                s_raw = raw[at]
+                rho = np.tanh(centre + tau_run_lat * (h[slot] if isinstance(slot, int) else h[slot[at]]))
+                eps_b = rho * eps[0] + np.sqrt(1.0 - rho * rho) * eps[1]
+                ya = G.poisson_ppf(uni[1], s_raw * rate_a)
+                yb = G.poisson_ppf(uni[2], s_raw * np.exp(m[k, 1] + G.SD_ALPHA * zd[1] + sigma[k, 1] * eps_b))
+                z[row] = unit_z(ya, yb, lay.dx[b][at], s_raw)
+            values[t] = U.unit_statistic(z, np.ones(z.shape), lay.n_qc[blocks])[0]
+        out[k] = U.donor_state_value(values, np.ones(values.shape))[0]
+    return out
+
+
+def profile_truth(st: Static, m: np.ndarray, sigma: np.ndarray, label: str, tau_lat: float, tau_run_lat: float,
+                  sizes: C.Sizes = C.SIZES, *, units: str) -> dict:
+    """The true state means and contrasts of a profile on scales O and L by Monte Carlo (``sim.cond_s5``), under
+    the reading ``units`` of the truth units ('state' or 'block'; module docstring).
+
+    The draws of a truth donor on the stream ``label`` (its effects, the latent normals and the uniforms of the
+    library and of the inverse-CDF Poisson draws) are common to the states and to the two readings.  Reading
+    ``state``: each simulated donor has one unit of ``sizes.truth_cells`` cells per state; a state differs through
+    its marginals and through its library distribution, read at the same uniform from the state's cells in
+    increasing order of lib_raw (then lib_decontx).  Reading ``block``: the donor's value in a state is the
+    donor-state value of one real donor's label blocks (:func:`block_donor`).  mu_k: the mean over the donors with
+    a statistic in state k; delta_k and its SE: from the per-donor contrasts of the donors with a statistic in
     every state.  ``sizes.truth_donors`` donors, doubled up to ``sizes.truth_donors_max`` until every SE is at
-    most ``sizes.truth_se``.  Also returns the mean log1p expression of the two genes in the truth units.
+    most ``sizes.truth_se``.  The reading ``state`` also returns the mean log1p expression of the two genes in its
+    truth units (``mean_x``; None under ``block``).
     """
+    if units not in READINGS:
+        raise ValueError(f"not a reading of the truth units: {units!r}")
     rng = common.rng(label)
     K, n = st.K, sizes.truth_cells
-    order = []
-    for k in range(K):
-        sl = slice(st.state_ptr[k], st.state_ptr[k + 1])
-        idx = np.lexsort((st.lib_dx[sl], st.lib_raw[sl]))
-        order.append((st.lib_raw[sl][idx], st.lib_dx[sl][idx]))
+    by_block = units == "block"
+    if by_block:
+        lay, sub = layout(st), common.rng(labels.sub(label, "block"))
+    else:
+        order = []
+        for k in range(K):
+            sl = slice(st.state_ptr[k], st.state_ptr[k + 1])
+            idx = np.lexsort((st.lib_dx[sl], st.lib_raw[sl]))
+            order.append((st.lib_raw[sl][idx], st.lib_dx[sl][idx]))
     contrast = T.contrast_matrix(K)
     z = np.empty((0, K, 2))
     sum_x = np.zeros((K, 2))
@@ -387,6 +534,9 @@ def profile_truth(st: Static, m: np.ndarray, sigma: np.ndarray, label: str, tau_
         for d in range(len(new)):
             zd = rng.standard_normal(6)
             eps, uni = rng.standard_normal((2, n)), rng.random((3, n))
+            if by_block:
+                new[d] = block_donor(st, lay, sub, m, sigma, zd, eps, uni, tau_lat, tau_run_lat)
+                continue
             rho = math.tanh(math.atanh(RHO0) + tau_lat * (zd[2] + zd[3] + zd[4]) / G.SQRT2 + tau_run_lat * zd[5])
             eps_b = rho * eps[0] + math.sqrt(1.0 - rho * rho) * eps[1]
             for k in range(K):
@@ -415,19 +565,32 @@ def profile_truth(st: Static, m: np.ndarray, sigma: np.ndarray, label: str, tau_
                 out["se"][s] = diff.std(axis=0, ddof=1) / math.sqrt(len(full))
                 worst = max(worst, float(out["se"][s].max()))
         if worst <= sizes.truth_se or donors >= sizes.truth_donors_max:
-            return out | {"n_donors": donors, "flagged": bool(worst > sizes.truth_se), "mean_x": sum_x / donors}
+            return out | {"n_donors": donors, "flagged": bool(worst > sizes.truth_se),
+                          "mean_x": None if by_block else sum_x / donors}
         donors = min(2 * donors, sizes.truth_donors_max)
 
 
 def fit_profile(name: str, design: I.S5Design, p: I.Profile, tau_lat: float, tau_run_lat: float,
-                sizes: C.Sizes = C.SIZES) -> Fitted:
-    """The marginals and the truths of one profile."""
+                sizes: C.Sizes = C.SIZES, have: Fitted | None = None, readings=READINGS) -> Fitted:
+    """The marginals of one profile and its truths under the ``readings`` of the truth units.  ``have``: what is
+    already known of the profile (its marginals, and the truths of some readings), which is kept; only the
+    readings that it lacks are computed."""
     st = static(design, p)
-    m, sigma, bound = solve_profile(st, p)
-    t = profile_truth(st, m, sigma, truth_label(name, p.profile_id), tau_lat, tau_run_lat, sizes)
-    real = np.column_stack([p.mean_x_tf, p.mean_x_target]).astype(float)
-    return Fitted(p.profile_id, m, sigma, bound, real, t["mean_x"], t["mu"], t["delta"], t["se"], t["n_donors"],
-                  t["flagged"])
+    if have is None:
+        m, sigma, bound = solve_profile(st, p)
+        real = np.column_stack([p.mean_x_tf, p.mean_x_target]).astype(float)
+        have = Fitted(p.profile_id, m, sigma, bound, real, np.full((st.K, 2), np.nan), {})
+    truths, mean_x = dict(have.truths), have.mean_x_sim
+    for reading in readings:
+        if reading in truths:
+            continue
+        t = profile_truth(st, have.m, have.sigma, truth_label(name, p.profile_id), tau_lat, tau_run_lat, sizes,
+                          units=reading)
+        truths[reading] = Truth(t["mu"], t["delta"], t["se"], t["n_donors"], t["flagged"])
+        if t["mean_x"] is not None:
+            mean_x = t["mean_x"]
+    return Fitted(p.profile_id, have.m, have.sigma, have.bound, have.mean_x_real, mean_x,
+                  {r: truths[r] for r in READINGS if r in truths})
 
 
 # ----------------------------------------------------------------------------
@@ -435,10 +598,14 @@ def fit_profile(name: str, design: I.S5Design, p: I.Profile, tau_lat: float, tau
 # ----------------------------------------------------------------------------
 
 
+TRUTH_HOW = {"state": "truth units with the state's libraries", "block": "truth units per label block"}
+
+
 def profile_rows(name: str, p: I.Profile, f: Fitted) -> list[dict]:
     """One profile as rows of the calibration table: ``<token>.<id>.edge`` (its row in the pair list), ``.K``,
-    ``.state.<k>``, ``.n_donors.<k>`` and ``.<gene>.<m, sigma, bound, mean_x_real, mean_x_sim>.<k>``; and its
-    truths ``truth.<token>.<id>.n_donors``, ``.flagged`` and ``.<scale>.<mu, delta, se>.<k>`` (states from 1)."""
+    ``.state.<k>``, ``.n_donors.<k>`` and ``.<gene>.<m, sigma, bound, mean_x_real, mean_x_sim>.<k>``; and, for
+    each reading of the truth units that ``f`` holds, its truths ``truth.<token>.<id>.<reading>.n_donors``,
+    ``.flagged`` and ``.<scale>.<mu, delta, se>.<k>`` (states from 1)."""
     key = f"{TOKEN[name]}.{p.profile_id}"
     out = [C.row(f"{key}.edge", p.edge, "row of the profile's pair in the pair list"),
            C.row(f"{key}.K", f.K, "eligible edge-states of the profile")]
@@ -449,15 +616,18 @@ def profile_rows(name: str, p: I.Profile, f: Fitted) -> list[dict]:
             for what, value, how in (("m", f.m, "solved log-mean"), ("sigma", f.sigma, "solved latent SD"),
                                      ("bound", f.bound, "-1 or 1: sigma at a bound of [0.1, 3]"),
                                      ("mean_x_real", f.mean_x_real, "mean log1p expression, real state"),
-                                     ("mean_x_sim", f.mean_x_sim, "mean log1p expression, truth units")):
+                                     ("mean_x_sim", f.mean_x_sim, "mean log1p expression, truth units with the "
+                                                                  "state's libraries")):
                 out.append(C.row(f"{key}.{gene}.{what}.{k + 1}", value[k, g], how))
-    out += [C.row(f"truth.{key}.n_donors", f.n_donors, "truth donors of the Monte Carlo run"),
-            C.row(f"truth.{key}.flagged", f.flagged, "1 when a Monte Carlo SE exceeds its bound at the largest "
-                                                     "number of donors")]
-    for s in SCALES:
-        for what, value in (("mu", f.mu), ("delta", f.delta), ("se", f.se)):
-            out += [C.row(f"truth.{key}.{s}.{what}.{k + 1}", value[s][k], f"scale {s}, state {k + 1}: {what}")
-                    for k in range(f.K)]
+    for reading, t in f.truths.items():
+        stem, how = f"truth.{key}.{reading}", TRUTH_HOW[reading]
+        out += [C.row(f"{stem}.n_donors", t.n_donors, f"truth donors of the Monte Carlo run ({how})"),
+                C.row(f"{stem}.flagged", t.flagged, "1 when a Monte Carlo SE exceeds its bound at the largest "
+                                                    "number of donors")]
+        for s in SCALES:
+            for what, value in (("mu", t.mu), ("delta", t.delta), ("se", t.se)):
+                out += [C.row(f"{stem}.{s}.{what}.{k + 1}", value[s][k], f"scale {s}, state {k + 1}: {what} ({how})")
+                        for k in range(f.K)]
     return out
 
 
@@ -486,21 +656,25 @@ def holds_design(calibration, name: str, design: I.S5Design, tau_lat: float, tau
 
 
 def read_profile(calibration, name: str, p: I.Profile) -> Fitted | None:
-    """One profile as stored in a calibration table, None when the table does not hold it (no rows, another
-    edge or another number of states)."""
+    """One profile as stored in a calibration table: its marginals and the truths of the readings whose rows the
+    table holds (possibly none).  None when the table does not hold the profile (no rows, another edge or another
+    number of states)."""
     c, key, K = calibration, f"{TOKEN[name]}.{p.profile_id}", len(p.states)
-    if c.get(f"{key}.edge") != p.edge or c.get(f"{key}.K") != K or f"truth.{key}.flagged" not in c:
+    if c.get(f"{key}.edge") != p.edge or c.get(f"{key}.K") != K or f"{key}.{C.GENES[-1]}.mean_x_sim.{K}" not in c:
         return None
 
     def gene(what: str):
         return np.array([[c[f"{key}.{g}.{what}.{k + 1}"] for g in C.GENES] for k in range(K)])
 
-    def truth(what: str):
-        return {s: np.array([c[f"truth.{key}.{s}.{what}.{k + 1}"] for k in range(K)]) for s in SCALES}
-
+    truths = {}
+    for reading in READINGS:
+        stem = f"truth.{key}.{reading}"
+        if f"{stem}.flagged" in c:
+            mu, delta, se = ({s: np.array([c[f"{stem}.{s}.{what}.{k + 1}"] for k in range(K)]) for s in SCALES}
+                             for what in ("mu", "delta", "se"))
+            truths[reading] = Truth(mu, delta, se, int(c[f"{stem}.n_donors"]), bool(c[f"{stem}.flagged"]))
     return Fitted(p.profile_id, gene("m"), gene("sigma"), gene("bound").astype(np.int64), gene("mean_x_real"),
-                  gene("mean_x_sim"), truth("mu"), truth("delta"), truth("se"), int(c[f"truth.{key}.n_donors"]),
-                  bool(c[f"truth.{key}.flagged"]))
+                  gene("mean_x_sim"), truths)
 
 
 # ----------------------------------------------------------------------------
@@ -549,17 +723,19 @@ def work_file(root, name: str) -> Path:
 
 
 def prepare(calibration, root, j_star: int | None = None, *, src=None, designs: dict | None = None,
-            sizes: C.Sizes = C.SIZES, sets=(I.PRIMARY, I.LUNG)) -> Context:
+            sizes: C.Sizes = C.SIZES, sets=(I.PRIMARY, I.LUNG), readings=READINGS) -> Context:
     """Everything that S5 computes once, before any replicate: the profiles of each set at ``j_star``, their
-    marginals and their true contrasts.
+    marginals and their true contrasts under both readings of the truth units (module docstring).
 
     The profiles are a function of the stored design and of ``j_star`` (stream ``sim.cond.s5.profiles``), and
-    each truth of its own stream, so the result does not depend on the process.  A profile whose rows
-    ``calibration`` or the set's working file under ``root/work`` holds is read back; the others are computed,
-    and the working file is written after every :data:`CHECKPOINT` computed profiles and at the end (under a
-    temporary name that is then renamed), so that an interrupted call resumes.  The rows of every set are
-    returned in ``context.rows`` for the calibration table.  ``designs`` (name -> ``inputs.S5Design``) replaces
-    the stored designs; ``sets`` restricts the sets.
+    each truth of its own stream, so the result does not depend on the process.  What ``calibration`` or the
+    set's working file under ``root/work`` holds of a profile is read back (its marginals, and its truths under
+    one or both readings); what is missing is computed, and the working file is written after every
+    :data:`CHECKPOINT` profiles with a computation and at the end (under a temporary name that is then renamed),
+    so that an interrupted call resumes.  The rows name the reading (``truth.<token>.<id>.<reading>...``) and
+    are returned for every set in ``context.rows`` for the calibration table.  ``designs`` (name ->
+    ``inputs.S5Design``) replaces the stored designs; ``sets`` restricts the sets and ``readings`` the readings
+    (a replicate and the tables need the reading in force).
     """
     tau_lat = float(calibration.tau(TAU, RHO0, "median")["tau_lat"])
     tau_run_lat = float(calibration.tau_run(TAU_RUN)["tau_run_lat"])
@@ -582,9 +758,14 @@ def prepare(calibration, root, j_star: int | None = None, *, src=None, designs: 
 
         fitted, unsaved = [], 0
         for p in design.profiles:
-            f = next((x for x in (read_profile(c, name, p) for c in held) if x is not None), None)
-            if f is None:
-                f = fit_profile(name, design, p, tau_lat, tau_run_lat, sizes)
+            found = [x for x in (read_profile(c, name, p) for c in held) if x is not None]
+            f = None
+            if found:                                   # the truths of each reading from the first that holds them
+                with_state = next((x for x in found if "state" in x.truths), found[0])      # and its mean_x_sim
+                f = dataclasses.replace(with_state, truths={r: next(x for x in found if r in x.truths).truths[r]
+                                                            for r in READINGS if any(r in x.truths for x in found)})
+            if f is None or any(r not in f.truths for r in readings):
+                f = fit_profile(name, design, p, tau_lat, tau_run_lat, sizes, f, readings)
                 unsaved += 1
             fitted.append(f)
             if unsaved >= CHECKPOINT:
@@ -722,14 +903,21 @@ def true_contrasts(mu: np.ndarray, states: np.ndarray) -> np.ndarray:
     return T.contrast_matrix(len(states)) @ np.asarray(mu, dtype=float)[states]
 
 
+def truth_columns(f: Fitted, scale: str, states) -> dict:
+    """``{reading: true contrasts}`` among the states ``states`` of a fit, for every reading of the truth units
+    that the profile holds."""
+    return {r: true_contrasts(t.mu[scale], np.asarray(states, dtype=np.int64)) for r, t in f.truths.items()}
+
+
 def m2_rows(base: dict, sc: R.Scale, st: Static, f: Fitted, scale: str, shifted: int = -1) -> list[dict]:
-    """The rows of M2 on one scale (``replicate.m2_records``) with what the plasmode adds: the true contrast of
-    each state among the states of the fit, whether its 95% interval covers it, which contrasts count (the two of
-    a fit with two states once), and the test of the HTZ region against the true contrasts."""
+    """The rows of M2 on one scale (``replicate.m2_records``) with what the plasmode adds: which contrasts count
+    (the two of a fit with two states once) and, under each reading of the truth units (columns with the suffix
+    ``_<reading>``), the true contrast of each state among the states of the fit, whether its 95% interval covers
+    it, and the test of the HTZ region against the true contrasts."""
     rows = R.m2_records(base, sc, st.n_units, tested=tuple(range(st.K)))
     fit = sc.fit
     states = np.zeros(0, dtype=np.int64) if fit is None else np.asarray(fit.states)
-    delta0 = true_contrasts(f.mu[scale], states) if len(states) else np.zeros(0)
+    truths = truth_columns(f, scale, states) if len(states) else {}
     for k in range(st.K):
         row = rows[1 + k]
         pos = int(np.searchsorted(states, k))
@@ -738,13 +926,16 @@ def m2_rows(base: dict, sc: R.Scale, st: Static, f: Fitted, scale: str, shifted:
                 "counted": int(in_fit and (len(states) > 2 or pos == 0)),
                 "shifted": _shifted(k, shifted, states if in_fit else ())}
         if in_fit:
-            row["true_delta"] = float(delta0[pos])
-            if math.isfinite(delta0[pos]) and math.isfinite(row.get("lo", math.nan)):
-                row["covered"] = int(row["lo"] <= delta0[pos] <= row["hi"])
-    if fit is not None and fit.ok and np.all(np.isfinite(delta0)):
-        region = stage2.omnibus(fit, delta0)
-        if math.isfinite(region.p):
-            rows[-1] |= {"p_region": region.p, "noncoverage": int(region.p < ALPHA)}
+            for reading, delta0 in truths.items():
+                row[f"true_delta_{reading}"] = float(delta0[pos])
+                if math.isfinite(delta0[pos]) and math.isfinite(row.get("lo", math.nan)):
+                    row[f"covered_{reading}"] = int(row["lo"] <= delta0[pos] <= row["hi"])
+    if fit is not None and fit.ok:
+        for reading, delta0 in truths.items():
+            if np.all(np.isfinite(delta0)):
+                region = stage2.omnibus(fit, delta0)
+                if math.isfinite(region.p):
+                    rows[-1] |= {f"p_region_{reading}": region.p, f"noncoverage_{reading}": int(region.p < ALPHA)}
     return rows
 
 
@@ -766,10 +957,11 @@ def state_cells(st: Static, drawn: Drawn) -> tuple[list[int], list[N.Cells]]:
 
 def naive_rows(methods, pooled: tuple, st: Static, f: Fitted, extra: dict, shifted: int = -1) -> list[dict]:
     """The rows of M0 and M0b (those of ``methods``) for every state, at the unadjusted level alpha, from one pass
-    over the pooled cells: M0 compares a state with the profile's simulated cells of its other eligible states."""
+    over the pooled cells: M0 compares a state with the profile's simulated cells of its other eligible states.
+    ``true_delta_<reading>``: the true scale-O contrast among the states with cells, under each reading."""
     codes, cells = pooled
     pools = N.pool_statistics(cells) if len(codes) >= 2 else None
-    delta0 = true_contrasts(f.mu["O"], np.array(codes, dtype=np.int64)) if len(codes) >= 2 else None
+    truths = truth_columns(f, "O", codes) if len(codes) >= 2 else {}
     out = []
     for method in methods:
         test = None if pools is None else N.m0(pools) if method == "M0" else N.m0b(pools)
@@ -781,8 +973,9 @@ def naive_rows(methods, pooled: tuple, st: Static, f: Fitted, extra: dict, shift
                 out.append(rec | {"status": UNTESTABLE})
                 continue
             i = codes.index(k)
-            rec |= {"estimate": float(test.estimate[i]), "se": float(test.se[i]), "true_delta": float(delta0[i]),
+            rec |= {"estimate": float(test.estimate[i]), "se": float(test.se[i]),
                     "counted": int(len(codes) > 2 or i == 0)}
+            rec |= {f"true_delta_{reading}": float(delta0[i]) for reading, delta0 in truths.items()}
             if test.tested[i]:
                 rec |= {"status": DECIDED, "decision": int(test.reject[i]), "p_value": float(test.p[i])}
             else:
@@ -796,7 +989,7 @@ def replication_rows(base: dict, pooled: tuple, st: Static, f: Fitted) -> list[d
     its per-donor cell-level contrast has one sign and is significant in at least 3 donors."""
     codes, cells = pooled
     rep = N.donor_replication(cells) if len(codes) >= 2 else None
-    delta0 = true_contrasts(f.mu["O"], np.array(codes, dtype=np.int64)) if len(codes) >= 2 else None
+    truths = truth_columns(f, "O", codes) if len(codes) >= 2 else {}
     out = []
     for k in range(st.K):
         rec = base | {"unit": R.state_unit(k), "state_code": int(st.state_code[k]), "n_donors": int(st.n_donors[k]),
@@ -806,7 +999,8 @@ def replication_rows(base: dict, pooled: tuple, st: Static, f: Fitted) -> list[d
             continue
         i = codes.index(k)
         out.append(rec | {"status": DECIDED, "decision": int(rep.replicated[i]), "n_pos": int(rep.n_pos[i]),
-                          "n_neg": int(rep.n_neg[i]), "true_delta": float(delta0[i])})
+                          "n_neg": int(rep.n_neg[i])}
+                   | {f"true_delta_{reading}": float(delta0[i]) for reading, delta0 in truths.items()})
     return out
 
 
@@ -859,12 +1053,16 @@ def analyse(cell, r: int, st: Static, f: Fitted, drawn: Drawn, min_donors: int) 
 
 def replicate(cell, r: int, context: Context) -> list[dict]:
     """Replicate ``r`` of an arm of S5: the profile r mod the number of profiles of the arm's set, its simulated
-    counts and the record rows of its analysis."""
+    counts and the record rows of its analysis, with the coverage results against the truths of both readings
+    of the truth units."""
     if cell.scenario != SCENARIO:
         raise ValueError(f"not a cell of S5: {cell.scenario} {cell.cell_id}")
     ps = context.sets[SETS[cell.value("arm")]]
     i = int(r) % len(ps.fitted)
     st, f = ps.static(i), ps.fitted[i]
+    if any(reading not in f.truths for reading in READINGS):
+        raise ValueError(f"profile {f.profile_id} has no truths under every reading of the truth units "
+                         f"{READINGS}: a replicate records both, so prepare the scenario with both")
     rows = analyse(cell, int(r), st, f, draw(cell, int(r), st, f, context.tau_lat, context.tau_run_lat), ps.j)
     for row in rows:
         row["replicate"] = int(r)
@@ -899,39 +1097,51 @@ def _flags(sub: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return decided, untestable, ~(decided | untestable)
 
 
-def pooled_frame(cell, records: pd.DataFrame) -> pd.DataFrame:
+def pooled_frame(cell, records: pd.DataFrame, reading: str | None = None) -> pd.DataFrame:
     """The companion table of the null arm: per replicate r < R, with its profile id, the number m_r of testable
     M2-O contrasts (df >= 4; the two of a fit with two states once), the number x_r of them whose 95% interval
     excludes the true contrast, the number with a rejection against 0, and for the HTZ omnibus its testable flag
-    and the indicator that its region excludes the true contrasts.  A replicate whose analysis failed (a failed
-    fit, or a testable test without a statistic) counts as an event (``cond.fdr_claim_rule``): ``status`` holds the
-    failure reason, each of its testable contrasts counts as not covered and as a rejection, and its region, when
-    testable, as not covering; the contrasts and the region of a failed fit all count as testable."""
+    and the indicator that its region excludes the true contrasts.
+
+    The true contrasts are those of ``reading`` (default: the reading of the truth units in force,
+    :data:`TRUTH_UNITS`), named in the column ``truth_units``: ``x_r`` and ``htz_noncoverage`` hold that reading.
+    The columns ``x_r_<reading>`` and ``htz_noncoverage_<reading>`` hold the same two counts under each reading, so
+    that the other one can be read next to it; m_r, the rejections against 0 and the testable flag do not depend
+    on the truth.
+
+    A replicate whose analysis failed (a failed fit, or a testable test without a statistic) counts as an event
+    (``cond.fdr_claim_rule``): ``status`` holds the failure reason, each of its testable contrasts counts as not
+    covered and as a rejection, and its region, when testable, as not covering, under either reading; the
+    contrasts and the region of a failed fit all count as testable."""
+    reading = TRUTH_UNITS if reading is None else reading
     row = cell.row("M2-O", "O")
     rec = records[(records["method"] == "M2-O") & (records["replicate"] < row.n)]
     states = rec[rec["unit"].astype(str).str.startswith("state ") & (_num(rec, "counted") == 1)]
     decided, untestable, failed = _flags(states)
     per = pd.DataFrame({"replicate": states["replicate"].to_numpy(), "m_r": ~untestable,
-                        "x_r": (decided & (_num(states, "covered") == 0)) | failed,
-                        "rejections_0": (decided & (_num(states, "decision") == 1)) | failed})
+                        "rejections_0": (decided & (_num(states, "decision") == 1)) | failed}
+                       | {f"x_r_{r}": (decided & (_num(states, f"covered_{r}") == 0)) | failed for r in READINGS})
     per = per.groupby("replicate").sum()
     omnibus = rec[rec["unit"] == R.OMNIBUS].set_index("replicate")
     decided, untestable, failed = _flags(omnibus)
     out = pd.DataFrame({"replicate": omnibus.index.to_numpy(), "profile": omnibus["profile"].astype(str).to_numpy(),
-                        "htz_testable": (~untestable).astype(np.int64),
-                        "htz_noncoverage": ((decided & (_num(omnibus, "noncoverage") == 1)) | failed)
-                        .astype(np.int64)})
-    for c in ("m_r", "x_r", "rejections_0"):
+                        "htz_testable": (~untestable).astype(np.int64)}
+                       | {f"htz_noncoverage_{r}": ((decided & (_num(omnibus, f"noncoverage_{r}") == 1)) | failed)
+                          .astype(np.int64) for r in READINGS})
+    counts = ["m_r", "rejections_0"] + [f"x_r_{r}" for r in READINGS]
+    for c in counts:
         out[c] = per[c].reindex(out["replicate"]).fillna(0).to_numpy(np.int64)
     bad = pd.concat([states.loc[_flags(states)[2], ["replicate", "status"]],
                      omnibus.reset_index().loc[failed, ["replicate", "status"]]])
     reason = bad.drop_duplicates("replicate").set_index("replicate")["status"].astype(str)
     out["status"] = reason.reindex(out["replicate"]).fillna(DECIDED).to_numpy()
     bad = (out["status"] != DECIDED).to_numpy()
-    for c in ("x_r", "rejections_0"):
+    for c in counts[1:]:
         out[c] = np.where(bad, out["m_r"], out[c])
-    out["htz_noncoverage"] = np.where(bad, out["htz_testable"], out["htz_noncoverage"])
-    out["cell_id"], out["method"] = cell.cell_id, "M2-O"
+    for r in READINGS:
+        out[f"htz_noncoverage_{r}"] = np.where(bad, out["htz_testable"], out[f"htz_noncoverage_{r}"])
+    out["x_r"], out["htz_noncoverage"] = out[f"x_r_{reading}"], out[f"htz_noncoverage_{reading}"]
+    out["cell_id"], out["method"], out["truth_units"] = cell.cell_id, "M2-O", reading
     if len(out) != row.n:
         raise ValueError(f"{cell.cell_id}: the M2-O records do not hold one omnibus row per replicate")
     return out[POOLED_COLUMNS].sort_values(["replicate", "method"], kind="stable", ignore_index=True)
@@ -986,23 +1196,31 @@ def _role(row, spec: _Spec) -> str:
     return ";".join(f"{x.rule}:{x.role}" for x in row.roles if x.role == want)
 
 
-def _event(sub: pd.DataFrame, what: str) -> np.ndarray:
+def _event(sub: pd.DataFrame, what: str, reading: str) -> np.ndarray:
+    """The event of each record row: a rejection (``decision``), a TREAT rejection, an interval that does not
+    cover the true contrast of ``reading`` (``noncover``) or a region that excludes them (``noncoverage``)."""
     if what == "treat":
         return _num(sub, "p_treat") < ALPHA
     if what == "noncover":
-        return _num(sub, "covered") == 0
+        return _num(sub, f"covered_{reading}") == 0
+    if what == "noncoverage":
+        return _num(sub, f"noncoverage_{reading}") == 1
     return _num(sub, what) == 1
 
 
-def summarise(cell, records: pd.DataFrame, ps: ProfileSet, context: Context) -> list[dict]:
+def summarise(cell, records: pd.DataFrame, ps: ProfileSet, context: Context, reading: str | None = None
+              ) -> list[dict]:
     """The rows of the summary table of one complete arm: per design row and test, the rate pooled over the
     profiles (rejections against 0, TREAT, non-coverage of the true contrasts, the omnibus, the replication
     count), overall, by donor-count band of the edge-state and by K_e class; in the alt arm for the shifted state
-    and for the other states."""
+    and for the other states.  The true contrasts (non-coverage, ``true_delta``, ``bias_delta``) are those of
+    ``reading`` (default: the reading of the truth units in force), named in the column ``truth_units``."""
+    reading = TRUTH_UNITS if reading is None else reading
     arm = cell.value("arm")
     bands = donor_bands(ps.j)
     data = records[records["method"] == R.DATASET]
-    shared = {"scenario": SCENARIO, "cell_id": cell.cell_id, "j": ps.j, "n_profiles": len(ps.fitted), "tau": TAU,
+    shared = {"scenario": SCENARIO, "cell_id": cell.cell_id, "truth_units": reading, "j": ps.j,
+              "n_profiles": len(ps.fitted), "tau": TAU,
               "tau_lat": context.tau_lat, "tau_run": TAU_RUN, "tau_run_lat": context.tau_run_lat,
               "sigma_bounds": sum(int(np.count_nonzero(f.bound)) for f in ps.fitted),
               "mean_x_real": float(np.mean([f.mean_x_real.mean() for f in ps.fitted])),
@@ -1019,11 +1237,11 @@ def summarise(cell, records: pd.DataFrame, ps: ProfileSet, context: Context) -> 
         for spec in _specs(row.method, arm):
             sub = kinds[spec.unit]
             decided, untestable, failed = _flags(sub)
-            test, event = decided, decided & _event(sub, spec.event)
+            test, event = decided, decided & _event(sub, spec.event, reading)
             if spec.failures == "event":                # every testable test of a failed replicate is an event
                 test, event = ~untestable, event | np.isin(sub["replicate"].to_numpy(), bad)
             if spec.label == "coverage":                # a decided test without a truth on the scale is left out
-                known = _num(sub, "covered" if spec.event == "noncover" else spec.event)
+                known = _num(sub, f"{'covered' if spec.event == 'noncover' else spec.event}_{reading}")
                 test = test & (np.isfinite(known) | ~decided)
             klass = np.array([k_class(int(k)) for k in _num(sub, "k_e")], dtype=object)
             band = band_index(_num(sub, "n_donors"), bands) if spec.unit == "state" else None
@@ -1049,7 +1267,8 @@ def summarise(cell, records: pd.DataFrame, ps: ProfileSet, context: Context) -> 
                     "method": method, "scale": row.scale, "unit": spec.unit, "class": row.cls, "state_set": state_set,
                     "band": band_name, "k_class": k_name, "R": row.n, "n_decided": n_decided,
                     "n_untestable": row.n - n_decided, "n_failed": int((failed & mask).sum()),
-                    "n_events": int((decided & _event(sub, spec.event) & mask).sum()), "failures": spec.failures,
+                    "n_events": int((decided & _event(sub, spec.event, reading) & mask).sum()),
+                    "failures": spec.failures,
                     "role": _role(row, spec) if (band_name, k_name) == ("all", "all") else "", "label_kind": "",
                     "label": ""} | rate
                 if spec.label == TB.ARTEFACT and arm == "null":
@@ -1059,7 +1278,7 @@ def summarise(cell, records: pd.DataFrame, ps: ProfileSet, context: Context) -> 
                     new |= {"label_kind": "coverage", "label": summary.class_wording(wording, row.cls, n_decided)}
                 if spec.unit == "state":
                     used = mask & test
-                    truth, est = _num(sub, "true_delta")[used], _num(sub, "estimate")[used]
+                    truth, est = _num(sub, f"true_delta_{reading}")[used], _num(sub, "estimate")[used]
                     if len(truth) and np.isfinite(truth).any():
                         new |= {"true_delta": float(np.nanmean(truth)),
                                 "true_abs_delta_median": float(np.nanmedian(np.abs(truth)))}
@@ -1073,10 +1292,17 @@ def summarise(cell, records: pd.DataFrame, ps: ProfileSet, context: Context) -> 
 
 
 def switch_rows(cell, pooled: pd.DataFrame) -> list[dict]:
-    """The count rows of ``sim.switch_register`` entry 3 that the null arm gives, from its companion table: the
-    pooled non-coverage of the M2-O contrast interval (role named: ``n_decided`` replicates with m_r >= 1,
-    ``n_tests`` = sum m_r, ``n_failed`` the tests of failed replicates, ``n_events`` = sum x_r over the others) and
-    the non-coverage of the HTZ region over its testable replicates (role veto)."""
+    """The count rows of ``sim.switch_register`` entry 3 that the null arm gives, from its companion table (the
+    reading of the truth units that the table was written for).
+
+    What each column counts.  Role ``named``, the pooled non-coverage of the M2-O contrast interval, is a rate
+    over tests, so its columns have two units: ``R``, ``n_decided`` (replicates with m_r >= 1) and
+    ``n_untestable`` (replicates with m_r = 0) count replicates; ``n_tests`` (sum of m_r), ``n_failed`` (the
+    testable contrasts of the replicates whose analysis failed) and ``n_events`` (sum of x_r over the other
+    replicates) count contrasts, so that the pooled rate is (n_events + n_failed) / n_tests and n_events + n_failed
+    may exceed n_decided.  Role ``veto``, the non-coverage of the HTZ region, has one test per replicate: every
+    column counts replicates (``n_decided`` = ``n_tests`` = the HTZ-testable replicates).  The rule recomputes its
+    rates from the companion table and does not read ``n_failed`` and ``n_events`` of these two rows."""
     R_, failed = len(pooled), (pooled["status"] != DECIDED).to_numpy()
     m, x = pooled["m_r"].to_numpy(), pooled["x_r"].to_numpy()
     ht, hx = pooled["htz_testable"].to_numpy() == 1, pooled["htz_noncoverage"].to_numpy() == 1
@@ -1098,12 +1324,23 @@ def _frame(rows: list[dict], columns: list[str]) -> pd.DataFrame:
     return out
 
 
-def tables(cells, root, context: Context) -> dict[str, pd.DataFrame]:
+def tables(cells, root, context: Context, reading: str | None = None) -> dict[str, pd.DataFrame]:
     """The tables of S5 from the stored records of its arms under ``root``: ``sim_cond_plasmode`` (one row per
     arm, method, scale, donor-count band and K_e class), the companion table ``sim_cond_s5_pooled`` of the null
     arm, sorted by replicate and method, and under ``switch_inputs`` the count rows of ``sim.switch_register``
-    entry 3.  An arm whose replicates are not all stored is left out and named in ``context.skipped`` and in the
+    entry 3 (:func:`switch_rows` says what each of their columns counts: in the row of the pooled non-coverage
+    ``n_decided`` counts replicates, ``n_failed`` and ``n_events`` count contrasts).
+
+    All three are written for one reading of the truth units, ``reading`` (default: the reading in force,
+    :data:`TRUTH_UNITS`), which the summary and companion tables name in their column ``truth_units``; the
+    companion table also holds the counts under each reading (``x_r_<reading>``, ``htz_noncoverage_<reading>``).
+    The records hold the results against both readings, so no replicate runs again when the reading changes.
+
+    An arm whose replicates are not all stored is left out and named in ``context.skipped`` and in the
     ``skipped`` entry of every frame's ``attrs``."""
+    reading = TRUTH_UNITS if reading is None else reading
+    if reading not in READINGS:
+        raise ValueError(f"not a reading of the truth units: {reading!r}")
     cells = [c for c in cells if c.scenario == SCENARIO]
     counts = [(c, stored(c, root)) for c in cells]
     skipped = [(c.stem, n, c.R) for c, n in counts if n != c.R]
@@ -1112,9 +1349,9 @@ def tables(cells, root, context: Context) -> dict[str, pd.DataFrame]:
     for cell in (c for c, n in counts if n == c.R):
         records = _store(root, cell).read()
         records = records[records["replicate"] < cell.R]
-        rows += summarise(cell, records, context.sets[SETS[cell.value("arm")]], context)
+        rows += summarise(cell, records, context.sets[SETS[cell.value("arm")]], context, reading)
         if cell.value("arm") == "null":
-            pooled = pooled_frame(cell, records)
+            pooled = pooled_frame(cell, records, reading)
             switch = switch_rows(cell, pooled)
     out = {TABLE: _frame(rows, COLUMNS), COMPANION: pooled, SWITCH: _frame(switch, SWITCH_COLUMNS)}
     context.skipped[:] = skipped

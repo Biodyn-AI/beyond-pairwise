@@ -5,16 +5,20 @@ Every record is written by hand, as a fixed function of the replicate index; not
 * the folder of a cell follows its label; a written part reads back typed and sorted by replicate, method and unit;
 * write, stop, resume gives the same table as an uninterrupted run, also after an error inside a replicate;
 * two shards cover every replicate once; a part left under its temporary name is ignored;
+* parts whose extra columns differ in type (no value in one part, text or a boolean in another) read as one table;
 * a duplicate replicate, a stray row and a malformed record are refused.
 
 Run: ``cd repo && python -m pytest -q tests/sagmb/test_sim_store.py``
 """
 from __future__ import annotations
 
+import math
 import shutil
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from sagmb.sim import labels as L
@@ -158,6 +162,46 @@ def test_duplicate_replicates_and_stray_rows_are_refused(tmp_path):
     for call in (S.Store(tmp_path, CELL).done, S.Store(tmp_path, CELL).read):
         with pytest.raises(ValueError, match="two parts"):
             call()
+
+
+def test_parts_whose_extra_columns_differ_in_type_are_joined(tmp_path):
+    """``sim.run_rules`` (ii): the records of a cell are 'resumable by replicate index', so a column that has no
+    value in any row of one batch and text (or a boolean, or a number) in another batch must read as one column."""
+    row = {"method": "M0b", "status": "decided", "decision": 1}
+    values = {0: (math.nan, math.nan, math.nan, math.nan), 1: ("text", True, 2.5, math.nan),
+              2: (None, None, None, math.nan), 3: ("more", False, 7, math.nan)}
+    names = ("reason", "flag", "number", "empty")
+
+    def rows(r):
+        return [row | dict(zip(names, values[r]))]
+
+    def check(df):
+        assert df["replicate"].tolist() == [0, 1, 2, 3]
+        assert df["reason"].tolist() == [None, "text", None, "more"]            # missing, never the text 'nan'
+        assert df["flag"].tolist() == [None, True, None, False]
+        assert df["number"].dtype == float and df["number"].tolist()[1::2] == [2.5, 7.0]
+        assert np.isnan(df["number"].to_numpy()[::2]).all()
+        assert df["empty"].dtype == float and df["empty"].isna().all()         # NaN in every part: still floats
+
+    one = S.Store(tmp_path / "one", CELL)                                       # one part per replicate
+    for r in range(4):
+        one.write([r], [{"replicate": r} | rows(r)[0]])
+    schemas = [pq.read_schema(p) for p in one.parts()]
+    assert [str(s.field("reason").type) for s in schemas] == ["double", "string", "null", "string"]
+    check(one.read())
+    assert one.read(columns=["reason", "replicate"])["reason"].tolist() == [None, "text", None, "more"]
+    # through the run loop: the rows of a batch are typed together, the batches of a cell are not
+    two = S.Store(tmp_path / "two", CELL)
+    quiet = {0: values[0], 1: values[2], 2: values[1], 3: values[3]}            # replicates 0-1 without a value
+    assert S.run(two, 4, lambda r: [row | dict(zip(names, quiet[r]))], batch=2) == 4
+    assert two.read()["reason"].tolist() == [None, None, "text", "more"]
+    assert two.read()["flag"].tolist() == [None, None, True, False]
+    # a float column with a number in one part and text in another has two meanings: the read says so
+    bad = S.Store(tmp_path / "bad", CELL)
+    bad.write([0], [{"replicate": 0, "reason": 1.5} | row])
+    bad.write([1], [{"replicate": 1, "reason": "text"} | row])
+    with pytest.raises(pa.ArrowTypeError):
+        bad.read()
 
 
 def test_records_are_typed_and_checked():

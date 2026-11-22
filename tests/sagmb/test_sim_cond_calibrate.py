@@ -5,13 +5,17 @@ design values (no data file):
   from the key text (loose); a detection that is solved again keeps sigma; the bounds of sigma;
 * the tau calibration: the bisection rule on a known function; tau_lat = 0 for tau = 0; a solved tau_lat gives the
   target on a fresh stream within Monte Carlo error; the shared part tau_b; the run arm;
-* the reachability rule on stated ceilings; the table round trip; the parameters of every cell-level design cell.
+* the reachability rule on stated ceilings, and the tau_lat at which each ceiling and each maximum is computed;
+* the laws that are not tau targets: which they are, their realised tau against a loop written from the key text,
+  what ``params`` reports for a cell, and the step that adds them to a table that holds the rest of step 0;
+* the table round trip; the parameters of every cell-level design cell.
 
 Run: ``cd repo && python -m pytest -q tests/sagmb/test_sim_cond_calibrate.py``
 """
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -19,6 +23,7 @@ import pytest
 from scipy import integrate, stats
 
 from sagmb import common
+from sagmb.sim import labels
 from sagmb.sim.cond import calibrate as C
 from sagmb.sim.cond import design as D
 from sagmb.sim.cond import generator as G
@@ -30,8 +35,12 @@ TINY = C.Sizes(tau_donors=10, tau_cells=300, run_cells=150, truth_donors=6, trut
 SD_REST = math.sqrt(0.4 ** 2 + 0.25 ** 2 + 0.3 ** 2)
 
 
+HIGH = tuple(C.tau_id(tau, 0.3, "high") for tau in (0.05, 0.10))        # the laws of the S3 cells at the high pair
+
+
 def table(values: C.Values = VALUES, tau_lat: float = 0.3) -> C.Calibration:
-    """The gene calibration of ``values`` with stated (not solved) tau rows for every target."""
+    """The gene calibration of ``values`` with stated (not solved) tau rows for every target, and stated realised
+    values for every law that is not a target (the nominal tau, as for the targets)."""
     rows = []
     for tau, rho0, pair in C.TAU_TARGETS + C.TAU_ZERO:
         key = f"taucal.{C.tau_id(tau, rho0, pair)}"
@@ -41,7 +50,29 @@ def table(values: C.Values = VALUES, tau_lat: float = 0.3) -> C.Calibration:
     for tau_run in (0,) + C.TAU_RUN_TARGETS:
         key = f"taucal.{C.tau_run_id(tau_run)}"
         rows += [C.row(f"{key}.tau_run_lat", 4.0 * tau_run, "stated"), C.row(f"{key}.tau_run", tau_run, "stated")]
-    return C.Calibration(values.rows() + C.gene_rows(values)).add(rows)
+    cal = C.Calibration(values.rows() + C.gene_rows(values)).add(rows)
+    rows = []
+    for law_id in tuple(C.laws(cal)) + HIGH:            # without reachability rows no S3 cell is at the high pair
+        tau = float(labels.parse_cell_id(law_id)[0][1])
+        rows += [C.row(f"taucal.{law_id}.{name}", v, "stated") for name, v in
+                 (("tau", tau), ("tau_b", 0.7 * tau), ("tau_u", 0.7 * tau), ("at_tau_lat", tau_lat))]
+    return cal.add(rows)
+
+
+def numbered(cal: C.Calibration) -> tuple[C.Calibration, dict]:
+    """``cal`` with a different stated realised tau for every law id that it holds, and these values by id."""
+    ids = sorted({q[len("taucal."):-len(".tau")] for q in cal.rows["quantity"]
+                  if q.startswith("taucal.tau=") and q.endswith(".tau")})
+    stated = {i: 0.01 + 0.001 * n for n, i in enumerate(ids)}
+    rows = [C.row(f"taucal.{i}.{name}", f * v, "stated") for i, v in stated.items()
+            for name, f in (("tau", 1.0), ("tau_b", 0.5), ("tau_u", 0.25))]
+    return cal.add(rows), stated
+
+
+def reach(ids, high=()) -> list[dict]:
+    """Stated reachability rows of S3 cells: at the high pair for the ids of ``high``, never unreachable."""
+    return [C.row(f"reach.{i}.{name}", float(name == "high" and i in high), "stated")
+            for i in ids for name in ("high", "unreachable")]
 
 
 @pytest.fixture(scope="module")
@@ -213,32 +244,345 @@ def test_tau_run_rows_and_target_lookup(cal):
 # ----------------------------------------------------------------------------- reachability
 def test_reachability_rule_on_stated_ceilings(cal, monkeypatch):
     from sagmb.sim.cond import truth as T
-    ceiling = {cal["m.median.TF"]: 0.17, cal["m.high.TF"]: 0.29, cal["m.low.TF"]: 0.10}
+    # the targets of rho0 = 0.3, each with its own stated tau_lat (the low pair has targets, the high pair none)
+    lat = {(0.05, "median"): 0.23, (0.05, "low"): 0.47, (0.1, "median"): 0.56, (0.1, "low"): 1.5}
+    cal = cal.add([C.row(f"taucal.{C.tau_id(tau, 0.3, pair)}.tau_lat", v, "stated") for (tau, pair), v in lat.items()])
+    pair_of = {cal[f"m.{pair}.TF"]: pair for pair in ("low", "median", "high")}
+    ceiling = {"median": 0.17, "high": 0.29, "low": 0.10}
     seen = []
 
     def fake(crn, mix, sizes, n=None, mu_scales=()):
         law = mix[0][0][0]
-        seen.append((crn.label, law.rho))
-        return SimpleNamespace(delta=np.array([[ceiling[law.m[0]], 0, 0, 0]]), se=np.full((1, 4), 0.001))
+        assert {state[0][0].tau_lat for state in mix} == {law.tau_lat} and len(mix) == 4
+        seen.append((crn.label, law.rho, pair_of[law.m[0]], law.tau_lat))
+        return SimpleNamespace(delta=np.array([[ceiling[pair_of[law.m[0]]], 0, 0, 0]]), se=np.full((1, 4), 0.001))
 
     monkeypatch.setattr(T, "monte_carlo", fake)
     ids = ["arm=full,delta_1=0.15,J=8,nbar=200,tau=0.05", "arm=full,delta_1=0.2,J=8,nbar=200,tau=0.05",
            "arm=full,delta_1=0.3,J=8,nbar=200,tau=0.05", "arm=half,delta_1=0.3,J=8,nbar=200,tau=0.05",
-           "arm=boundary,delta_1=0.1,J=5,nbar=200,tau=0.05"]
+           "arm=boundary,delta_1=0.1,J=5,nbar=200,tau=0.05", "arm=full,delta_1=0.2,J=4,nbar=50,tau=0.1"]
     rows = {x["quantity"]: x["value"] for x in C.reach_rows(cal, TINY, cells=[D.cell("s3", i) for i in ids])}
     got = [(rows[f"reach.{i}.high"], rows[f"reach.{i}.unreachable"]) for i in ids]
-    assert got == [(0, 0), (1, 0), (1, 1), (1, 1), (0, 0)]              # median; high; unreachable; as full; median
+    # median; high; unreachable; as its full-donor cell; median; high
+    assert got == [(0, 0), (1, 0), (1, 1), (1, 1), (0, 0), (1, 0)]
     assert rows["reach.arm=full,J=8,nbar=200,tau=0.05.max.median"] == 0.17
     assert rows["reach.arm=full,J=8,nbar=200,tau=0.05.max.high"] == 0.29
     assert "reach.arm=boundary,J=5,nbar=200,tau=0.05.max.high" not in rows          # not needed: not computed
     assert [rows[f"reach.ceiling.tau=0.05.{p}"] for p in ("low", "median", "high")] == [0.10, 0.17, 0.29]
     assert rows["reach.s4a.B.delta_1=0.15.high"] == 0 and rows["reach.s4a.B.high"] == 0
-    assert ("sim.cond.truth.arm=full,J=8,nbar=200,tau=0.05", 0.95) in seen
-    assert ("sim.cond.truth.s4a.B", pytest.approx(math.sqrt(0.95 - 0.09))) in seen
+    # sim.cond_taucal: a (tau, rho0, detection) that is a target runs at its own tau_lat, any other at that of the
+    # median pair.  The ceiling 'at the low, median and high pairs' (sim.cond_truth) is therefore computed at the
+    # tau_lat of the low-pair target at the low pair, and of the median-pair target at the two other pairs
+    want = {(tau, pair): lat[(tau, pair if (tau, pair) in lat else "median")]
+            for tau in (0.05, 0.1) for pair in ("low", "median", "high")}
+    at_ceiling = [x[1:] for x in seen if x[0] == "sim.cond.truth.s3.ceiling"]
+    assert at_ceiling == [(0.95, pair, want[(tau, pair)]) for tau in (0.05, 0.1) for pair in ("low", "median", "high")]
+    assert want[(0.1, "low")] == 1.5 != want[(0.1, "median")] and want[(0.05, "high")] == 0.23
+    for (tau, pair), tau_lat in want.items():
+        assert rows[f"reach.ceiling.tau={tau}.{pair}.tau_lat"] == tau_lat
+        assert rows[f"reach.ceiling.tau={tau}.{pair}.se"] == 0.001
+    # a cell runs at the median or at the high pair, at the tau_lat of the median-pair target: so do its maxima
+    assert [x[1:] for x in seen if x[0] == "sim.cond.truth.arm=full,J=8,nbar=200,tau=0.05"] == \
+        [(0.95, "median", 0.23), (0.95, "high", 0.23)]
+    assert [x[1:] for x in seen if x[0] == "sim.cond.truth.arm=full,J=4,nbar=50,tau=0.1"] == \
+        [(0.95, "median", 0.56), (0.95, "high", 0.56)]
+    assert [x[1:] for x in seen if x[0] == "sim.cond.truth.s4a.B"] == \
+        [(pytest.approx(math.sqrt(0.95 - 0.09)), "median", 0.23)]
     table_ = cal.add([C.row(k, v, "stated") for k, v in rows.items()])
     with pytest.raises(ValueError, match="unreachable"):
         C.params(D.cell("s3", ids[2]), table_, effect=1.0)
-    assert C.params(D.cell("s3", ids[1]), table_, effect=1.0).report["pair"] == "high"
+    high = C.params(D.cell("s3", ids[1]), table_, effect=1.0)
+    assert high.report["pair"] == "high" and high.tau_lat == 0.23
+    # a table whose ceilings were computed at another tau_lat, or without a record of it: only those are computed
+    assert C.missing(table_, cells=())[0] == []
+    old = table_.add([C.row("reach.ceiling.tau=0.1.low.tau_lat", 0.56, "the tau_lat of the median pair")])
+    old = C.Calibration(old.rows[old.rows["quantity"] != "reach.ceiling.tau=0.05.high.tau_lat"])
+    assert C.missing(old, cells=())[0] == [(0.05, "high"), (0.1, "low")]
+    seen.clear()
+    again = C.complete(old, TINY, cells=())
+    assert [x[1:] for x in seen] == [(0.95, "high", 0.23), (0.95, "low", 1.5)]
+    assert again["reach.ceiling.tau=0.1.low.tau_lat"] == 1.5 and C.missing(again, cells=())[0] == []
+
+
+# ----------------------------------------------------------------------------- laws that are not tau targets
+S3_IDS = ("arm=full,delta_1=0.15,J=8,nbar=200,tau=0.05", "arm=full,delta_1=0.2,J=8,nbar=200,tau=0.05",
+          "arm=half,delta_1=0.2,J=8,nbar=200,tau=0.05", "arm=full,delta_1=0.2,J=4,nbar=50,tau=0.1")
+
+
+def designed_laws() -> set:
+    """The ids of the laws that are not tau targets, written from the design keys: under sim.cond_s1 state 1 and
+    states 2-4 differ from the median pair under (i), (ii) and (iii), and state 1 alone under (iv); sim.cond_s2
+    raises both log-means in state 1; sim.cond_s2b makes state 1 a mixture; sim.cond_s6 shifts a and b in true
+    state 1 by Delta_ab; the lib_all analysis of sim.cond_compositional reads the units with the dominant share of
+    their state; sim.cond_misspec changes the law of the counts in every state."""
+    out = set()
+    for rho0 in ("0", "0.3", "0.6"):
+        base = f"tau=0.05,rho0={rho0},pair=median"
+        out |= {f"{base},factor={f},state={s}" for f in ("i", "ii", "iii") for s in ("state1", "other")}
+        out.add(f"{base},factor=iv,state=state1")
+    out |= {f"tau=0.05,rho0=0,pair=median,Delta_mix={d},state=state1" for d in ("0.5", "1.0", "2.0")}
+    for rho0 in ("0", "0.3"):
+        base = f"tau=0.05,rho0={rho0},pair=median"
+        out |= {f"{base},Delta_sub={d},s_pi={s},state=state1" for d in ("0.5", "1.0") for s in ("0", "0.5", "1.0")}
+        out |= {f"{base},lib=lib_all,state={s}" for s in ("state1", "other")}
+        out |= {f"{base},arm={arm}" for arm in ("zip", "gamma")}
+        out.add(f"tau=0.05,rho0={rho0},pair=s6,Delta_ab=1.0,state=state1")
+    return out
+
+
+def test_laws_that_are_not_tau_targets(cal):
+    assert len(C.TARGET_IDS) == 19 and "tau=0,rho0=0.3,pair=low" in C.TARGET_IDS and HIGH[0] not in C.TARGET_IDS
+    found = C.laws(cal)                                 # without reachability rows: no S3 cell
+    assert set(found) == designed_laws() and len(found) == 46
+    with_s3 = cal.add(reach(S3_IDS, high=S3_IDS[1:]))
+    found = C.laws(with_s3)
+    assert set(found) == designed_laws() | set(HIGH)
+    assert set(found[HIGH[0]].cells) == set(S3_IDS[1:3]) and found[HIGH[1]].cells == (S3_IDS[3],)
+    assert found[HIGH[1]].target == "tau=0.1,rho0=0.3,pair=median"
+    assert set(found["tau=0.05,rho0=0,pair=median,arm=zip"].cells) == {"arm=zip,J=8,rho0=0", "arm=zip,J=16,rho0=0"}
+    # S4a builds its own units: were its cells moved to the high pair, they would be at the high-pair law
+    assert HIGH[0] in C.laws(cal.add([C.row("reach.s4a.B.high", 1, "stated")])) and HIGH[0] not in C.laws(cal)
+    # what each law changes against the law of its target, from the design values of the table
+    sig, med = (cal["sigma.TF"], cal["sigma.target"]), (cal["m.median.TF"], cal["m.median.target"])
+    target = {rho0: C.pair_law(cal, "median", rho0, 0.3) for rho0 in (0, 0.3, 0.6)}
+    s1 = "tau=0.05,rho0=0.6,pair=median,factor="
+    want = {
+        HIGH[0]: C.pair_law(cal, "high", 0.3, 0.3),
+        s1 + "i,state=state1": replace(target[0.6], m=(cal["m.s1_i.state1.TF"], med[1])),
+        s1 + "i,state=other": replace(target[0.6], m=(cal["m.s1_i.other.TF"], med[1])),
+        s1 + "ii,state=state1": replace(target[0.6], S=9000.0),
+        s1 + "ii,state=other": replace(target[0.6], S=2000.0),
+        s1 + "iii,state=state1": replace(target[0.6], sd_lib=0.8),
+        s1 + "iii,state=other": replace(target[0.6], sd_lib=0.3),
+        s1 + "iv,state=state1": replace(target[0.6], sigma=(2 * sig[0], 2 * sig[1]),
+                                         m=(cal["m.s1_iv.state1.TF"], cal["m.s1_iv.state1.target"])),
+        "tau=0.05,rho0=0,pair=median,Delta_mix=2.0,state=state1": replace(target[0], m=(med[0] + 2.0, med[1] + 2.0)),
+        "tau=0.05,rho0=0.3,pair=median,Delta_sub=0.5,s_pi=1.0,state=state1": replace(target[0.3], delta_sub=0.5,
+                                                                                    s_pi=1.0),
+        "tau=0.05,rho0=0,pair=s6,Delta_ab=1.0,state=state1": replace(
+            C.pair_law(cal, "s6", 0, 0.3), m=(cal["m.s6.TF"] + 1.0, cal["m.s6.target"] + 1.0)),
+        "tau=0.05,rho0=0.3,pair=median,lib=lib_all,state=state1": replace(target[0.3], beta=(3.0, 2.5)),
+        "tau=0.05,rho0=0.3,pair=median,lib=lib_all,state=other": replace(target[0.3], beta=(17.0, 29.0)),
+        "tau=0.05,rho0=0,pair=median,arm=zip": replace(target[0], m=(cal["m.zip.TF"], cal["m.zip.target"]),
+                                                       zero_p=0.2),
+        "tau=0.05,rho0=0.3,pair=median,arm=gamma": replace(target[0.3], gamma=True,
+                                                           m=(cal["m.gamma.TF"], cal["m.gamma.target"])),
+    }
+    for law_id, law in want.items():
+        assert found[law_id].law == law, law_id
+    # one id, one law (the two high-pair laws differ by their tau_lat alone, which this table states as one value)
+    assert len({spec.law for i, spec in found.items() if i != HIGH[1]}) == len(found) - 1
+    assert found[HIGH[1]].law == found[HIGH[0]].law
+    assert C.laws(with_s3.add([C.row("taucal.tau=0.1,rho0=0.3,pair=median.tau_lat", 0.56, "stated")]))[
+        HIGH[1]].law == replace(found[HIGH[0]].law, tau_lat=0.56)
+    # every state of every cell: its law is the law stored under its id, and a state that is reported as
+    # calibrated has the law of the calibration units of a target (in the run arm with the run effects, which the
+    # key calibrates as tau_run; in S6 with the other genes of the library)
+    n = {True: 0, False: 0}
+    for c in D.step_cells(1):
+        if c.scenario not in C.LAW_SCENARIOS or (c.scenario == "s3" and c.cell_id not in S3_IDS):
+            continue
+        p = C.params(c, with_s3, effect=0.0 if c.scenario == "s3" else None)
+        rep = p.report
+        pair = "s6" if c.scenario == "s6" else rep["pair"]
+        for k in range(4):
+            law = replace(p.law(k), rho=float(c.value("rho0")), others=None, beta=None, run=None)
+            law_id = rep["tau_laws"][k]
+            assert bool(rep["tau_calibrated_states"][k]) == (law_id in C.TARGET_IDS)
+            if law_id in C.TARGET_IDS:
+                assert law == C.pair_law(with_s3, pair, c.value("rho0"), p.tau_lat), (c.cell_id, k)
+                assert law_id == C.tau_id(c.value("tau"), c.value("rho0"), pair)
+            else:
+                assert law == found[law_id].law and C.cell_key(c) in found[law_id].cells, (c.cell_id, k)
+            if "lib_all" in rep:
+                assert replace(p.law(k), rho=float(c.value("rho0"))) == found[rep["lib_all"]["tau_laws"][k]].law
+        assert rep["tau_calibrated"] == all(rep["tau_calibrated_states"])
+        n[rep["tau_calibrated"]] += 1
+        calibrated = c.scenario in ("s0", "run", "comp") or c.cell_id == S3_IDS[0] or (
+            c.scenario == "s1" and c.value("factor") == "baseline") or (c.scenario == "s6" and not c.value("Delta_ab"))
+        assert rep["tau_calibrated"] == calibrated, c.cell_id
+    assert n == {True: 228 + 12 + 2 + 1 + 3 + 4, False: 12 + 3 + 12 + 4 + 8 + 3}
+
+
+def test_realised_tau_of_a_law_that_is_not_a_target(cal):
+    """sim.cond_taucal: tau is 'the within-state between-donor SD of the scale-O donor-state z at large n', from
+    'the covariance over donors of the two units' scale-O z' (two units per donor that share alpha, eta, b and u),
+    and tau_b^2 'the covariance ... of two units of one donor in two different states (shared alpha, eta and b,
+    independent u, identical marginals)'.  The loop below is written from that text for the high-pair law at the
+    tau_lat of the median-pair target."""
+    sizes = C.Sizes(tau_donors=150, tau_cells=2500)
+    spec = C.laws(cal.add(reach(S3_IDS, high=S3_IDS[1:])))[HIGH[0]]
+    rows = {x["quantity"]: x["value"] for x in C.law_rows(HIGH[0], spec, sizes)}
+    law = G.Law(m=(cal["m.high.TF"], cal["m.high.target"]), sigma=(cal["sigma.TF"], cal["sigma.target"]), rho=0.3,
+                S=3000.0, sd_lib=0.4, sd_eta=0.25, tau_lat=cal.tau(0.05, 0.3, "median")["tau_lat"])
+    rng = common.rng("sim.cond.taucal.tau=0.05,rho0=0.3,pair=high")
+    z, donors = np.empty((150, 2)), []
+    for d in range(150):
+        donors.append(G.crn_donor(rng))
+        for i in range(2):
+            z[d, i] = G.unit_z(*G.crn_counts(law, donors[d], G.crn_cells(rng, 2500)))[0]
+    third = np.empty(150)
+    for d, donor in enumerate(donors):                  # the donor's alpha, eta and b, and a u of its own
+        t = math.atanh(0.3) + law.tau_lat * (donor[0][3] + rng.standard_normal()) / math.sqrt(2)
+        third[d] = G.unit_z(*G.crn_counts(law, donor, G.crn_cells(rng, 2500), t=t))[0]
+    tau2, tau_b2 = np.cov(z[:, 0], z[:, 1])[0, 1], np.cov(z[:, 0], third)[0, 1]
+    key = f"taucal.{HIGH[0]}"
+    assert 0 < tau_b2 < tau2
+    assert rows[f"{key}.tau"] == pytest.approx(math.sqrt(tau2), abs=1e-12)
+    assert rows[f"{key}.tau_b"] == pytest.approx(math.sqrt(tau_b2), abs=1e-12)
+    assert rows[f"{key}.tau_u"] == pytest.approx(math.sqrt(tau2 - tau_b2), abs=1e-12)
+    assert rows[f"{key}.at_tau_lat"] == law.tau_lat and rows[f"{key}.mean_z"] == pytest.approx(z.mean())
+    assert set(rows) == {f"{key}.{name}" for name in ("tau", "tau_b", "tau_u", "at_tau_lat", "mean_z")}
+    # the same tau_lat gives another tau under another law: the median pair, on its own stream, is well below
+    median = replace(law, m=(cal["m.median.TF"], cal["m.median.target"]))
+    zm = C.donor_units("test.sim_cond_calibrate.median", median, 150, 2500)
+    tau_median = math.sqrt(np.cov(zm[:, 0], zm[:, 1])[0, 1])
+    se = math.sqrt(2.0 / 150) * z.var(ddof=1) / (2 * rows[f"{key}.tau"])        # delta method on sqrt(cov)
+    assert rows[f"{key}.tau"] - tau_median > 4 * math.sqrt(2) * se
+    # nothing is solved for the law: no tau_lat under its id, so the cell still runs at the target's tau_lat
+    stored = cal.add([C.row(k, v, "") for k, v in rows.items()])
+    assert stored.tau(0.05, 0.3, "high") == cal.tau(0.05, 0.3, "high") and stored.tau(0.05, 0.3, "high")["target"] == \
+        "median"
+    assert stored.law(HIGH[0]) == {"tau": rows[f"{key}.tau"], "tau_b": rows[f"{key}.tau_b"],
+                                   "tau_u": rows[f"{key}.tau_u"]} and cal.law("tau=0.3,rho0=0,pair=median") is None
+
+
+def test_report_gives_the_realised_values_of_the_cells_own_laws(cal):
+    """sim.cond_metrics: the tables print 'the cell's realised scale-O tau, tau_b, tau_lat'.  Every law has another
+    stated value here, so each entry of the report shows the law it was read from."""
+    table_, v = numbered(cal.add(reach(S3_IDS, high=S3_IDS[1:])))
+
+    def report(scenario, cell_id):
+        return C.params(D.cell(scenario, cell_id), table_, effect=0.5 if scenario == "s3" else None).report
+
+    def scalars(rep):
+        return rep["tau_real"], rep["tau_b"], rep["tau_u"], rep["tau_law"], rep["tau_calibrated"]
+
+    # a target: its own values
+    low = "tau=0.1,rho0=0,pair=low"
+    rep = report("s0", "J=5,nbar=50,tau=0.1,rho0=0,pair=low")
+    assert scalars(rep) == (v[low], 0.5 * v[low], 0.25 * v[low], low, True) and rep["tau_target"] == low
+    assert rep["tau"] == 0.1 and rep["tau_lat"] == 0.3 and rep["tau_states"].tolist() == [v[low]] * 4
+    assert rep["tau_laws"] == (low,) * 4 and rep["tau_calibrated_states"].all()
+    assert scalars(report("s0", "J=4,nbar=50,tau=0,rho0=0,pair=median"))[3:] == ("tau=0,rho0=0,pair=median", True)
+    # S3: at the median pair the target; at the high pair the high-pair law, at the tau_lat of the median target
+    median = "tau=0.05,rho0=0.3,pair=median"
+    assert scalars(report("s3", S3_IDS[0])) == (v[median], 0.5 * v[median], 0.25 * v[median], median, True)
+    for cell_id, law_id in ((S3_IDS[1], HIGH[0]), (S3_IDS[2], HIGH[0]), (S3_IDS[3], HIGH[1])):
+        rep = report("s3", cell_id)
+        assert scalars(rep) == (v[law_id], 0.5 * v[law_id], 0.25 * v[law_id], law_id, False)
+        assert rep["tau_target"] == law_id.replace("high", "median") and rep["tau_lat"] == 0.3
+        assert rep["pair"] == "high" and v[law_id] != v[rep["tau_target"]]
+    # the misspecification arms: one law in every state, not the target's
+    for arm in ("zip", "gamma"):
+        law_id = f"tau=0.05,rho0=0.3,pair=median,arm={arm}"
+        rep = report("misspec", f"arm={arm},J=16,rho0=0.3")
+        assert scalars(rep)[:1] + scalars(rep)[3:] == (v[law_id], law_id, False) and rep["tau_target"] == median
+        assert rep["tau_states"].tolist() == [v[law_id]] * 4
+    # state 1 and states 2-4 with different laws: the plain entries are those of states 2-4
+    base = "tau=0.05,rho0=0.6,pair=median"
+    rep = report("s1", "factor=i,rho0=0.6")
+    first, other = (f"{base},factor=i,state={s}" for s in ("state1", "other"))
+    assert scalars(rep) == (v[other], 0.5 * v[other], 0.25 * v[other], other, False)
+    assert rep["tau_states"].tolist() == [v[first]] + [v[other]] * 3 and rep["tau_laws"] == (first,) + (other,) * 3
+    assert rep["tau_b_states"].tolist() == [0.5 * v[first]] + [0.5 * v[other]] * 3
+    assert rep["tau_u_states"].tolist() == [0.25 * v[first]] + [0.25 * v[other]] * 3
+    assert not rep["tau_calibrated_states"].any()
+    for scenario, cell_id, law_id, target in (
+            ("s1", "factor=iv,rho0=0.6", f"{base},factor=iv,state=state1", base),
+            ("s2", "Delta_mix=1.0", "tau=0.05,rho0=0,pair=median,Delta_mix=1.0,state=state1", None),
+            ("s2b", "Delta_sub=1.0,rho0=0.3,s_pi=0.5", f"{median},Delta_sub=1.0,s_pi=0.5,state=state1", median),
+            ("s6", "Delta_ab=1.0,arm=without,rho0=0.3", "tau=0.05,rho0=0.3,pair=s6,Delta_ab=1.0,state=state1",
+             "tau=0.05,rho0=0.3,pair=s6")):
+        target = target or "tau=0.05,rho0=0,pair=median"
+        rep = report(scenario, cell_id)
+        assert scalars(rep) == (v[target], 0.5 * v[target], 0.25 * v[target], target, False), cell_id
+        assert rep["tau_states"].tolist() == [v[law_id]] + [v[target]] * 3
+        assert rep["tau_calibrated_states"].tolist() == [False, True, True, True]
+    for scenario, cell_id, law_id in (("s1", "factor=baseline,rho0=0.6", base),
+                                      ("s6", "Delta_ab=0,arm=with,rho0=0.3", "tau=0.05,rho0=0.3,pair=s6"),
+                                      ("run", "J=16,nbar=800,tau_run=0.05", median)):
+        assert scalars(report(scenario, cell_id))[::3] == (v[law_id], law_id)
+        assert report(scenario, cell_id)["tau_calibrated"] is True
+    assert report("run", "J=16,nbar=800,tau_run=0.05")["tau_run_real"] == 0.05
+    # the compositional arm: lib_nondom is the target; the lib_all analysis has the laws with the dominant share
+    rep = report("comp", "rho0=0.3")
+    first, other = (f"{median},lib=lib_all,state={s}" for s in ("state1", "other"))
+    assert scalars(rep) == (v[median], 0.5 * v[median], 0.25 * v[median], median, True)
+    assert scalars(rep["lib_all"]) == (v[other], 0.5 * v[other], 0.25 * v[other], other, False)
+    assert rep["lib_all"]["tau_states"].tolist() == [v[first]] + [v[other]] * 3
+    assert "lib_all" not in report("s0", "J=5,nbar=50,tau=0.1,rho0=0,pair=low")
+    # a table that does not hold a law gives no value for it, never the value of the target
+    bare = C.Calibration(table_.rows[~table_.rows["quantity"].str.contains("pair=high|arm=zip|factor=iv")])
+    for scenario, cell_id in (("s3", S3_IDS[1]), ("misspec", "arm=zip,J=8,rho0=0")):
+        rep = C.params(D.cell(scenario, cell_id), bare, effect=0.5).report
+        assert all(math.isnan(rep[name]) for name in ("tau_real", "tau_b", "tau_u")) and not rep["tau_calibrated"]
+    rep = C.params(D.cell("s1", "factor=iv,rho0=0.6"), bare).report
+    assert rep["tau_real"] == v[base] and np.isnan(rep["tau_states"]).tolist() == [True, False, False, False]
+    # the data do not change: with or without the rows of the laws, the generator gets the same parameters
+    n = 0
+    for c in D.step_cells(1):
+        if c.scenario not in C.LAW_SCENARIOS or (c.scenario == "s3" and c.cell_id not in S3_IDS):
+            continue
+        a, b = (C.params(c, t, effect=0.5 if c.scenario == "s3" else None) for t in (table_, bare))
+        for name in ("m", "sigma", "rho", "S", "sd_lib"):
+            assert np.array_equal(getattr(a, name), getattr(b, name)), (c.cell_id, name)
+        assert (a.tau_lat, a.sd_eta, a.zero_p, a.gamma, a.s_pi, a.tau_run_lat) == \
+            (b.tau_lat, b.sd_eta, b.zero_p, b.gamma, b.s_pi, b.tau_run_lat)
+        assert a.tau_lat == table_.tau(c.value("tau"), c.value("rho0"), c.value("pair") if c.scenario == "s0"
+                                       else "s6" if c.scenario == "s6" else "median")["tau_lat"]
+        n += 1
+    assert n == 228 + 15 + 3 + 12 + 4 + 8 + 2 + 12 + 8
+
+
+def test_the_last_part_of_step_0_on_a_table_that_holds_the_rest(step0, monkeypatch, tmp_path):
+    """A table written before the laws were evaluated (the gene calibration, the tau calibration, the reachability
+    checks with ceilings whose tau_lat is not recorded): the step adds what is missing, solves no target again,
+    and goes on from a saved table after an interruption."""
+    taken = step0.rows["quantity"].str.contains(r"^reach\.ceiling\..*\.tau_lat$|\.at_tau_lat$")
+    names = set(step0.rows["quantity"][taken])
+    laws = C.laws(step0)
+    names |= {f"taucal.{i}.{x}" for i in laws for x in ("tau", "tau_b", "tau_u", "mean_z")}
+    old = C.Calibration(step0.rows[~step0.rows["quantity"].isin(names)])
+    assert len(laws) >= 46 and len(old.rows) == len(step0.rows) - 6 - 5 * len(laws)
+    ceilings, todo = C.missing(old)
+    assert len(ceilings) == 6 and list(todo) == list(laws)
+
+    def never(*args, **kwargs):
+        raise AssertionError("a target is not solved again and no reachability check is repeated")
+
+    for name in ("tau_rows", "bisect_tau", "reach_rows", "gene_rows", "run_units"):
+        monkeypatch.setattr(C, name, never)
+    evaluated, saved = [], []
+    law_rows = C.law_rows
+    monkeypatch.setattr(C, "law_rows", lambda i, spec, sizes: evaluated.append(i) or law_rows(i, spec, sizes))
+    full = C.complete(old, TINY, save=saved.append)
+    assert evaluated == list(laws) and len(saved) == 1 + len(laws)      # after the ceilings and after each law
+    assert C.missing(full) == ([], {}) and C.complete(full, TINY) is full
+    # the table of a whole run, value by value; every row of the earlier table is kept as it was
+    assert set(full.rows["quantity"]) == set(step0.rows["quantity"])
+    assert all(full[q] == step0[q] or (math.isnan(full[q]) and math.isnan(step0[q])) for q in step0.rows["quantity"])
+    assert all(full.get(q) == old[q] for q in old.rows["quantity"] if not q.startswith("reach.ceiling."))
+    # a run that stops after the ceilings and five laws goes on from the table it saved
+    evaluated.clear()
+    kept = []
+
+    def save(table_):
+        kept.append(table_)
+        if len(kept) == 6:
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        C.complete(old, TINY, save=save)
+    assert evaluated == list(laws)[:5] and C.missing(kept[-1])[0] == [] and len(C.missing(kept[-1])[1]) == len(laws) - 5
+    resumed = C.complete(C.read(C.write(kept[-1], tmp_path / C.TABLE)), TINY)      # from the file, as a new run
+    assert evaluated == list(laws)                      # each law once, in the two calls together
+    assert all(resumed[q] == full[q] or math.isnan(full[q]) for q in full.rows["quantity"])
+    # a law whose target was solved again at another tau_lat is evaluated again
+    target = "tau=0.05,rho0=0.6,pair=median"
+    moved = full.add([C.row(f"taucal.{target}.tau_lat", 0.9, "stated")])
+    assert set(C.missing(moved)[1]) == {i for i, spec in laws.items() if spec.target == target} and \
+        len(C.missing(moved)[1]) == 7
 
 
 # ----------------------------------------------------------------------------- table and parameters
@@ -279,8 +623,13 @@ def test_load_values_takes_the_design_values_of_the_inputs(monkeypatch):
     assert {x["quantity"] for x in VALUES.rows()} <= set(rows)          # every name the calibration reads
 
 
-def test_run_at_tiny_sizes_and_parameters_of_every_cell():
-    cal = C.run(VALUES, TINY)                                           # the plumbing only: numbers mean nothing
+@pytest.fixture(scope="module")
+def step0() -> C.Calibration:
+    return C.run(VALUES, TINY)                                          # the plumbing only: numbers mean nothing
+
+
+def test_run_at_tiny_sizes_and_parameters_of_every_cell(step0):
+    cal = step0
     for tau, rho0, pair in C.TAU_TARGETS + C.TAU_ZERO:
         assert 0.0 <= cal.tau(tau, rho0, pair)["tau_lat"] <= 1.5
     assert "reach.ceiling.tau=0.1.high" in cal and "reach.s4a.B.high" in cal
