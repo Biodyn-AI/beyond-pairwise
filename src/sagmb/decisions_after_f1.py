@@ -40,6 +40,35 @@ PROCEDURE = [
      "at F1 and that enforcement by code stopped there"),
 ]
 
+# Departures from an F1 text that the author decided (each before the output it concerns existed)
+AUTHOR_DEVIATIONS = [
+    ("dev_s5_truth_units", DATE_ROUTE, "author_decision",
+     "S5 plasmode of the C1 simulation (sim.cond_s5): the true state means and contrasts of a profile are computed "
+     "per label block and combined as the analysis combines them: for each truth donor and eligible state, one "
+     "large unit per label block of a real donor of that state, with cell libraries drawn from that block's real "
+     "cells, the block values combined with the weights of cond.unit_statistic and cond.donor_state_value. The key "
+     "states one 10,000-cell unit per donor and state with libraries drawn from the state's pooled real cells. "
+     "Reason: the method analyses within label blocks, and on scale O the statistic depends on the spread of the "
+     "libraries within the sample, so the value of a pooled unit is not the expectation of the contrast that the "
+     "interval targets; where the blocks of a state differ in depth, the non-coverage of the true contrast would "
+     "contain this gap. The truths of the key's definition are computed and stored as well, and the pooled "
+     "non-coverage under them is reported beside the primary one. The primary reading feeds clause (ii) of "
+     "cond.fdr_claim_rule and the veto of its point_null member",
+     "author 2026-11-22; raised by the independent review of the C1 code, on simulated counts drawn on real "
+     "profile designs (design quantities only): a gap of about half a CR2 standard error on a profile with plasma "
+     "cells; decided before any S5 replicate ran and before any statistic of two genes on the application data"),
+    ("dev_memento_size_factors", DATE_ROUTE, "author_decision",
+     "memento in the C1 simulations (cond.memento, sim.cond_methods; row memento_install): each cell's size factor "
+     "is computed by the package's formula from all three count columns of a simulated dataset (gene a, gene b and "
+     "the rest of the library) and not from the package's own choice of least variable genes, which on three "
+     "columns selects the tested genes themselves; every other setting is that of row memento_install; each "
+     "memento row of a simulation records the size factor used. The application placebos, where the full gene "
+     "matrix exists, are not changed by this row",
+     "author 2026-11-22; on six trial datasets with the package's own choice three calls failed, one dropped a "
+     "gene and two ran on a size factor taken from the tested genes; decided before any simulation replicate ran; "
+     "memento rows enter no switching rule"),
+]
+
 
 def rows() -> list[dict]:
-    return [dict(id=i, date=d, status=s, item=it, note=n) for i, d, s, it, n in PROCEDURE]
+    return [dict(id=i, date=d, status=s, item=it, note=n) for i, d, s, it, n in PROCEDURE + AUTHOR_DEVIATIONS]
