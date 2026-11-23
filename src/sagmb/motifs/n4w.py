@@ -179,11 +179,13 @@ def drop(model_w: ModelW, donor_blocks: Sequence[int], k: int, psi0: np.ndarray 
     donor's blocks of fewer than 10 cells, are ignored).
 
     The pooled sums are the full-data sums minus the cross-products of the left-out blocks, pi_j is recomputed
-    over the remaining blocks, then bridge and factoring.  With ``k`` the k of ``model_w``, ``psi0=None`` starts
-    from the Psi of ``model_w`` and ``rotate_to=None`` rotates onto its loadings (the fold fit of
-    ``motifs.jackknife``); at another k, None is the start of the key and no rotation.  The rows of the fold model
-    are still rows of the full dataset, so :func:`replicate` reads the fold's rows of a full draw.  The fold model
-    keeps neither padded scores nor sums unless ``keep_sums`` (it then can be dropped from again).
+    over the remaining blocks, then bridge and factoring.  A gene that is eligible in none of the remaining blocks
+    gets sums of exactly 0 (its padded scores there are all 0), so that it is a gene without variance as in a
+    direct fit on the fold's cells.  With ``k`` the k of ``model_w``, ``psi0=None`` starts from the Psi of
+    ``model_w`` and ``rotate_to=None`` rotates onto its loadings (the fold fit of ``motifs.jackknife``); at another
+    k, None is the start of the key and no rotation.  The rows of the fold model are still rows of the full
+    dataset, so :func:`replicate` reads the fold's rows of a full draw.  The fold model keeps neither padded scores
+    nor sums unless ``keep_sums`` (it then can be dropped from again).
     """
     if model_w.W is None or model_w.C is None:
         raise ValueError("this model keeps no sums: drop blocks from the full-data model")
@@ -191,11 +193,18 @@ def drop(model_w: ModelW, donor_blocks: Sequence[int], k: int, psi0: np.ndarray 
     if out.all():
         raise ValueError("no block is left")
     cells_out = np.repeat(out, model_w.n_b)
-    C = model_w.C - cross_products(model_w.W[cells_out]) if out.any() else model_w.C
+    keep = ~out
+    C = model_w.C
+    if out.any():
+        C = C - cross_products(model_w.W[cells_out])
+        # a gene whose eligible blocks all left has no padded score in the fold: its sums are 0, not the rounding
+        # noise of the subtraction (decided from the eligibility of the remaining blocks, not from the sums)
+        gone = ~model_w.elig[keep].any(axis=0)
+        C[gone, :] = 0.0
+        C[:, gone] = 0.0
     if int(k) == int(model_w.k):
         psi0 = model_w.psi if psi0 is None else psi0
         rotate_to = model_w.lam if rotate_to is None else rotate_to
-    keep = ~out
     n_b = model_w.n_b[keep]
     starts = np.concatenate(([0], np.cumsum(n_b))).astype(np.int64)
     W = np.ascontiguousarray(model_w.W[~cells_out]) if keep_sums else None

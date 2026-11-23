@@ -3,7 +3,8 @@
 
 * the padded normal scores, the pooled sums, R_W and the pooled zero fractions against a direct computation with
   ``scipy.stats.rankdata`` and loops; a gene that is eligible in no block; cells outside the blocks;
-* a fold made by subtraction against a direct fit on the data without the donor's blocks;
+* a fold made by subtraction against a direct fit on the data without the donor's blocks, also for genes whose
+  eligible blocks all leave with the donor (exact zeros, no warning);
 * replicates: the draws of the S1 replicate with the same index, block thresholds, exact within-block midranks,
   S2 with the observed eligibility and W floor against a loop over pairs and blocks, the constant-gene rule, and
   the statistics against a slow path through ``graph`` and ``swaps``.
@@ -13,6 +14,7 @@ Run: ``cd repo && python -m pytest -q tests/sagmb/test_motifs_n4w.py``
 from __future__ import annotations
 
 import math
+import warnings
 
 import numpy as np
 import pytest
@@ -167,6 +169,39 @@ def test_drop_equals_a_direct_fit_without_the_donor(data):
         n4w.drop(model, model.ids, K_FACTORS)
     other_k = n4w.drop(model, [3, 4, 5], 1)                             # another k: the start of the key
     np.testing.assert_allclose(other_k.psi, copula.factor(other_k.rho, 1).psi, atol=1e-10)
+
+
+def test_drop_gives_exact_zeros_to_genes_that_lose_their_last_eligible_block():
+    X, block, donor = dataset()
+    X = X.copy()
+    lost = np.arange(12, 18)                                            # eligible only in the blocks of donor 3
+    X[np.ix_(donor != 3, lost)] = 0.0
+    model = n4w.fit(X, block, K_FACTORS)
+    own = np.unique(block[donor == 3])
+    out = np.isin(model.ids, own)
+    assert model.elig[out][:, lost].any(axis=0).all() and not model.elig[~out][:, lost].any()
+    assert (np.diag(model.C)[lost] > 1).all() and np.abs(model.rho[np.ix_(lost, lost)] - np.eye(6)).max() > 0.05
+    keep = donor != 3
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")                                  # no square root of a negative sum
+        fold = n4w.drop(model, own, K_FACTORS, keep_sums=True)
+        direct = n4w.fit(X[keep], block[keep], K_FACTORS, psi0=model.psi, rotate_to=model.lam)
+    assert (fold.C[lost] == 0).all() and (fold.C[:, lost] == 0).all() and (fold.W[:, lost] == 0).all()
+    np.testing.assert_allclose(fold.C, direct.C, rtol=0, atol=1e-11)
+    np.testing.assert_array_equal(fold.rho, direct.rho)                 # the same R_W in float32
+    others = np.setdiff1d(np.arange(P), lost)
+    assert (fold.rho[np.ix_(lost, others)] == 0).all() and (fold.rho[np.ix_(lost, lost)] == np.eye(6)).all()
+    np.testing.assert_allclose(fold.pi, direct.pi, atol=1e-14)
+    assert fold.info["n_constant"] == direct.info["n_constant"] == 7    # the six genes and the gene never eligible
+    assert fold.info["n_ineligible"] == direct.info["n_ineligible"] == 7
+    np.testing.assert_allclose(fold.lam, direct.lam, atol=1e-10)
+    np.testing.assert_allclose(fold.psi, direct.psi, atol=1e-10)
+    assert (fold.psi[lost] == 1).all() and model.info["n_constant"] == 1
+    assert (model.C[lost][:, lost] != 0).any()                          # the full-data model is not changed
+    with warnings.catch_warnings():                                     # a second drop from the fold's sums
+        warnings.simplefilter("error")
+        two = n4w.drop(fold, [0, 1, 2], K_FACTORS, psi0=model.psi, rotate_to=model.lam, keep_sums=True)
+    assert (two.C[RARE] == 0).all() and two.info["n_constant"] == 8     # the rare gene was eligible in block 1 only
 
 
 # ----------------------------------------------------------------------------
