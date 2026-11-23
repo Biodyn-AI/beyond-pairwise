@@ -1,0 +1,15 @@
+arm,cell,cell_second,contrast,quantity,first,second,side,R,n,n_dropped,both,first_only,second_only,neither,rate_first,rate_second,mean_first,mean_second,difference,se,lo,hi,interval,mcnemar_p,mean,min,max,x
+PSI,psi030,,,n_mutual,,,,100,100,,,,,,,,,,,,,,,,45.0,45.0,45.0,
+PSI,psi030,,,psi_c,,,,100,100,,,,,,,,,,,,,,,,0.174,0.03,0.45,0
+PSI,psi030,k03_phi000,psi 0.3 vs paired M cell,M,observed:s1.kap100,observed:s1.kap100,,100,100,0,,,,,,,30.46,31.03,-0.57,0.7825437671304701,-2.122736608037742,0.9827366080377421,paired t,,,,,
+PSI,psi030,k03_phi000,psi 0.3 vs paired M cell,estimate,n4:s1.kstar.kap100.theta_m,n4:s1.kstar.kap100.theta_m,,100,100,0,,,,,,,0.07492017547474143,0.11350838582927132,-0.03858821035452992,0.022927636129285292,-0.08408161462028071,0.0069051939112208804,paired t,,,,,
+PSI,psi030,k03_phi000,psi 0.3 vs paired M cell,rejection,graph_null:s1.kap100.n1.m.b199,graph_null:s1.kap100.n1.m.b199,two-sided,100,100,0,100,0,0,0,1.0,1.0,,,0.0,,-0.03699349820698572,0.03699349820698572,Newcombe method 10,1.0,,,,
+PSI,psi030,k03_phi000,psi 0.3 vs paired M cell,rejection,graph_null:s1.kap100.n1.m.b199,graph_null:s1.kap100.n1.m.b199,upper,100,100,0,100,0,0,0,1.0,1.0,,,0.0,,-0.03699349820698572,0.03699349820698572,Newcombe method 10,1.0,,,,
+PSI,psi030,k03_phi000,psi 0.3 vs paired M cell,rejection,graph_null:s1.kap100.n1.m.b039,graph_null:s1.kap100.n1.m.b039,two-sided,100,100,0,100,0,0,0,1.0,1.0,,,0.0,,-0.03699349820698572,0.03699349820698572,Newcombe method 10,1.0,,,,
+PSI,psi030,k03_phi000,psi 0.3 vs paired M cell,rejection,graph_null:s1.kap100.n1.m.b039,graph_null:s1.kap100.n1.m.b039,upper,100,100,0,100,0,0,0,1.0,1.0,,,0.0,,-0.03699349820698572,0.03699349820698572,Newcombe method 10,1.0,,,,
+PSI,psi030,k03_phi000,psi 0.3 vs paired M cell,rejection,graph_null:s1.kap100.n1b.m.b199,graph_null:s1.kap100.n1b.m.b199,two-sided,100,100,0,100,0,0,0,1.0,1.0,,,0.0,,-0.03699349820698572,0.03699349820698572,Newcombe method 10,1.0,,,,
+PSI,psi030,k03_phi000,psi 0.3 vs paired M cell,rejection,graph_null:s1.kap100.n1b.m.b199,graph_null:s1.kap100.n1b.m.b199,upper,100,100,0,100,0,0,0,1.0,1.0,,,0.0,,-0.03699349820698572,0.03699349820698572,Newcombe method 10,1.0,,,,
+PSI,psi030,k03_phi000,psi 0.3 vs paired M cell,rejection,graph_null:s1.kap100.n1b.m.b039,graph_null:s1.kap100.n1b.m.b039,two-sided,100,100,0,100,0,0,0,1.0,1.0,,,0.0,,-0.03699349820698572,0.03699349820698572,Newcombe method 10,1.0,,,,
+PSI,psi030,k03_phi000,psi 0.3 vs paired M cell,rejection,graph_null:s1.kap100.n1b.m.b039,graph_null:s1.kap100.n1b.m.b039,upper,100,100,0,100,0,0,0,1.0,1.0,,,0.0,,-0.03699349820698572,0.03699349820698572,Newcombe method 10,1.0,,,,
+PSI,psi030,k03_phi000,psi 0.3 vs paired M cell,rejection,n4:s1.kstar.kap100.theta_m,n4:s1.kstar.kap100.theta_m,two-sided,100,100,0,3,9,16,72,0.12,0.19,,,-0.07,,-0.1702790584585111,0.030667136656428243,Newcombe method 10,0.2295229434967041,,,,
+PSI,psi030,k03_phi000,psi 0.3 vs paired M cell,rejection,n4:s1.kstar.kap100.theta_m,n4:s1.kstar.kap100.theta_m,upper,100,100,0,3,7,16,74,0.1,0.19,,,-0.09,,-0.18649089476676306,0.006147551402782489,Newcombe method 10,0.0931396484375,,,,

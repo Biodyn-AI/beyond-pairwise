@@ -974,6 +974,14 @@ complete and then writes no rule outcome (exit status 4) unless `--partial` is g
 ends `pilot`, `run` and `truth` after the replicate in hand. Tests of the C3 code (part of the default run):
 `python -m pytest -q tests/sagmb -k "motifs"`.
 
+The stored tables come from the complete run (1,490 Tier 1 and 450 Tier 2 datasets, no failed replicate):
+`sim_motifs_size_power.csv` (rejection rates of the graph nulls, N4, N4+R and N5), `sim_motifs_labels.csv`
+(label rates, coverage and interval diagnostics of arm A), `sim_motifs_bias.csv`, `sim_motifs_paired.csv`,
+`sim_motifs_psi.csv`, `sim_motifs_closure.csv` (closure test), `sim_motifs_provenance.csv` and
+`sim_motifs_diagnostics.csv`. The outcomes of the three C3 switching rules and of the coverage flag are in
+`sim_motifs_switch_outcomes.csv`, with their inputs in `sim_motifs_switch_inputs.csv`,
+`sim_motifs_switch_a4_labels.csv` and `sim_motifs_switch_vs.csv`.
+
 The reference values of the stage-2 tests come from the R package clubSandwich
 (`tests/sagmb/fixtures/cond_stage2/make_fixtures.R` writes `clubsandwich_cr2.json`; the tests read the JSON and
 need no R).
