@@ -12,7 +12,9 @@ the real-design inputs (made-up values; no data file is read):
 * the latent solve against a dense solve (with and without cycles), an O1 dataset rebuilt from its streams, the
   sample correlation against the population correlation of a small model;
 * O2: the detection equation, the library, the counts replayed from their stream, the log-normalised matrix, a
-  row of zeros, detection targets outside the bracket;
+  row of zeros, detection targets outside the bracket; datasets whose assigned detections include the ends of the
+  real pools (0.0037 and 0.9958) with library log-SDs of 0.673 (arm M) and 1.1 within a state (arm A); the
+  detection kernel at the size of the counts and at other sizes, and the one constant of the donor library factor;
 * arm A: composition, donors, blocks, libraries per state with the donor factor;
 * streams: the same labels give the same dataset whatever was drawn before, whatever the block size;
 * an N5 replicate: degrees, weights that move with their arcs, the order of the draws on its one stream;
@@ -455,6 +457,71 @@ def test_o2_detection_library_counts_and_normalisation():
     assert (de.info["alpha_high"], de.info["alpha_low"]) == (1, 1) and de.info["alpha_end_genes"].tolist() == [0, 5]
     assert de.alpha[0] == G.ALPHA_HIGH and de.alpha[5] == G.ALPHA_LOW and not de.counts[:, 5].any()
     assert np.allclose(np.delete(de.alpha, [0, 5]), np.delete(ds.alpha, [0, 5]))
+
+
+@pytest.mark.parametrize("arm", ["M", "A"])
+def test_o2_at_the_ends_of_the_real_pools_and_libraries(arm):
+    """Assigned detections that include the smallest and the largest value of the real pools (0.0037 and 0.9958)
+    with the widest libraries: log-SD 0.673 (arm M, pooled) and a within-state log-SD of 1.1 (arm A)."""
+    inputs, n, ends = make_inputs(), 2000, [0.0037, 0.9958]
+    inputs.det_tf = np.array(ends + [0.02, 0.3, 0.907])
+    inputs.det_target = np.array(ends + np.linspace(0.01, 0.99, 9).tolist())
+    inputs.L, inputs.sigma_l = 5125.0, 0.673
+    inputs.L_c, inputs.sigma_within = np.array([3074.0, 4168.0, 10543.0]), np.full(3, 1.1)
+    kind = dict(n_types=4) if arm == "M" else dict(arm="A", n_types=3, k_extra=1)
+    cell, parts = make_cell(n=n, n_tf=30, n_target=400, phi=0.5, **kind), make_parts(f"ends{arm}")
+    P = G.parameters(cell, parts, inputs)
+    assert set(ends) <= set(P.detection[:30]) and set(ends) <= set(P.detection[30:])       # both ends are assigned
+    ds = G.dataset(cell, P, parts, inputs, latent=True)
+    log_lib = np.log(ds.library)
+    if arm == "M":
+        assert abs(log_lib.std() - 0.673) < 0.04
+    else:                                                               # SD 1.1 within a state, times the donor factor
+        g = common.rng(parts.donors)
+        g.standard_normal((4, 2))                                       # the offsets come first
+        factor = np.exp(G.DONOR_LIBRARY_LOG_SD * g.standard_normal(4))
+        within = log_lib - np.log(inputs.L_c[ds.cell_type])
+        assert np.allclose(within, 1.1 * common.rng(parts.library).standard_normal(n) + np.log(factor)[ds.donor])
+        assert within.std() > 1.05
+    x = ds.latent.astype(np.float64)
+    mu = ds.library[:, None] * np.exp(ds.alpha + G.SLOPE * x)
+    residual = np.abs((1 - (G.NB_SIZE / (G.NB_SIZE + mu)) ** G.NB_SIZE).mean(axis=0) - P.detection)
+    assert residual.max() < 1e-9                                        # the detection equation, every gene
+    assert ds.info["alpha_low"] == ds.info["alpha_high"] == 0 and len(ds.info["alpha_end_genes"]) == 0
+    assert G.ALPHA_LOW < ds.alpha.min() and ds.alpha.max() < G.ALPHA_HIGH and ds.info["alpha_iterations"] < 20
+    assert all(np.isfinite(a).all() for a in (ds.X, ds.alpha, ds.library, ds.latent, ds.scores))
+    step = x * G.SLOPE                                                  # the counts in int64: no value lost in int32
+    step += ds.alpha
+    prob = G.NB_SIZE / (np.exp(step) * ds.library[:, None] + G.NB_SIZE)
+    assert np.array_equal(ds.counts, common.rng(parts.counts).negative_binomial(G.NB_SIZE, prob))
+    assert ds.counts.min() == 0 and ds.X.min() == 0 and np.array_equal(ds.X == 0, ds.counts == 0)
+    empty = ds.counts.sum(axis=1) == 0
+    assert ds.info["zero_cells"] == empty.sum() and not ds.X[empty].any()
+    found = (ds.counts > 0).mean(axis=0)
+    z = (found - P.detection) / np.sqrt(P.detection * (1 - P.detection) / n)
+    assert np.abs(z).max() < 5
+    assert found[P.detection == 0.9958].min() > 0.98 and found[P.detection == 0.0037].max() < 0.02
+
+
+def test_detection_kernel_takes_the_size_of_the_counts():
+    from sagmb.sim.motifs import inputs as real_inputs
+    assert G.DONOR_LIBRARY_LOG_SD is real_inputs.DONOR_LIBRARY_LOG_SD and G.DONOR_LIBRARY_LOG_SD == 0.2
+    assert G.NB_SIZE == 3 and not hasattr(G, "DONOR_LIB_SD")
+    g = common.rng(f"{T}.detect")
+    c, ea = np.exp(g.normal(0.0, 1.5, 500)), 0.37
+    t = 1 / (1 + c * ea)
+    for size in (G.NB_SIZE, 1.0, 4.0, 2.5):                             # whole sizes by products, others by a power
+        value, slope = G._detect(c, ea, size)
+        assert math.isclose(value, 1 - (t ** size).mean(), rel_tol=1e-13)
+        assert math.isclose(slope, (size * (1 - t) * t ** size).mean(), rel_tol=1e-13)
+    cube = t * t * t                                                    # size 3: the same products as before
+    assert G._detect(c, ea, 3.0)[0] == 1.0 - sum(cube.tolist()) / 500
+    x, lib = g.standard_normal((500, 40)).astype(np.float32), 5000 * np.exp(0.7 * g.standard_normal(500))
+    det = g.uniform(0.01, 0.99, 40)
+    for size in (G.NB_SIZE, 5.0, 1.5):                                  # the root solves the equation of its size
+        alpha, end, _ = G._alpha(x, lib, det, G.ALPHA_LOW, G.ALPHA_HIGH, G.ALPHA_TOL, G.ALPHA_ITER, G.SLOPE, size)
+        mu = lib[:, None] * np.exp(alpha + G.SLOPE * x.astype(np.float64))
+        assert np.abs((1 - (size / (size + mu)) ** size).mean(axis=0) - det).max() < 1e-10 and not end.any()
 
 
 def test_log_normalisation_keeps_a_row_of_zeros():

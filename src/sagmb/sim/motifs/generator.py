@@ -73,6 +73,7 @@ from scipy.sparse import csgraph
 from scipy.sparse.linalg import splu
 
 from sagmb import common
+from sagmb.sim.motifs.inputs import DONOR_LIBRARY_LOG_SD     # log-SD of the donor library factor, exp(N(0, 0.2^2))
 
 PARETO_SHAPE = 1.5
 HUB_FRACTION = Fraction(1, 10)      # the ceil(0.1 |T|) largest propensities carry s_hub
@@ -88,8 +89,8 @@ RADIUS_MAX = 0.8                    # spectral radius allowed for the TF-TF bloc
 TYPE_RATIO = Fraction(3, 5)         # type shares proportional to 0.6^c
 TYPE_MEAN, TYPE_SD = 2.0, 0.5
 LOAD_P, LOAD_LOW, LOAD_HIGH, LOAD_POSITIVE = 0.3, 0.3, 0.8, 0.8
-DONOR_SD, DONOR_LIB_SD = 0.3, 0.2
-SLOPE, NB_SIZE, SCALE = 0.7, 3.0, 1e4
+DONOR_SD = 0.3                      # SD of a donor offset; the library factor has DONOR_LIBRARY_LOG_SD (inputs)
+SLOPE, NB_SIZE, SCALE = 0.7, 3.0, 1e4   # NB_SIZE: the one size of the counts and of the detection equation
 ALPHA_LOW, ALPHA_HIGH, ALPHA_TOL, ALPHA_ITER = -30.0, 0.0, 1e-12, 200
 CHUNK = 1 << 22                     # entries of the (rows, p) blocks in which the latent and the counts are drawn
 DATASET_PARTS = ("cells", "programs", "donors", "library", "latent", "counts")
@@ -316,15 +317,26 @@ def _standardise(x):
 
 @njit(cache=True)
 def _detect(c, ea, size):
-    """Mean over the cells of P(y > 0) = 1 - (1 + c_i e^alpha)^-size, and its derivative in alpha (size = 3)."""
+    """Mean over the cells of P(y > 0) = 1 - (1 + c_i e^alpha)^-size, and its derivative in alpha.
+
+    ``size`` is the size of the negative binomial counts (the caller passes ``NB_SIZE``).  A whole size is raised
+    by repeated multiplication (size 3: t t t), any other by ``**``.
+    """
     n = c.shape[0]
+    k = int(size)
+    whole = k >= 1 and k == size
     s = 0.0
     d = 0.0
     for i in range(n):
         t = 1.0 / (1.0 + c[i] * ea)
-        t3 = t * t * t
-        s += t3
-        d += (1.0 - t) * t3
+        if whole:
+            tp = t
+            for _ in range(k - 1):
+                tp *= t
+        else:
+            tp = t ** size
+        s += tp
+        d += (1.0 - t) * tp
     return 1.0 - s / n, size * d / n
 
 
@@ -828,7 +840,7 @@ def _draw(cell, params: Params, inputs, n: int | None, gens: dict, counts: bool,
         scores[:, kt:] = gens["programs"].standard_normal((n, k_extra))
     if arm_a:
         offsets = DONOR_SD * gens["donors"].standard_normal((n_donors, kt))
-        lib_donor = np.exp(DONOR_LIB_SD * gens["donors"].standard_normal(n_donors))
+        lib_donor = np.exp(DONOR_LIBRARY_LOG_SD * gens["donors"].standard_normal(n_donors))
         scores[:, :kt] += offsets[donor]
 
     # libraries
