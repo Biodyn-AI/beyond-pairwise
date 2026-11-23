@@ -71,6 +71,19 @@ src/sagmb/
   sim/cond/s4a.py, s4b.py, s5.py, s6.py   the scenarios with their own generator or analysis
   sim/cond/rules.py    the three C1 switching rules as functions of the simulation tables
   sim/cond/run.py, __main__.py   command line of the C1 simulation
+  motifs/streams.py    C3: labels of every method draw (application and simulation forms)
+  motifs/graph.py, scores.py   C3: candidate pairs, edge budget, triangle and dyad statistics; scores S1 and S2
+  motifs/swaps.py      C3: swap chains of the graph nulls N1, N1b, N3, N3b, Monte Carlo p-values, mixing rule
+  motifs/copula.py, k_choice.py   C3: latent correlation by the zero-inflated bridge, factoring, the choice of k
+  motifs/n4.py, n4w.py, n4r.py   C3: the copula k-factor null N4, its within-block form, the null with regulation
+  motifs/jackknife.py, labels.py   C3: donor-jackknife variance and interval, the four labels
+  motifs/closure.py, size_formula.py   C3: the triangle-closure test; analytic triangle expectations
+  motifs/pipeline.py   C3: the analysis of one dataset as composable blocks
+  sim/motifs/design.py, inputs.py   the cells of the C3 simulation; its real-design inputs
+  sim/motifs/generator.py, dsep.py, truth.py   known-truth datasets, d-separation and provenance, true values
+  sim/motifs/replicate.py, tables.py   the method list of each arm on one replicate; the summary tables
+  sim/motifs/rules.py  the three C3 switching rules and the coverage flag as functions of the simulation tables
+  sim/motifs/run.py, __main__.py   command line of the C3 simulation
   sim/intervals.py     Monte Carlo intervals of shared.mc_interval, its count tables, half-up decimal rounding
   sim/c4_model.py      C4 operating-characteristic model shared by register entries 10-13 of sim.switch_register
   sim/design_thresholds.py design-threshold checks of sim.replicate_policy (D)
@@ -934,6 +947,32 @@ cd repo && PYTHONPATH=src python -m pytest -q tests/sagmb/test_design_sets.py te
 
 With `-m data` the last command also compares the values that the F1 keys print (set sizes, library
 quantities, quantiles) with the pinned inputs.
+
+The C3 simulation (keys `sim.motifs_*`; outputs under `../outputs/sagmb/sim/motifs/`, summary tables
+`data/sagmb/tables/sim_motifs_*.csv`). The decision rows whose ids begin `int_c3_` and `dev_c3_` state how the
+code reads the keys and where it departs from them. Every command can be given again after an interruption.
+
+```bash
+cd repo && export PYTHONPATH=src
+python -m sagmb.sim.motifs inputs                # the real-design inputs table (inputs --check compares)
+python -m sagmb.sim.motifs pilot                 # PIT pilot of each Tier 1 cell on its timing-only dataset
+python -m sagmb.sim.motifs run --shard 0/2       # first process
+python -m sagmb.sim.motifs run --shard 1/2       # second process
+python -m sagmb.sim.motifs status                # at any time
+python -m sagmb.sim.motifs timing                # recorded cost per arm and the Tier 2 condition
+python -m sagmb.sim.motifs pilot --tier 2        # Tier 2 (arm O1), if it runs
+python -m sagmb.sim.motifs run --tier 2 --shard 0/2
+python -m sagmb.sim.motifs run --tier 2 --shard 1/2
+python -m sagmb.sim.motifs truth --shard 0/2     # true values at the realised k, after the replicates
+python -m sagmb.sim.motifs truth --shard 1/2
+python -m sagmb.sim.motifs tables                # tables, then the three rules (tables --tier 1 without Tier 2)
+```
+
+`run --limit N` stores only the first N replicates of each selected cell, and `--root <folder>/sim/motifs` keeps
+a trial run with its tables in a folder of its own. `tables` lists the cells and true values that are not
+complete and then writes no rule outcome (exit status 4) unless `--partial` is given. A file `STOP` in the root
+ends `pilot`, `run` and `truth` after the replicate in hand. Tests of the C3 code (part of the default run):
+`python -m pytest -q tests/sagmb -k "motifs"`.
 
 The reference values of the stage-2 tests come from the R package clubSandwich
 (`tests/sagmb/fixtures/cond_stage2/make_fixtures.R` writes `clubsandwich_cr2.json`; the tests read the JSON and
