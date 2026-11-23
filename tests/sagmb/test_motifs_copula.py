@@ -10,6 +10,8 @@
   Hermite rule at small rho, the recovery of a known latent correlation from zero-inflated copula data;
 * principal-axis factoring against a dense implementation written here (loops for the start Psi): an exact factor
   model, a Heywood case, non-positive eigenvalues, a fit that stops at 30 iterations, k = 0, repeated calls;
+* the Lanczos solver of the fit and of k_hat against the dense solver on a latent correlation far from positive
+  semi-definite (a block of sparse genes with most of its pairs at the -0.99 clip);
 * the Procrustes rotation against ``scipy.linalg.orthogonal_procrustes``; the residual correlation against a loop.
 
 Run: ``cd repo && python -m pytest -q tests/sagmb/test_motifs_copula.py``
@@ -26,6 +28,7 @@ from scipy.special import ndtri
 
 from sagmb.common import rng
 from sagmb.motifs import copula as C
+from sagmb.motifs import k_choice as K
 
 
 def g_of(z: np.ndarray, pi: float) -> np.ndarray:
@@ -428,6 +431,34 @@ def test_factor_counts_non_positive_eigenvalues_and_stops_at_30():
     noisy = np.corrcoef(gen.standard_normal((50, 40)).T)
     slow = assert_matches_reference(noisy, 10)
     assert slow.iterations == 30 and not slow.converged
+
+
+def test_factor_and_k_hat_on_an_indefinite_latent_correlation():
+    """A latent correlation far from positive semi-definite, as zero-inflated data give it: four factors on 240
+    genes and a block of 120 sparse genes with 60% of its pairs at the -0.99 clip and noise elsewhere.  The fit
+    (``eigsh``) against the same iteration with ``numpy.linalg.eigh``, at the true k and above it; k_hat and its 51
+    eigenvalues against the dense solver."""
+    gen = rng("test.motifs_copula.indefinite")
+    p_dense, p_sparse, k_true = 240, 120, 4
+    p = p_dense + p_sparse
+    lam = np.zeros((p, k_true))
+    lam[np.arange(p_dense), np.arange(p_dense) % k_true] = gen.uniform(0.4, 0.7, p_dense)
+    rho = lam @ lam.T + 0.03 * gen.standard_normal((p, p))
+    at_clip = gen.random((p_sparse, p_sparse)) < 0.6
+    rho[p_dense:, p_dense:] = np.where(at_clip, -0.99, 0.15 * gen.standard_normal((p_sparse, p_sparse)))
+    rho = np.triu(rho, 1)
+    rho = np.clip(rho + rho.T, -0.99, 0.99)
+    np.fill_diagonal(rho, 1.0)
+    rho = rho.astype(np.float32)
+    dense = np.linalg.eigh(rho.astype(np.float64))[0][::-1]
+    assert dense[-1] < -50 and 15 < dense[0] < 25 and np.count_nonzero(dense < 0) > 50
+    assert np.mean(rho[np.triu_indices(p, 1)] == np.float32(-0.99)) > 0.05
+    for k in (4, 12, 25):                                                          # same iterations, Psi and counts
+        fit = assert_matches_reference(rho, k)
+        assert np.all(np.isfinite(fit.lam)) and (fit.n_heywood > 0) == (k > k_true)
+    k_hat, mu = K.eigen_ratio(rho)
+    np.testing.assert_allclose(mu, dense[:51], atol=1e-9)
+    assert k_hat == 1 + int(np.argmax([dense[k - 1] / dense[k] for k in range(1, 51)])) == k_true
 
 
 def test_factor_k0():

@@ -5,7 +5,8 @@
 * libraries, pooling and the within-state SD against closed forms; detection pools, E_ref and the hub share on a
   hand-made gene table and reference list, the hub share by a second route;
 * ``build`` on a hand-made source folder, field by field, and the table: exact round trip, identical bytes on a
-  second write, refused edits;
+  second write, refused edits (rows added, dropped or moved; a derived row, or a row that another one derives
+  from, changed by 1e-6 relative or more), and a derived row changed in its last digit, which is read as written;
 * on the committed design tables (default run): every value that ``sim.motifs_real_design_inputs`` and
   ``motifs.cells`` print for the subsample, the arm-A composition and the libraries;
 * synthetic inputs: shapes, order rules, determinism;
@@ -33,6 +34,7 @@ from sagmb.sim.motifs import inputs as I
 
 KEY = PRESPECIFIED["sim"]["motifs_real_design_inputs"]
 CELLS = PRESPECIFIED["motifs"]["cells"]
+GENERATOR = PRESPECIFIED["sim"]["motifs_generator"]
 # state as the key writes it (the tables add a comma), arm-A count, share, L_c and sigma_c as printed
 PRINTED = (("CD8-positive alpha-beta T cell", 868, "0.2167", "3,759", "0.498"),
            ("CD4-positive alpha-beta T cell", 755, "0.1888", "4,168", "0.569"),
@@ -143,7 +145,10 @@ def test_libraries_pooling_and_within_state_sd():
     assert sigma_l == pytest.approx(math.sqrt(0.75 * 0.09 + 0.25 * 0.81), rel=1e-14)
     sd = I.within_state_sd([0.5, 0.2, 0.1, 0.21])
     assert sd.tolist() == pytest.approx([math.sqrt(0.21), 0.05, 0.05, math.sqrt(0.21 ** 2 - 0.04)], rel=1e-14)
-    assert all(math.hypot(sd[i], 0.2) == pytest.approx(c) for i, c in ((0, 0.5), (3, 0.21)))   # with the donor factor
+    # with the donor library factor of the generator, whose log-SD is this module's one constant
+    assert I.DONOR_LIBRARY_LOG_SD == 0.2 and "donor library factor exp(N(0, 0.2^2))" in GENERATOR
+    assert I.WITHIN_FLOOR == 0.05 and "sqrt(max(sigma_c^2 - 0.2^2, 0.05^2))" in KEY
+    assert all(math.hypot(sd[i], I.DONOR_LIBRARY_LOG_SD) == pytest.approx(c) for i, c in ((0, 0.5), (3, 0.21)))
 
 
 def gene_table() -> pd.DataFrame:
@@ -239,6 +244,13 @@ def test_build_from_a_source_folder_field_by_field(small):
         I.build(small)
 
 
+def set_value(t: pd.DataFrame, quantity: str, value: str) -> pd.DataFrame:
+    """The table with the value of the last row of a quantity replaced."""
+    out = t.copy()
+    out.loc[out.index[out["quantity"] == quantity][-1], "value"] = value
+    return out
+
+
 def test_table_round_trip_is_exact_and_refuses_edits(small, tmp_path):
     for x in (I.build(small), I.synthetic(1, n_tf=30, n_target=50, n_donors=4, n_states=3)):
         p = I.write(x, tmp_path / "out" / "t.csv")
@@ -261,7 +273,8 @@ def test_table_round_trip_is_exact_and_refuses_edits(small, tmp_path):
         assert hub["sha256"].split("; ") == [x.sources[3][2], x.sources[0][2]]
         arm_a = t[t["quantity"] == "arm_a_count"]
         assert arm_a["value"].astype(int).sum() == I.N_ARM_A == D.cell("A", "A1").n
-        edits = {"a derived row": t.assign(value=t["value"].where(t["quantity"] != "arm_a_count", "1")),
+        edits = {"the arm-A counts": t.assign(value=t["value"].where(t["quantity"] != "arm_a_count", "1")),
+                 "a subsample count": set_value(t, "subsample_count", "1"), "a pool size": set_value(t, "n_tf", "1"),
                  "a row less": t.iloc[:-1], "a row more": pd.concat([t, t.iloc[[0]]]),
                  "reordered": pd.concat([t.iloc[[1, 0]], t.iloc[2:]]), "a column less": t.drop(columns="sha256"),
                  "no shares": t[t["quantity"] != "state_share"], "no L": t[t["quantity"] != "L"]}
@@ -269,6 +282,43 @@ def test_table_round_trip_is_exact_and_refuses_edits(small, tmp_path):
             bad.to_csv(tmp_path / "bad.csv", index=False, lineterminator="\n")
             with pytest.raises(ValueError):
                 I.read(tmp_path / "bad.csv")
+        # a derived row follows from the rows it derives from within a relative 1e-9: an edit of such a row by
+        # 1e-6 relative or more, or of a row that another one derives from, is refused by the recomputation
+        derived = {"n_hub": set_value(t, "n_hub", str(x.n_hub + 1)),
+                   "sigma_c": set_value(t, "sigma_c", "0.75"),                  # sigma_within and sigma_l follow
+                   "L_c": set_value(t, "L_c", "5000.0"),                        # L follows
+                   "n_hub_pairs": set_value(t, "n_hub_pairs", str(x.n_hub_pairs - 1))}      # s_hub follows
+        float_rows = {"L": "L", "sigma_l": "sigma_l", "sigma_within": "sigma_within", "state_share": "state_shares",
+                      "s_hub": "s_hub"}                                         # quantity -> field of the object
+        for quantity in float_rows:
+            v = float(t.loc[t["quantity"] == quantity, "value"].iloc[-1])
+            for name, factor in (("by half", 1.5), ("up 1e-6", 1 + 1e-6), ("down 1e-6", 1 - 1e-6)):
+                derived[f"{quantity} {name}"] = set_value(t, quantity, I.fmt(factor * v))
+        for name, bad in derived.items():
+            bad.to_csv(tmp_path / "bad.csv", index=False, lineterminator="\n")
+            with pytest.raises(ValueError, match="does not follow from the rows it derives from"):
+                I.read(tmp_path / "bad.csv")
+        # the last digit of a derived row may differ (another C library): the table is read, with its own value
+        for quantity, field in float_rows.items():
+            v = float(t.loc[t["quantity"] == quantity, "value"].iloc[-1])
+            for other in (math.nextafter(v, math.inf), math.nextafter(v, 0.0), v * (1 + 1e-12)):
+                edited = set_value(t, quantity, I.fmt(other))
+                edited.to_csv(tmp_path / "close.csv", index=False, lineterminator="\n")
+                z = I.read(tmp_path / "close.csv")
+                assert np.ravel(getattr(z, field))[-1] == other != v and not z.equals(x)
+                assert I.rows(z).equals(edited)                                # written back as it was read
+        want = I.derived_values(x)                  # on the platform that wrote the table the rows are exact
+        assert set(want) == {"state_share", "sigma_within", "L", "sigma_l", "n_hub", "s_hub"}
+        assert all([float(v) for v in t.loc[t["quantity"] == q, "value"]] == v for q, v in want.items())
+    assert (I.DERIVED_REL_TOL, I.DERIVED_ABS_TOL) == (1e-9, 1e-12)
+    zero = dataclasses.replace(x, n_hub_pairs=0, s_hub=0.0)        # a derived value at zero: the absolute tolerance
+    t = pd.read_csv(I.write(zero, tmp_path / "zero.csv"), dtype=str, keep_default_na=False)
+    assert I.read(tmp_path / "zero.csv").equals(zero)
+    set_value(t, "s_hub", "1e-13").to_csv(tmp_path / "close.csv", index=False, lineterminator="\n")
+    assert I.read(tmp_path / "close.csv").s_hub == 1e-13
+    set_value(t, "s_hub", "1e-09").to_csv(tmp_path / "bad.csv", index=False, lineterminator="\n")
+    with pytest.raises(ValueError, match="does not follow from the rows it derives from"):
+        I.read(tmp_path / "bad.csv")
     assert not x.equals(I.synthetic(2, n_tf=30, n_target=50, n_donors=4, n_states=3))
     assert [I.fmt(v) for v in (3, np.int64(4), 3759.0, 0.1 + 0.2, np.float64(1e-17))] == \
         ["3", "4", "3759.0", "0.30000000000000004", "1e-17"]

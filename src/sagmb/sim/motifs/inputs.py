@@ -29,7 +29,8 @@ The table (:func:`rows`, :func:`write`, :func:`read`) is long, one row per value
 ``value`` (an integer as an integer, a float in shortest round-trip decimal), ``source``, ``sha256`` (several files
 joined by '; ') and ``derivation``.  The detection pools are written in full, one row per gene of U, so the table
 alone fixes the generator inputs; :func:`read` rebuilds the same object and refuses a table that :func:`rows`
-would not write.
+would not write, or in which a derived row does not follow, within a relative 1e-9, from the rows it derives
+from (:func:`derived_values`).
 
 Readings, where the texts are silent: states keep the names of the design tables (with their commas) and are
 listed in the order in which the key prints them, by decreasing subsample count (ties by name); donors are listed
@@ -58,12 +59,18 @@ STRATUM = "3p"                          # 10x 3' v3 (motifs.cells)
 N_SUBSAMPLE = 20_000                    # cells of the immune C3 subsample (motifs.cells)
 N_ARM_A = 4_000                         # cells of an arm-A dataset (sim.motifs_tier1)
 IQR_DIVISOR = 1.349                     # sigma_c = ln(q75 / q25) / 1.349
-DONOR_LOG_SD = 0.2                      # log-SD of the donor library factor of sim.motifs_generator
+# log-SD of the donor library factor exp(N(0, 0.2^2)) of sim.motifs_generator; the generator and the arm-A
+# within-state SD below use this one value, so that the within-state variance of the log library is sigma_c^2
+DONOR_LIBRARY_LOG_SD = 0.2
 WITHIN_FLOOR = 0.05                     # floor of the arm-A within-state log-SD
 HUB_FRACTION = Fraction(1, 10)          # the hub TFs are the ceil(0.1 |T|) TFs with the largest E_ref degree
 U_COLUMN = "in_U_10pct"                 # membership of U at universe detection 0.10
 GENE_COLUMNS = ["col", "ensembl_id", "symbol", "feature_name", "is_tf", U_COLUMN, "detection"]
 TABLE_NAME = "sim_motifs_inputs.csv"
+# a derived row of the table may differ from its recomputed value by this much (relative; absolute at zero): the
+# last digits of log, exp and pow are not the same in every C library, and the table is read on other platforms
+DERIVED_REL_TOL = 1e-9
+DERIVED_ABS_TOL = 1e-12
 COLUMNS = ("quantity", "ensembl_id", "is_tf", "donor", "state", "value", "source", "sha256", "derivation")
 ROLES = ("genes", "libraries", "blocks", "reference", "universe")       # the files read, in the order of sources
 SOURCE_JOIN = "; "
@@ -261,8 +268,10 @@ def state_libraries(libraries: pd.DataFrame, dataset: str = DATASET) -> pd.DataF
 
 def within_state_sd(sigma_c) -> np.ndarray:
     """The arm-A within-state log-SD sqrt(max(sigma_c^2 - 0.2^2, 0.05^2)): with the donor library factor
-    exp(N(0, 0.2^2)) the within-state variance of the log library is sigma_c^2."""
-    return np.array([math.sqrt(max(float(s) ** 2 - DONOR_LOG_SD ** 2, WITHIN_FLOOR ** 2)) for s in sigma_c])
+    exp(N(0, 0.2^2)) the within-state variance of the log library is sigma_c^2 (``DONOR_LIBRARY_LOG_SD``,
+    ``WITHIN_FLOOR``)."""
+    return np.array([math.sqrt(max(float(s) ** 2 - DONOR_LIBRARY_LOG_SD ** 2, WITHIN_FLOOR ** 2))
+                     for s in sigma_c])
 
 
 def pooled_library(L_c, sigma_c, shares) -> tuple[float, float]:
@@ -462,7 +471,8 @@ def rows(inp: Inputs) -> pd.DataFrame:
             ("L_c", inp.L_c, "lib_decontx_nondom_median of the 10x 3' row of the state"),
             ("sigma_c", inp.sigma_c, f"ln(lib_decontx_nondom_q75 / lib_decontx_nondom_q25) / {IQR_DIVISOR} of the "
                                      "10x 3' row of the state"),
-            ("sigma_within", inp.sigma_within, f"arm A: sqrt(max(sigma_c^2 - {DONOR_LOG_SD}^2, {WITHIN_FLOOR}^2))")):
+            ("sigma_within", inp.sigma_within,
+             f"arm A: sqrt(max(sigma_c^2 - {DONOR_LIBRARY_LOG_SD}^2, {WITHIN_FLOOR}^2))")):
         for state, v in zip(inp.states, values):
             add(quantity, v, derivation, state=state)
     weights = f"weighted by the shares of the {n_states} states in the C3 subsample"
@@ -511,10 +521,37 @@ def _same_table(a: pd.DataFrame, b: pd.DataFrame) -> bool:
             and bool((a.to_numpy(dtype=object) == b.to_numpy(dtype=object)).all()))
 
 
+def derived_values(inp: Inputs) -> dict[str, list[float]]:
+    """The values of the rows that follow from other rows of the table, recomputed from those rows:
+    ``state_share`` from the subsample counts, ``sigma_within`` from sigma_c, ``L`` and ``sigma_l`` from L_c,
+    sigma_c and those shares, ``n_hub`` from the number of TFs in the pool and ``s_hub`` from n_hub_pairs and
+    n_ref_pairs; each by the function and in the arithmetic that :func:`build` uses."""
+    counts = inp.subsample_counts
+    if counts.sum() <= 0 or inp.n_ref_pairs <= 0:
+        raise ValueError("the subsample needs cells and E_ref needs pairs")
+    shares = counts.sum(axis=0) / counts.sum()
+    L, sigma_l = pooled_library(inp.L_c, inp.sigma_c, shares)
+    return {"state_share": [float(v) for v in shares],
+            "sigma_within": [float(v) for v in within_state_sd(inp.sigma_c)],
+            "L": [L], "sigma_l": [sigma_l],
+            "n_hub": [math.ceil(HUB_FRACTION * len(inp.tf_ids))],
+            "s_hub": [inp.n_hub_pairs / inp.n_ref_pairs]}
+
+
 def read(path: Path | None = None) -> Inputs:
-    """The inputs from the table alone (default: :func:`table_path`).  A table that :func:`rows` would not write
-    from the object read (other columns, an unknown or missing quantity, a derived row that does not follow from
-    the others) is refused."""
+    """The inputs from the table alone (default: :func:`table_path`).
+
+    Refused: a table that :func:`rows` would not write from the object read (other columns, an unknown or missing
+    quantity, rows added, dropped or out of place, pool sizes or arm-A counts that differ from those of the
+    detection rows and of the subsample counts), and a table in which a row of ``state_share``, ``sigma_within``,
+    ``L``, ``sigma_l``, ``n_hub`` or ``s_hub`` differs from the value recomputed from the rows it derives from
+    (:func:`derived_values`) by more than a relative ``DERIVED_REL_TOL`` = 1e-9 (an absolute ``DERIVED_ABS_TOL``
+    = 1e-12 for a value at zero).  The tolerance is there for the last digits of log, exp and pow, which differ
+    between C libraries, so that a table written on one platform is read on another; the object always holds
+    the values of the table, never the recomputed ones.  The values that come from the real files (detections,
+    L_c, sigma_c, the subsample counts, n_hub_pairs, n_ref_pairs) and the order of the state rows and of the gene
+    rows are taken as written.
+    """
     path = Path(path) if path is not None else table_path()
     t = pd.read_csv(path, dtype=str, keep_default_na=False)
     if tuple(t.columns) != COLUMNS:
@@ -569,6 +606,11 @@ def read(path: Path | None = None) -> Inputs:
                  sources=tuple(files[r] for r in ROLES))
     if not _same_table(rows(out), t):
         raise ValueError(f"{path.name} is not the table of the inputs it holds (rows changed, added or reordered)")
+    for quantity, want in derived_values(out).items():
+        for text, value in zip(by[quantity]["value"], want):
+            if not math.isclose(float(text), value, rel_tol=DERIVED_REL_TOL, abs_tol=DERIVED_ABS_TOL):
+                raise ValueError(f"{path.name}: a row of {quantity!r} holds {text}, which does not follow from the "
+                                 f"rows it derives from ({fmt(value)})")
     return out
 
 

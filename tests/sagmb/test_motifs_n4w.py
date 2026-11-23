@@ -288,17 +288,23 @@ def test_replicate_scores_use_block_thresholds_exact_ranks_and_the_observed_elig
     low = (obs.W < floor) & (S > 0) & pairs
     assert low.sum() > 5 and (S_high[low] == 0).all()
     np.testing.assert_array_equal(S_high[(obs.W >= floor) & pairs], S[(obs.W >= floor) & pairs])
-    # another eligibility: the entries that obs drops are not read
-    fewer = obs.elig.copy()
-    fewer[:7, 3] = False
-    W2, W_min2, _ = scores.s2_weights(obs.n_b, fewer, N_TF)
-    S_fewer, _ = n4w.replicate_scores(model, F, E, N_TF, obs._replace(elig=fewer, W=W2, W_min=W_min2))
-    want2 = slow_s2(V, model.starts, fewer, N_TF, W2, W_min2)
-    want2[:, excluded] = 0.0
-    np.testing.assert_allclose(S_fewer[pairs], want2[pairs], atol=1e-4)
-    assert np.abs(S_fewer - S)[pairs].max() > 1e-3
-    with pytest.raises(ValueError):
+    # obs must belong to the cells of the model: the same blocks and the same eligibility table
+    np.testing.assert_array_equal(obs.elig, model.elig)
+    with pytest.raises(ValueError, match="blocks"):
         n4w.replicate_scores(model, F, E, N_TF, obs._replace(ids=obs.ids + 1))
+    fewer = obs.elig.copy()
+    fewer[:7, 3] = False                                                # same shape, other values
+    W2, W_min2, _ = scores.s2_weights(obs.n_b, fewer, N_TF)
+    with pytest.raises(ValueError, match="eligibility"):
+        n4w.replicate_scores(model, F, E, N_TF, obs._replace(elig=fewer, W=W2, W_min=W_min2))
+    X2 = X.copy()                                                       # other data with the same block sizes
+    X2[block == 4, 2] = 0.0
+    other = scores.s2(X2, block, N_TF)
+    np.testing.assert_array_equal(other.ids, model.ids), np.testing.assert_array_equal(other.n_b, model.n_b)
+    assert other.elig.shape == model.elig.shape and (other.elig != model.elig).sum() == 1
+    keys = graph.tie_keys(st.tie_key(), N_TF, P)
+    with pytest.raises(ValueError, match="eligibility"):
+        n4w.replicate(model, F, E, N_TF, keys, [30], other)
 
 
 def test_replicate_statistics_and_a_fold(data):

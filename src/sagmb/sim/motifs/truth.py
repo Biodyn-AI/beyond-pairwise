@@ -39,6 +39,12 @@ process for all its units: its latent correlation, tie keys and, for S2, its wit
 20 to 40 MB) and the expression matrix is dropped at once; one large dataset is kept at a time, so
 :func:`shard` gives all units of a large dataset to one process.  :func:`assemble` reads the files of a cell.
 
+Unfinished truths.  A truth is a truth only when every unit that the design gives it is there: all generator
+batches (200 datasets in arm A, 50 for a replicate of arm M) and a unit of every large dataset of the cell at the
+row's k and score (two, four in A4, one in arm M), each with its 200 N4 datasets.  :func:`assemble` marks each row
+in the column ``complete``; in a row that is not complete the truth, its Monte Carlo error and its lower limit are
+NaN, while the terms computed so far and their counts stay.  :func:`incomplete` lists such rows with what they lack.
+
 Readings, where the texts are silent:
 
 * A zero triangle count enters a mean as 0 and has no log: it is counted (``n_zero``) and the mean of logs is taken
@@ -90,7 +96,8 @@ TABLE_COLUMNS = ("arm", "cell", "rep", "score", "kappa", "k", "statistic", "trut
                  "n4_se", "mc_error", "lower", "n_big", "n4_sd", "gen_log_mean", "gen_log_mean_se", "gen_mean_log",
                  "gen_mean_log_se", "n4_log_mean", "n4_log_mean_se", "n4_mean_log", "n4_mean_log_se",
                  "truth_log_mean", "truth_mean_log", "gen_n", "gen_n_zero", "gen_n_undefined", "n4_n", "n4_n_zero",
-                 "n4_n_undefined", "flagged", "ranks")
+                 "n4_n_undefined", "flagged", "ranks", "complete")
+INCOMPLETE_COLUMNS = TABLE_COLUMNS[:7] + ("gen_datasets", "gen_planned", "n_big", "big_planned", "missing")
 _INT_COLUMNS = ("rep", "big", "k", "iterations", "n_heywood", "n_nonpositive")
 
 
@@ -620,7 +627,57 @@ def terms(root, cell) -> pd.DataFrame:
     return t[list(TERM_COLUMNS)]
 
 
-def assemble(root, cell) -> pd.DataFrame:
+def _shortfall(gen_have: int, n4_have: Mapping[int, int], size: Sizes, bigs: Sequence[int]) -> list[str]:
+    """What a truth lacks against its design, as phrases; empty when it is complete: ``size.n_gen`` generator
+    datasets (all batches), a unit of every large dataset of ``bigs`` at the row's k and score, each with its
+    ``size.n_n4`` N4 datasets, and no dataset outside the design.  ``gen_have``: the generator datasets present;
+    ``n4_have``: large dataset -> its N4 datasets present."""
+    out = []
+    if gen_have != size.n_gen:
+        out.append(f"generator datasets: {gen_have} of {size.n_gen}")
+    absent = [j for j in bigs if j not in n4_have]
+    if absent:
+        out.append(f"large datasets without a unit: {', '.join(str(j) for j in absent)} (of {len(bigs)})")
+    for j in sorted(n4_have):
+        if j not in bigs:
+            out.append(f"large dataset {j} is not in the design")
+        elif n4_have[j] != size.n_n4:
+            out.append(f"large dataset {j}: {n4_have[j]} of {size.n_n4} N4 datasets")
+    return out
+
+
+def _assembled(root, cell, size: Sizes | None) -> tuple[pd.DataFrame, list[tuple]]:
+    """The table of :func:`assemble` and, for each of its rows, (generator datasets present, generator datasets
+    planned, large datasets planned, what the row lacks)."""
+    t = terms(root, cell)
+    rows, notes = [], []
+    if len(t):
+        size = sizes(cell) if size is None else size
+        bigs = tuple(design.truth_big(cell))
+        t = t.assign(**{c: t[c].fillna(-1).astype(np.int64) for c in ("rep", "big", "k")})
+        n4_rows = t[t["source"] == "n4"]
+        keys = n4_rows[["rep", "score", "kappa", "k"]].drop_duplicates().itertuples(index=False, name=None)
+        for rep, score, kappa, k in keys:
+            same = (t["rep"] == rep) & (t["score"] == score) & (t["kappa"] == kappa)
+            for statistic, quantity, form in STATISTICS:
+                gen = t[same & (t["source"] == "gen") & (t["quantity"] == quantity)]
+                big = t[same & (t["source"] == "n4") & (t["k"] == k) & (t["quantity"] == quantity)].sort_values("big")
+                gen_have = int((gen["n"] + gen["n_undefined"]).sum())            # every dataset of the files
+                n4_have = {int(j): int(n) for j, n in zip(big["big"], big["n"] + big["n_undefined"])}
+                lacks = _shortfall(gen_have, n4_have, size, bigs)
+                rows.append((cell.arm, cell.name, rep, score, kappa, k, statistic)
+                            + _truth_row(gen.iloc[0] if len(gen) else None, big, form, not lacks))
+                notes.append((gen_have, size.n_gen, len(bigs), "; ".join(lacks)))
+    out = pd.DataFrame(rows, columns=list(TABLE_COLUMNS))
+    out["rep"] = _missing(out["rep"]) if len(out) else pd.array([], dtype="Int64")
+    for c in ("k", "n_big", "gen_n", "gen_n_zero", "gen_n_undefined", "n4_n", "n4_n_zero", "n4_n_undefined"):
+        out[c] = out[c].astype(np.int64)
+    for c in ("flagged", "complete"):
+        out[c] = out[c].astype(bool)
+    return out, notes
+
+
+def assemble(root, cell, size: Sizes | None = None) -> pd.DataFrame:
     """The truths of a cell from its finished units: one row per (rep or blank, score, kappa, k, statistic),
     columns ``TABLE_COLUMNS``.
 
@@ -635,33 +692,44 @@ def assemble(root, cell) -> pd.DataFrame:
     ``n4_mean_log``, each with ``_se``) and the truths with both terms in one form (``truth_log_mean``,
     ``truth_mean_log``).  ``gen_n``, ``n4_n``: the datasets with a value in each term (``n4_n`` summed over the
     large datasets), ``*_n_zero`` those with a zero count and ``*_n_undefined`` those without a ratio; ``flagged``:
-    one of the four counts is not 0.  ``ranks``: the ranking method of the N4 datasets.  The table holds a row
-    for every k with a finished N4 unit; a term whose units are missing is NaN.
+    one of the four counts is not 0.  ``ranks``: the ranking method of the N4 datasets.
+
+    ``complete``: True only when every unit that the design gives the row is there: all generator datasets of its
+    score and budget (``n_gen`` of the sizes: 200 in arm A, 50 for a replicate of arm M), and at its k and score a
+    unit of every large dataset of the cell (``design.truth_big``: two, four in A4, one in arm M) with all its
+    ``n_n4`` N4 datasets, and nothing beyond them.  In a row that is not complete ``truth``, ``truth_log_mean``,
+    ``truth_mean_log``, ``mc_error`` and ``lower`` are NaN, so that a truth of unfinished work is never read as
+    a truth; the terms computed so far, ``n_big`` (the large datasets present) and the counts stay.
+    :func:`incomplete` says what such a row lacks.  ``size``: the sizes the units were made with (default
+    :func:`sizes`, those of the key; a run with other sizes passes them here).
+
+    The table holds a row for every k with a finished N4 unit, so a k none of whose units has run has no row.
     """
-    t = terms(root, cell)
-    rows = []
-    if len(t):
-        t = t.assign(**{c: t[c].fillna(-1).astype(np.int64) for c in ("rep", "big", "k")})
-        n4_rows = t[t["source"] == "n4"]
-        keys = n4_rows[["rep", "score", "kappa", "k"]].drop_duplicates().itertuples(index=False, name=None)
-        for rep, score, kappa, k in keys:
-            same = (t["rep"] == rep) & (t["score"] == score) & (t["kappa"] == kappa)
-            for statistic, quantity, form in STATISTICS:
-                gen = t[same & (t["source"] == "gen") & (t["quantity"] == quantity)]
-                big = t[same & (t["source"] == "n4") & (t["k"] == k) & (t["quantity"] == quantity)].sort_values("big")
-                rows.append((cell.arm, cell.name, rep, score, kappa, k, statistic)
-                            + _truth_row(gen.iloc[0] if len(gen) else None, big, form))
-    out = pd.DataFrame(rows, columns=list(TABLE_COLUMNS))
-    out["rep"] = _missing(out["rep"]) if len(out) else pd.array([], dtype="Int64")
-    for c in ("k", "n_big", "gen_n", "gen_n_zero", "gen_n_undefined", "n4_n", "n4_n_zero", "n4_n_undefined"):
-        out[c] = out[c].astype(np.int64)
-    out["flagged"] = out["flagged"].astype(bool)
-    return out
+    return _assembled(root, cell, size)[0]
 
 
-def _truth_row(gen, big: pd.DataFrame, form: str) -> tuple:
+def incomplete(root, cell, size: Sizes | None = None) -> pd.DataFrame:
+    """The rows of :func:`assemble` that are not complete, with what they lack (columns ``INCOMPLETE_COLUMNS``):
+    the keys of the row (``arm`` to ``statistic``), ``gen_datasets`` and ``gen_planned`` (generator datasets
+    present and planned), ``n_big`` and ``big_planned`` (large datasets with a unit at the row's k and score,
+    and planned) and ``missing``, the shortfalls in words, joined by '; ' ('generator datasets: 150 of 200',
+    'large datasets without a unit: 3 (of 4)', 'large dataset 1: 150 of 200 N4 datasets').  Empty when every
+    assembled row is complete.  A k without any finished N4 unit has no row in either table: compare
+    :func:`done` with the names of :func:`units` to see units that have not run at all."""
+    table, notes = _assembled(root, cell, size)
+    keep = np.flatnonzero(~table["complete"].to_numpy(dtype=bool))
+    out = table.iloc[keep][list(TABLE_COLUMNS[:7]) + ["n_big"]].reset_index(drop=True)
+    lacks = pd.DataFrame([notes[i] for i in keep], columns=["gen_datasets", "gen_planned", "big_planned", "missing"])
+    for c in ("gen_datasets", "gen_planned", "big_planned"):
+        out[c] = lacks[c].astype(np.int64)
+    out["missing"] = lacks["missing"].astype(str)
+    return out[list(INCOMPLETE_COLUMNS)]
+
+
+def _truth_row(gen, big: pd.DataFrame, form: str, complete: bool) -> tuple:
     """The columns of :func:`assemble` after ``statistic`` from the generator row (or None) and the rows of the
-    large datasets; ``form`` is the form of the N4 term that the truth uses."""
+    large datasets; ``form`` is the form of the N4 term that the truth uses.  Without ``complete`` the truths,
+    the Monte Carlo error and the lower limit are NaN."""
     nan = math.nan
     J = len(big)
     g = {c: (nan if gen is None else float(gen[c])) for c in ("log_mean", "log_mean_se", "mean_log", "mean_log_se")}
@@ -670,13 +738,14 @@ def _truth_row(gen, big: pd.DataFrame, form: str) -> tuple:
     mean = {c: float(col[c].mean()) for c in ("log_mean", "mean_log")}             # NaN if a term is NaN
     se = {c: math.sqrt(float((col[c + "_se"] ** 2).sum())) / J for c in ("log_mean", "mean_log")}
     per_big = col[form]
-    truth = g["log_mean"] - mean[form]
+    truth = g["log_mean"] - mean[form] if complete else nan
     b_n = [int(big[c].sum()) for c in ("n", "n_zero", "n_undefined")]
-    return (truth, g["log_mean"], g["log_mean_se"], mean[form], se[form], mc_error(per_big),
-            lower_limit(truth, per_big, g["log_mean_se"]) if J > 2 else nan, J,
+    return (truth, g["log_mean"], g["log_mean_se"], mean[form], se[form], mc_error(per_big) if complete else nan,
+            lower_limit(truth, per_big, g["log_mean_se"]) if complete and J > 2 else nan, J,
             float(np.std(per_big, ddof=1)) if J > 1 else nan,
             g["log_mean"], g["log_mean_se"], g["mean_log"], g["mean_log_se"],
             mean["log_mean"], se["log_mean"], mean["mean_log"], se["mean_log"],
-            g["log_mean"] - mean["log_mean"], g["mean_log"] - mean["mean_log"],
+            g["log_mean"] - mean["log_mean"] if complete else nan,
+            g["mean_log"] - mean["mean_log"] if complete else nan,
             g_n[0], g_n[1], g_n[2], b_n[0], b_n[1], b_n[2],
-            bool(g_n[1] or g_n[2] or b_n[1] or b_n[2]), "+".join(sorted(set(big["ranks"]) - {""})))
+            bool(g_n[1] or g_n[2] or b_n[1] or b_n[2]), "+".join(sorted(set(big["ranks"]) - {""})), bool(complete))

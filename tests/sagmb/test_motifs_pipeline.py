@@ -8,6 +8,9 @@ them without a block of 10 cells): the same labels must give the same numbers.
 * the observed network and the latent correlation; one graph test with its p-values at B and at the first 39;
 * the N4 estimates and Monte Carlo tests by hand, also at k = 0;
 * one fold of the jackknife recomputed by hand and the assembled intervals against ``jackknife.interval``;
+* one fold and its replicates rebuilt without the functions of the package that the block calls (labels typed out,
+  ``scipy.stats.rankdata``, a full sort of the pairs, triangles counted over all triples), with PIT and with exact
+  ranks, and a jackknife run with exact ranks;
 * common random numbers: another order of the blocks, of the k values or of the folds changes nothing;
 * the chain length of the mixing rule reaches the fold graphs and the inner graphs;
 * folds of the S2 block against a direct ``n4w.fit`` on the data without the donor, also for a donor that takes a
@@ -19,13 +22,15 @@ Run: ``cd repo && python -m pytest -q tests/sagmb/test_motifs_pipeline.py``
 """
 from __future__ import annotations
 
+import itertools
 import math
 import warnings
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from scipy.special import ndtri
+from scipy.special import ndtr, ndtri
+from scipy.stats import rankdata
 
 from sagmb.common import rng
 from sagmb.motifs import closure, copula, graph, jackknife, k_choice, labels, n4, n4r, n4w, pipeline, scores
@@ -314,6 +319,102 @@ def test_one_fold_of_the_jackknife_by_hand(ctx):
         assert jk.entries[(K_FIT, "theta_cal", kappa)].theta_fold[i] == pytest.approx(theta_cal)
 
 
+def scratch_ranks(lam, psi, pi, rows, label, n, ranks):
+    """Step (5) of ``motifs.n4`` on the rows ``rows`` of the draw of ``label`` in plain numpy and scipy: the rank
+    values of the replicate and its constant genes (fewer than 5 cells above the zero block)."""
+    g = rng(label)
+    F = g.standard_normal((n, lam.shape[1]), dtype=np.float32)                 # F first, then E
+    E = g.standard_normal((n, len(psi)), dtype=np.float32)
+    Z = F[rows].astype(float) @ lam.T + E[rows] * np.sqrt(psi)
+    Z /= np.sqrt((lam ** 2).sum(axis=1) + psi)
+    zero = Z <= ndtri(pi)
+    if ranks == "pit":
+        V = np.where(zero, (zero.sum(axis=0) + 1) / 2, (len(rows) + 1) * ndtr(Z))
+    else:
+        V = rankdata(np.where(zero, -np.inf, Z), axis=0)                       # the zero block is one tie
+    return V, (~zero).sum(axis=0) < 5
+
+
+def scratch_network(V, constant, keys, K):
+    """The K pairs of C with the largest |correlation| of the columns of ``V`` (TFs = the first 14), ties by the
+    larger key, from a full sort; a constant gene has no pair.  Returns the edges and the number of triangles,
+    counted over all triples of nodes."""
+    U = V - V.mean(axis=0)
+    norm = np.sqrt((U ** 2).sum(axis=0))
+    U = np.divide(U, norm, out=np.zeros_like(U), where=norm > 0)
+    S = np.abs(U[:, :N_TF].T @ U)
+    pairs, c = [], 0
+    for a in range(N_TF):                                           # canonical order: TF, then partner
+        for b in range(a + 1, V.shape[1]):
+            if not (constant[a] or constant[b]):
+                pairs.append((-S[a, b], -keys[c], a, b))
+            c += 1
+    edges = [(a, b) for _, _, a, b in sorted(pairs)[:K]]
+    adj = {}
+    for a, b in edges:
+        adj.setdefault(a, set()).add(b)
+        adj.setdefault(b, set()).add(a)
+    tri = sum(1 for u, v, w in itertools.combinations(sorted(adj), 3)
+              if v in adj[u] and w in adj[u] and w in adj[v])
+    return np.array(edges, dtype=np.int32), tri
+
+
+def test_a_fold_and_its_replicates_from_scratch_with_pit_and_exact_ranks(ctx):
+    X, donor, st = ctx.X, ctx.donor, ctx.st
+    exact = pipeline.n4_block(X, ctx.obs, K_FIT, st, B=6, kappas_inner=KAPPAS, ranks="exact", factor=ctx.f,
+                              obs_null=ctx.obs_null, keep=3)
+    jk_exact = pipeline.jackknife_block(X, donor, ctx.obs, exact, st, B_fold=3, B_graph=30)
+    assert exact.ranks == jk_exact.ranks == "exact" and not np.array_equal(exact.tri, ctx.res.tri[:6])
+    with pytest.raises(ValueError):                                 # the folds rank as the full data do
+        pipeline.jackknife_block(X, donor, ctx.obs, exact, st, B_fold=3, B_graph=30, ranks="pit")
+
+    name = f"{T}.d0"                                # every label below is typed out as the stream keys write it
+    keys = rng(f"{name}.tie_key").random(14 * 99 - 14 * 13 // 2)
+    budget = {10: ("kap100", 140), 5: ("kap050", 70)}               # K = floor(kappa |T| + 1/2), |T| = 14
+    d = 3
+    rows = np.flatnonzero(donor != d)
+    Xd = X[rows]
+    R = rankdata(Xd, axis=0)                                        # the fold's observed network
+    constant = (Xd != 0).sum(axis=0) < 5
+    assert constant[30] and not constant[31]
+    for j, kappa in enumerate(KAPPAS):
+        token, K = budget[kappa]
+        edges, tri = scratch_network(R, constant, keys, K)
+        for jk, B_graph in ((ctx.jk, 199), (jk_exact, 30)):
+            names = [f"{name}.graph_null.s1.{token}.n3b.fold{d:02d}.g{g:04d}" for g in range(B_graph)]
+            assert jk.tri_fold[d, j] == tri
+            assert (jk.null_mean_fold[d, j], jk.c2_fold[d, j]) == swaps.null_mean(edges, N_TF, 100, names, ctx.f)
+
+    full = copula.factor(copula.latent(X).rho, K_FIT)               # the fold fit: its own latent correlation,
+    fac = copula.factor(copula.latent(Xd).rho, K_FIT, full.psi)     # started from the full-data Psi, rotated
+    lam = copula.procrustes(fac.lam, full.lam)
+    pi = (Xd == 0).mean(axis=0)                                     # the fold's zero fractions
+    for ranks, jk, replicates in (("pit", ctx.jk, (0, 4, 9)), ("exact", jk_exact, (0, 2))):
+        for b in replicates:                                        # the fold's rows of the full-data draw b
+            V, constant_b = scratch_ranks(lam, fac.psi, pi, rows, f"{name}.n4.k02.rep{b:04d}", 400, ranks)
+            for j, kappa in enumerate(KAPPAS):
+                token, K = budget[kappa]
+                edges, tri = scratch_network(V, constant_b, keys, K)
+                names = [f"{name}.n4cal.k02.rep{b:04d}.deg{i:02d}.{token}" for i in range(20)]
+                assert jk.rep_tri[K_FIT][b, d, j] == tri
+                assert jk.rep_null_mean[K_FIT][b, d, j] == swaps.null_mean(edges, N_TF, 100, names, ctx.f)[0]
+    for b, res in ((5, exact), (17, ctx.res)):                      # a full-data replicate: all rows, full fit
+        V, constant_b = scratch_ranks(full.lam, full.psi, (X == 0).mean(axis=0), np.arange(400),
+                                      f"{name}.n4.k02.rep{b:04d}", 400, res.ranks)
+        assert [res.tri[b, 0], res.tri[b, 1]] == [scratch_network(V, constant_b, keys, K)[1] for K in (140, 70)]
+
+    t, mu = jk_exact.rep_tri[K_FIT], jk_exact.rep_null_mean[K_FIT]  # the intervals of the run with exact ranks
+    for j, kappa in enumerate(KAPPAS):
+        fold = np.log(jk_exact.tri_fold[:, j] / jk_exact.null_mean_fold[:, j]) - np.log(t[..., j] / mu[..., j]).mean(0)
+        g = ctx.obs_null[kappa].tri.astype(float)
+        ref = jackknife.interval(exact.theta_cal[j], fold, np.log(t[..., j] / mu[..., j]),
+                                 np.log(exact.tri[:, j] / exact.null_mean[:, j]), jk_exact.df, 6,
+                                 graph=(jk_exact.c2_fold[:, j], 30, np.var(g / g.mean(), ddof=1), 199))
+        entry = jk_exact.entries[(K_FIT, "theta_cal", kappa)]
+        np.testing.assert_allclose(np.array(entry.interval, dtype=float), np.array(ref, dtype=float), rtol=1e-12)
+        assert entry.label == labels.label(ref.lower, ref.upper) and entry.interval.B_fold == 3
+
+
 def test_the_intervals_are_those_of_the_jackknife_module(ctx):
     res, jk = ctx.res, ctx.jk
     counts = np.bincount(ctx.donor)
@@ -443,7 +544,7 @@ def test_s2_block_and_one_fold_against_a_direct_fit(ctx):
             graph.stats(fold_edges, N_TF, 100).tri, mean, c2)
         assert jk.fits[K_FIT]["iterations"][d] == direct.info["iterations"]
         assert jk.fits[K_FIT]["n_constant"][d] == direct.info["n_constant"]
-        dropped = pipeline._drop(model, np.unique(block[donor == d]), K_FIT)
+        dropped = n4w.drop(model, np.unique(block[donor == d]), K_FIT)          # the fold fit of the block
         np.testing.assert_array_equal(dropped.rho[31], direct.rho[31])          # zeros when the gene has no block
         np.testing.assert_allclose(dropped.lam, direct.lam, atol=1e-7)
         np.testing.assert_allclose(dropped.rho, direct.rho, atol=1e-6)

@@ -12,7 +12,11 @@ analysed.
   with ``dsep.d_separated``; the counts add up to the tests and the triangles;
 * the same replicate twice, and after another replicate, gives the same rows;
 * a method failure gives rows with its status for the block and for the blocks that rest on it and leaves the
-  others as they are; an error of the code is raised;
+  others as they are (also N3b at a budget that N4 does not use, N4 at the member k, S2 and the jackknife of arm
+  A); an error of the code is raised; the two data errors of the methods, raised by the methods themselves, are
+  recognised;
+* the two flags of a label row are missing without a finite interval; a k0 = 0 replicate without a triangle at
+  kappa = 10; one replicate of design size (arm CLO, about 2 s);
 * the pilot against ``n4.pit_pilot``, as JSON, without an estimate; records through ``store.records`` and a store.
 
 Run: ``cd repo && python -m pytest -q tests/sagmb/test_sim_motifs_replicate.py``
@@ -22,11 +26,13 @@ from __future__ import annotations
 import dataclasses
 import json
 import math
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from sagmb.motifs import closure, graph, labels, n4, pipeline, swaps
+from sagmb.common import rng
+from sagmb.motifs import closure, graph, jackknife, labels, n4, n4r, n4w, pipeline, swaps
 from sagmb.motifs.streams import Streams
 from sagmb.sim import store
 from sagmb.sim.motifs import design, dsep, generator, replicate
@@ -42,6 +48,8 @@ O1 = dataclasses.replace(design.cell("O1", "k03_phi050"), name="tiny_o1", **SIZE
 A_SIZE = dict(n=360, n_tf=15, n_target=100, R=3, n_types=4, k0=3)
 A1 = dataclasses.replace(design.cell("A", "A1"), name="tinyA1", **A_SIZE)
 A3 = dataclasses.replace(design.cell("A", "A3"), name="tinyA3", **A_SIZE)
+# k0 = 0 and so few TFs that replicate 0 has no triangle at kappa 5 and 10
+EMPTY = dataclasses.replace(design.cell("M", "k00_none"), name="tiny6_k00_none", n=300, n_tf=6, n_target=300, R=6)
 # replicate ranges of the small cells where they differ from those that design.reps gives them
 RANGES = {"tiny_k03_phi000": {"n3b_kappa": 1, "n4_k0": 1, "n4_kmis": 1, "n4r_nott": 1, "n5": 1, "variants": 1,
                               "closure": 1},
@@ -120,6 +128,17 @@ def comparable(rows, drop=("timing",)):
     def value(v):
         return "nan" if isinstance(v, float) and math.isnan(v) else v
     return [tuple(sorted((k, value(v)) for k, v in x.items())) for x in rows if x["method"] not in drop]
+
+
+def refuse(error):
+    """A block that raises ``error``."""
+    def block(*args, **kwargs):
+        raise error
+    return block
+
+
+def failed(rows):
+    return {(x["method"], x["design_row"]) for x in rows if x["status"].startswith("failed")}
 
 
 def by_hand_p(obs, values):
@@ -380,6 +399,7 @@ def test_label_records_and_closure_with_donor_folds(a1, inp_a):
                 seen_finite.add(iv.finite)
                 if not iv.finite:
                     assert row["label"] == labels.NOT_FINITE and row["decision"] is None
+                    assert row["flag_mc"] is None and row["flag_budget"] is None
                     continue
                 assert row["label"] == labels.label(row["lower"], row["upper"])
                 assert row["decision"] == int(row["label"] in labels.DECISIVE)
@@ -389,6 +409,7 @@ def test_label_records_and_closure_with_donor_folds(a1, inp_a):
                                     ("v", 10 * iv.V_MC), ("fold_min", entry.theta_fold.min())):
                     assert row[name] == pytest.approx(value), name
                 assert row["flag_mc"] == int(iv.V_MC + iv.V_MC_g > iv.V_J / 2)
+                assert row["flag_budget"] == int(math.sqrt(iv.V_MC) > labels.DELTA / 4)
                 assert row["upper"] - row["lower"] > row["upper_d1"] - row["lower_d1"]      # df 2 against 5
     assert seen_finite == {True, False}                 # the kappa = 2.5 graphs of this small cell lose their triangles
     assert pick(a1, "dataset", "")["df_kish"] == jk.df == pick(a1, "closure_share", "all")["df"]
@@ -427,11 +448,6 @@ def test_same_rows_again_and_after_another_replicate(m0, a1, inp, inp_a):
 
 
 def test_a_method_failure_is_a_status_and_an_error_of_the_code_is_raised(m0, inp, monkeypatch):
-    def refuse(error):
-        def block(*args, **kwargs):
-            raise error
-        return block
-
     k_star = pick(m0[0], "dataset", "")["k_star"]
     with monkeypatch.context() as patch:                # N4+R fails: its two rows, nothing else
         patch.setattr(pipeline, "n4r_block", refuse(np.linalg.LinAlgError("forced")))
@@ -449,9 +465,9 @@ def test_a_method_failure_is_a_status_and_an_error_of_the_code_is_raised(m0, inp
         patch.setattr(pipeline, "n4_block", lambda X, obs, k, *a, **kw: refuse(ZeroDivisionError("forced"))()
                       if k == k_star else real(X, obs, k, *a, **kw))
         rows = replicate.analyse(M0, 0, inp, "exact")
-    failed = {(x["method"], x["design_row"]) for x in rows if x["status"] == "failed: ZeroDivisionError"}
-    assert failed == {("n4", "n4"), ("closure_share", "closure"), ("n4r", "n4r"), ("n4r", "n4r_nott"),
-                      ("graph_null", "variants"), ("observed", "variants")}
+    assert {x["status"] for x in rows if x["status"].startswith("failed")} == {"failed: ZeroDivisionError"}
+    assert failed(rows) == {("n4", "n4"), ("closure_share", "closure"), ("n4r", "n4r"), ("n4r", "n4r_nott"),
+                            ("graph_null", "variants"), ("observed", "variants")}
     assert units(rows, "n4", "n4") == {f"s1.kstar.{u}" for u in N4_UNITS} and not units(rows, "closure_test")
     keep = ("timing", "n4r", "closure_share", "closure_test", "closure_triangle")
     same = [x for x in rows if x["design_row"] not in ("n4", "variants")]
@@ -472,6 +488,137 @@ def test_a_method_failure_is_a_status_and_an_error_of_the_code_is_raised(m0, inp
             with pytest.raises(type(error)):
                 replicate.analyse(M0, 0, inp, "exact")
     assert replicate.is_method_failure(FloatingPointError()) and not replicate.is_method_failure(TypeError())
+
+
+def test_the_data_errors_of_the_methods_are_method_failures():
+    """The two ValueErrors that count as method failures, raised by the methods on data that cause them: a
+    change of their wording must fail here, not stop a run."""
+    p = 20
+    model = SimpleNamespace(rho=np.eye(p, dtype=np.float32), lam=np.zeros((p, 0)), psi=np.ones(p))
+    keys = graph.tie_keys(PREFIX + "data_errors.tie_key", 4, p)
+    with pytest.raises(ValueError) as no_edge:          # every gene constant: no ranked pair, no residual graph
+        n4r.observed_graph(model, 4, 10, keys, np.ones(p, dtype=bool))
+    with pytest.raises(ValueError) as no_block:         # three blocks of 4 cells
+        n4w.fit(np.ones((12, 5), dtype=np.float32), np.repeat(np.arange(3), 4), 1)
+    assert replicate.is_method_failure(no_edge.value) and replicate.is_method_failure(no_block.value)
+    with pytest.raises(ValueError) as shape:            # an error of the caller, with another text
+        n4w.fit(np.ones((12, 5), dtype=np.float32), np.arange(3), 1)
+    assert not replicate.is_method_failure(shape.value)
+
+
+def test_flags_of_a_label_row_need_a_finite_interval():
+    g = rng(PREFIX + "flags")
+    fold, y_fold, y_full = g.normal(0.1, 0.05, 5), g.normal(0.0, 0.1, (4, 5)), g.normal(0.0, 0.1, 8)
+    cases = {"finite": jackknife.interval(0.1, fold, y_fold, y_full, 3),
+             "full": jackknife.interval(0.1, fold, y_fold, np.r_[y_full[:-1], np.nan], 3),   # the full-data term
+             "fold": jackknife.interval(0.1, np.r_[fold[:-1], np.nan], y_fold, y_full, 3)}  # a fold estimate
+    fits = {"error": [None] * 5, "iterations": np.full(5, 3), "converged": np.ones(5, dtype=int),
+            "n_heywood": np.zeros(5, dtype=int)}
+    seen = {}
+    for name, iv in cases.items():
+        entry = pipeline.Entry(iv, labels.label(iv.lower, iv.upper), labels.label(iv.lower_d1, iv.upper_d1), fold,
+                               y_fold, iv.v, iv.flag_mc, labels.mc_budget_not_met(iv.V_MC))
+        jk = SimpleNamespace(entries={(2, "theta", 10): entry, (2, "theta_cal", 10): entry}, D=5, d_kish=4.2,
+                             B_fold=4, ranks="pit", factor=100.0, fits={2: fits})
+        out = replicate._Rows(0)
+        replicate._label_rows(out, "jackknife", jk, SimpleNamespace(B=8), "primary", "s1", "jackknife", 2, (10,))
+        seen[name] = out.rows[0]
+    iv, row = cases["finite"], seen["finite"]
+    assert (row["status"], row["flag_mc"], row["flag_budget"]) == (
+        "decided", int(iv.V_MC + iv.V_MC_g > iv.V_J / 2), int(math.sqrt(iv.V_MC) > labels.DELTA / 4))
+    # only the full-data term is not finite: V_J, V_MC and v stand, the interval and so the two flags do not
+    row = seen["full"]
+    assert row["status"] == "not finite" and all(math.isfinite(row[c]) for c in ("V_J", "V_MC", "V_MC_g", "v"))
+    assert row["flag_mc"] is None and row["flag_budget"] is None
+    row = seen["fold"]                                  # V_J is NaN: the comparison itself has no value
+    assert row["status"] == "not finite" and math.isnan(row["V_J"]) and cases["fold"].flag_mc is False
+    assert row["flag_mc"] is None and row["flag_budget"] is None
+
+
+def test_a_failed_n3b_at_another_budget_stays_there(m0, inp, inp_a, monkeypatch):
+    real = pipeline.graph_tests
+
+    def failing(at):
+        def graph_tests(obs, streams, kappa=10, *args, **kwargs):
+            if kappa == at:
+                raise np.linalg.LinAlgError("forced")
+            return real(obs, streams, kappa, *args, **kwargs)
+        return graph_tests
+
+    with monkeypatch.context() as patch:                # arm M: N4 has its inner graphs at kappa 10 only
+        patch.setattr(pipeline, "graph_tests", failing(5))
+        rows = replicate.analyse(M0, 0, inp, "exact")
+    lost = {x["unit"] for x in rows if x["status"].startswith("failed")}
+    assert lost == {"s1.kap050.n3b.tri.b199", "s1.kap050.n3b.tri.b039"}
+    assert "n3b_kappa.kap050" in pick(rows, "graph_null", "s1.kap050.n3b.tri.b199")["note"]
+    assert comparable([x for x in rows if x["unit"] not in lost]) == comparable(
+        [x for x in m0[0] if x["unit"] not in lost])                             # N4 and kappa 20 as they were
+    assert {u for u in units(rows, "timing") if u.startswith("n3b")} == {"n3b_kappa"}
+
+    with monkeypatch.context() as patch:                # arm A: kappa 2.5 is an inner budget of N4
+        patch.setattr(pipeline, "graph_tests", failing(2.5))
+        rows = replicate.analyse(A3, 0, inp_a, "pit")
+    assert failed(rows) == {("graph_null", "n3b_kappa"), ("n4", "n4"), ("label", "jackknife"),
+                            ("closure_share", "closure"), ("n4r", "n4r")}
+    assert {x["status"] for x in pick(rows, "graph_null", design_row="nulls")} == {"decided"}
+
+
+def test_failed_blocks_of_arm_a(a1, inp_a, monkeypatch):
+    k_m = pick(a1, "dataset", "")["k_member"]
+    real = pipeline.n4_block
+
+    def rest(rows, skip):
+        return comparable([x for x in rows if x["design_row"] not in skip])
+
+    with monkeypatch.context() as patch:                # N4 at the member k fails, k* stands
+        patch.setattr(pipeline, "n4_block", lambda X, obs, k, *a, **kw: refuse(np.linalg.LinAlgError("forced"))()
+                      if k == k_m else real(X, obs, k, *a, **kw))
+        rows = replicate.analyse(A1, 0, inp_a, "pit")
+    assert failed(rows) == {("n4", "k_member"), ("label", "k_member")}
+    assert units(rows, "label", "k_member") == units(a1, "label", "k_member")
+    assert rest(rows, ("k_member",)) == rest(a1, ("k_member",))                  # the primary labels, closure, S2
+
+    with monkeypatch.context() as patch:                # S2 without a block of 10 cells
+        patch.setattr(pipeline, "s2_block", refuse(ValueError("no block with at least 10 cells")))
+        rows = replicate.analyse(A1, 0, inp_a, "pit")
+    assert failed(rows) == {("observed", "s2"), ("graph_null", "s2"), ("n4", "s2"), ("label", "s2")}
+    assert {x["status"] for x in rows if x["design_row"] == "s2"} == {"failed: ValueError"}
+    assert {x["unit"] for x in rows if x["design_row"] == "s2"} == {x["unit"] for x in a1 if x["design_row"] == "s2"}
+    assert rest(rows, ("s2",)) == rest(a1, ("s2",))
+
+    with monkeypatch.context() as patch:                # the jackknife: its labels and the closure test on its folds
+        patch.setattr(pipeline, "jackknife_block", refuse(np.linalg.LinAlgError("forced")))
+        rows = replicate.analyse(A1, 0, inp_a, "pit")
+    assert failed(rows) == {("label", "jackknife"), ("label", "k_member"), ("closure_share", "closure")}
+    assert not units(rows, "closure_test") and units(rows, "label") == units(a1, "label")
+    assert rest(rows, ("jackknife", "k_member", "closure")) == rest(a1, ("jackknife", "k_member", "closure"))
+    assert comparable(pick(rows, "n4", role="kmember")) == comparable(pick(a1, "n4", role="kmember"))
+
+
+def test_k0_zero_without_a_triangle_and_a_replicate_of_design_size(inp):
+    rows = replicate.analyse(EMPTY, 0, inp, "pit")
+    assert pick(rows, "observed", "s1.kap100")["tri"] == 0 and pick(rows, "dataset", "")["k_ct"] == 1
+    assert {x["status"] for x in rows} == {"decided", "not finite", "untestable"}          # no failure, no stop
+    assert {x["status"] for x in pick(rows, "closure_share")} == {"untestable"}
+    assert sum(x["n_tests"] for x in pick(rows, "closure_test")) == 0 == sum(
+        x["n_tri"] for x in pick(rows, "provenance") + pick(rows, "closure_triangle"))
+    for role, k in (("kstar", 1), ("k0", 0)):           # k0 = 0: N4 with independent margins
+        theta, cal = (pick(rows, "n4", f"s1.{role}.kap100.{stat}") for stat in ("theta", "theta_cal"))
+        assert (theta["k"], theta["status"], theta["decision"], theta["obs"]) == (k, "decided", 0, 0)
+        assert theta["p_up"] == 1.0 and theta["p_low"] == (1 + theta["rep_zero"]) / 40     # Tri_obs = 0
+        assert math.isnan(theta["estimate"]) and math.isnan(cal["estimate"])
+        assert cal["status"] == "not finite" and cal["decision"] is None                   # a replicate ratio 0 / 0
+    assert pick(rows, "n4r", "n4r")["status"] == "decided" and math.isnan(pick(rows, "n4r", "n4r")["estimate"])
+
+    big = design.cell("CLO", "phi100")                  # design size, under the labels of this file
+    rows = replicate.analyse(big, 0, inp, "pit")
+    d, share = pick(rows, "dataset", ""), {g: pick(rows, "closure_share", g) for g in closure.SHARE_GROUPS}
+    assert (d["n"], d["p"], d["n_tf"]) == (2000, 1100, 100) and {x["status"] for x in rows} <= {"decided",
+                                                                                              "untestable"}
+    assert share["all"]["n_tri"] == pick(rows, "observed", "s1.kap100")["tri"] > 0
+    assert sum(x["n_tests"] for x in pick(rows, "closure_test")) == (
+        5 * share["two_tf"]["n_tri"] + 6 * share["three_tf"]["n_tri"])
+    assert (share["all"]["df"], share["all"]["D"], share["all"]["k"]) == (9, 10, d["k_star"])
 
 
 def test_pilot(inp, inp_a):

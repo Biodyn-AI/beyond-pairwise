@@ -12,6 +12,9 @@ inputs (``inputs.synthetic``) and small truth sizes.  Files are written only und
   ranks written out, zero fractions and tie keys of the large dataset), and its S2 form against ``n4w.fit``;
 * the assembled table: exactly the k values passed, the forms of the terms, the Monte Carlo error; four large
   datasets and the lower limit; arm M per replicate;
+* unfinished truths: three of four large datasets, a missing generator batch, a replicate of arm M without its
+  generator batch and units of other sizes give rows that are not complete, without a truth, a Monte Carlo
+  error or a lower limit, and ``incomplete`` names what they lack; the complete case is unchanged;
 * resumption: a second call computes nothing, a missing file is computed again and equal, one generation per
   large dataset;
 * a known answer: one Gaussian program, no regulation, fitted at k = 1 gives truths near 0, and at k = 0 a
@@ -21,6 +24,7 @@ Run: ``cd repo && python -m pytest -q tests/sagmb/test_sim_motifs_truth.py``
 """
 from __future__ import annotations
 
+import dataclasses
 import math
 from dataclasses import replace
 
@@ -138,7 +142,9 @@ def test_assembly_of_hand_made_counts(tmp_path):
     write("big1.k03.s1", "n4", [0, 0], [1.0, 1.0], 1, 3)                    # no triangle: this term has no log
     write("big0.k05.s1", "n4", [3, 5], [1.5, 2.5], 0, 5)
     write("big1.k05.s1", "n4", [2, 6], [1.0, 2.0], 1, 5)
-    t = truth.assemble(tmp_path, CELL_A).set_index(["k", "statistic"])
+    made = truth.Sizes(n_gen=4, n_big=0, n_n4=2, n_inner=0, batch=4)       # the sizes of these hand-made files
+    t = truth.assemble(tmp_path, CELL_A, size=made).set_index(["k", "statistic"])
+    assert t["complete"].all() and len(truth.incomplete(tmp_path, CELL_A, made)) == 0
     assert t.loc[3, "truth"].isna().all() and t["flagged"].all() and list(t.loc[3, "n4_n_zero"]) == [2, 2]
     assert t.loc[(5, "theta"), "truth"] == pytest.approx(math.log(3.0) - math.log(4.0))
     assert t.loc[(5, "theta"), "mc_error"] == pytest.approx(0.0, abs=1e-12)
@@ -149,6 +155,15 @@ def test_assembly_of_hand_made_counts(tmp_path):
         math.log(4.0 / 3.0) - (math.log(2.0) + math.log(2.5)) / 2)
     assert tuple(t.loc[(5, "theta"), ["gen_n", "gen_n_zero", "gen_n_undefined", "n4_n"]]) == (4, 1, 0, 4)
     assert tuple(t.loc[(5, "theta_cal"), ["gen_n", "gen_n_zero", "gen_n_undefined", "n4_n"]]) == (3, 1, 1, 4)
+    # against the sizes of the key (200 generator datasets, 200 N4 datasets) the same files are unfinished work
+    short, lacks = truth.assemble(tmp_path, CELL_A), truth.incomplete(tmp_path, CELL_A)
+    assert tuple(lacks.columns) == truth.INCOMPLETE_COLUMNS and len(lacks) == len(short) == 4
+    assert not short["complete"].any() and short[["truth", "mc_error", "truth_log_mean"]].isna().all().all()
+    assert set(lacks["missing"]) == {"generator datasets: 4 of 200; large dataset 0: 2 of 200 N4 datasets; "
+                                     "large dataset 1: 2 of 200 N4 datasets"}
+    assert (set(lacks["gen_datasets"]), set(lacks["gen_planned"]), set(lacks["n_big"]), set(lacks["big_planned"])) \
+        == ({4}, {200}, {2}, {2})
+    np.testing.assert_array_equal(short["n4_term"], t.reset_index()["n4_term"])     # the terms stay
 
 
 # ----------------------------------------------------------------------------
@@ -269,8 +284,9 @@ def test_n4_rows_step_by_step(arm_a):
 
 def test_assembled_table(arm_a):
     root, work, frames = arm_a
-    table = truth.assemble(root, CELL_A)
+    table = truth.assemble(root, CELL_A, size=SIZE_A)
     assert tuple(table.columns) == truth.TABLE_COLUMNS and truth.done(root) == {u.name for u in work}
+    assert table["complete"].all() and len(truth.incomplete(root, CELL_A, SIZE_A)) == 0
     got = sorted(set(zip(table["score"], table["kappa"], table["k"], table["statistic"])))
     want = [("s1", kap, k, s) for kap in (2.5, 10.0) for k in (2, 4) for s in ("theta", "theta_cal")]
     assert got == sorted(want + [("s2", 10.0, 2, s) for s in ("theta", "theta_cal")])    # exactly the k passed
@@ -337,11 +353,13 @@ def test_units_resume(arm_a, monkeypatch):
 def test_four_large_datasets_and_lower_limit(tmp_path, monkeypatch):
     monkeypatch.setitem(design.TRUTH_BIG, "T4", 4)
     cell = replace(design.cell("A", "A4"), name="T4", **{**SMALL, "n": 300})
-    work = truth.units(cell, [2], size=truth.Sizes(n_gen=4, n_big=900, n_n4=5, n_inner=3, batch=4))
-    assert [u.stem for u in work] == ["gen.b000"] + [f"big{j}.k02.s1" for j in range(4)]
+    size = truth.Sizes(n_gen=4, n_big=900, n_n4=5, n_inner=3, batch=2)
+    work = truth.units(cell, [2], size=size)
+    assert [u.stem for u in work] == ["gen.b000", "gen.b001"] + [f"big{j}.k02.s1" for j in range(4)]
     run(cell, work, tmp_path)
-    terms, table = truth.terms(tmp_path, cell), truth.assemble(tmp_path, cell)
-    assert set(table["n_big"]) == {4} and len(table) == 4
+    terms, table = truth.terms(tmp_path, cell), truth.assemble(tmp_path, cell, size=size)
+    assert set(table["n_big"]) == {4} and len(table) == 4 and table["complete"].all()
+    assert len(truth.incomplete(tmp_path, cell, size)) == 0
     for statistic, quantity, form in (("theta", "tri", "log_mean"), ("theta_cal", "ratio", "mean_log")):
         row = pick(table, statistic=statistic, kappa=10.0).iloc[0]
         per_big = pick(terms, source="n4", quantity=quantity, kappa=10.0)[form].to_numpy()
@@ -350,13 +368,46 @@ def test_four_large_datasets_and_lower_limit(tmp_path, monkeypatch):
         assert len(per_big) == 4 and row["truth"] == pytest.approx(gen["log_mean"] - per_big.mean())
         assert row["mc_error"] == pytest.approx(sd / 2) and row["n4_sd"] == pytest.approx(sd)
         assert row["lower"] == pytest.approx(row["truth"] - T3_975 * math.sqrt(sd ** 2 / 4 + gen["log_mean_se"] ** 2))
+    blank = ["truth", "truth_log_mean", "truth_mean_log", "mc_error", "lower"]
+    stay = ["gen_term", "gen_se", "gen_log_mean", "gen_mean_log", "gen_n", "gen_n_zero", "flagged", "ranks"]
+    units = {u.stem: u for u in work}
+
+    # three of the four large datasets: no truth, no Monte Carlo error, no lower limit (not a limit with t_2)
+    truth.unit_path(tmp_path, units["big3.k02.s1"]).unlink()
+    part, lacks = truth.assemble(tmp_path, cell, size=size), truth.incomplete(tmp_path, cell, size)
+    assert not part["complete"].any() and part[blank].isna().all().all() and set(part["n_big"]) == {3}
+    pd.testing.assert_frame_equal(part[stay], table[stay])                       # the generator term stays
+    three = pick(terms, source="n4", quantity="tri", kappa=10.0)["log_mean"].to_numpy()[:3]
+    assert pick(part, statistic="theta", kappa=10.0)["n4_term"].iloc[0] == pytest.approx(three.mean())
+    assert set(part["n4_n"] + part["n4_n_undefined"]) == {15} and np.isfinite(part["n4_sd"]).all()
+    assert list(lacks[list(truth.TABLE_COLUMNS[:7])].itertuples(index=False)) \
+        == list(part[list(truth.TABLE_COLUMNS[:7])].itertuples(index=False))
+    assert set(lacks["missing"]) == {"large datasets without a unit: 3 (of 4)"}
+    assert (set(lacks["n_big"]), set(lacks["big_planned"]), set(lacks["gen_datasets"])) == ({3}, {4}, {4})
+
+    # all four large datasets again, one of the two generator batches missing
+    truth.run_unit(units["big3.k02.s1"], INP, tmp_path)
+    truth.unit_path(tmp_path, units["gen.b001"]).unlink()
+    part, lacks = truth.assemble(tmp_path, cell, size=size), truth.incomplete(tmp_path, cell, size)
+    assert not part["complete"].any() and part[blank].isna().all().all() and set(part["n_big"]) == {4}
+    assert set(part["gen_n"] + part["gen_n_undefined"]) == {2}                   # the term of the first batch
+    assert np.isfinite(pick(part, kappa=10.0)["gen_term"]).all()
+    n4_cols = ["n4_term", "n4_se", "n4_sd", "n4_log_mean", "n4_mean_log", "n4_n"]
+    pd.testing.assert_frame_equal(part[n4_cols], table[n4_cols])
+    assert set(lacks["missing"]) == {"generator datasets: 2 of 4"} and set(lacks["gen_planned"]) == {4}
+
+    # every unit there again: the table of the complete case, value for value
+    truth.run_unit(units["gen.b001"], INP, tmp_path)
+    pd.testing.assert_frame_equal(truth.assemble(tmp_path, cell, size=size), table)
+    assert not truth.assemble(tmp_path, cell, size=dataclasses.replace(size, n_n4=6))["complete"].any()
 
 
 def test_arm_m_truths_per_replicate(tmp_path):
     work = truth.units(CELL_M, {3: 3, 0: 2}, size=SIZE_M)
     frames = run(CELL_M, work, tmp_path, ranks="exact")
-    table = truth.assemble(tmp_path, CELL_M)
+    table = truth.assemble(tmp_path, CELL_M, size=SIZE_M)
     assert list(table["rep"]) == [0, 0, 3, 3] and list(table["k"]) == [2, 2, 3, 3] and set(table["kappa"]) == {10.0}
+    assert table["complete"].all()
     assert table["mc_error"].isna().all() and table["lower"].isna().all() and set(table["n_big"]) == {1}
     assert np.isfinite(table[["truth", "gen_se", "n4_se"]].to_numpy()).all() and set(table["ranks"]) == {"exact"}
     assert set(table["gen_n"]) == {5} and set(table["n4_n"]) == {6}
@@ -374,6 +425,12 @@ def test_arm_m_truths_per_replicate(tmp_path):
     keys = common.rng(f"{big}.tie_key").random(graph.n_candidates(N_TF, P))
     rep = n4.replicate(n4.fit(X, 3), F, E, N_TF, keys, [200], ranks="exact")
     assert pick(frames["M_k0t_none/rep003.big.k03.s1"], index=2)["tri"].iloc[0] == rep.tri[0]
+    truth.unit_path(tmp_path, work[2]).unlink()                                  # the generator batch of rep 3
+    part, lacks = truth.assemble(tmp_path, CELL_M, size=SIZE_M), truth.incomplete(tmp_path, CELL_M, SIZE_M)
+    assert list(part["complete"]) == [True, True, False, False] and list(lacks["rep"]) == [3, 3]
+    assert part["truth"].isna().tolist() == [False, False, True, True] and np.isfinite(part["n4_term"]).all()
+    assert set(lacks["missing"]) == {"generator datasets: 0 of 5"} and set(lacks["big_planned"]) == {1}
+    pd.testing.assert_frame_equal(part.iloc[:2], table.iloc[:2])
 
 
 def test_one_gaussian_program_gives_a_truth_near_zero(tmp_path):
@@ -382,9 +439,11 @@ def test_one_gaussian_program_gives_a_truth_near_zero(tmp_path):
     to Monte Carlo error; at k = 0 (independent genes) theta_true is far above 0."""
     cell = replace(design.cell("M", "k03_none"), name="k0t_one", n=500, n_tf=25, n_target=100, n_types=1,
                    k_extra=1, k0=1, obs="O1")
-    work = truth.units(cell, {0: (0, 1)}, size=truth.Sizes(n_gen=40, n_big=6000, n_n4=40, n_inner=5, batch=50))
+    size = truth.Sizes(n_gen=40, n_big=6000, n_n4=40, n_inner=5, batch=50)
+    work = truth.units(cell, {0: (0, 1)}, size=size)
     run(cell, work, tmp_path, ranks="exact")
-    table = truth.assemble(tmp_path, cell).set_index(["k", "statistic"])
+    table = truth.assemble(tmp_path, cell, size=size).set_index(["k", "statistic"])
+    assert table["complete"].all()
     for statistic in ("theta", "theta_cal"):
         right = table.loc[(1, statistic)]
         se = math.hypot(right["gen_se"], right["n4_se"])

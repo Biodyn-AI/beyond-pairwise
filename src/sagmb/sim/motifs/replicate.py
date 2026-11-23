@@ -22,7 +22,7 @@ Keys followed (``PRESPECIFIED`` of ``sagmb.common``):
   other kappa, the inner graphs of the replicates, the fold graphs).
 * ``motifs.jackknife``, ``motifs.labels``, ``motifs.label_oc_rule``, ``motifs.s2_core_rule``,
   ``motifs.b_fold_rule``: the arm-A intervals at df = floor(D_Kish) - 1 and at D - 1 with their labels, v =
-  B_fold V_MC and the flags; an interval that is not finite has the status 'not finite' and no label.
+  B_fold V_MC and the flags; an interval that is not finite has the status 'not finite', no label and no flag.
 * ``motifs.closure_test``, ``sim.motifs_truth``: the closure test with 10 pseudo-donor groups (df = 9) or, in
   arm A, with the donor folds; the d-separation truth of every test and the provenance of every triangle of the
   kappa = 10 network, stored as counts per class of a dataset.
@@ -160,14 +160,15 @@ class _Rows:
         finally:
             self.seconds[block] = self.seconds.get(block, 0.0) + time.perf_counter() - start
 
-    def run(self, block: str, fn: Callable, needs: Sequence[str] = ()):
-        """``fn()``, timed under ``block``.  None when a block of ``needs`` failed (this block then has its
-        failure) or when ``fn`` raises a method failure (:func:`is_method_failure`); other exceptions pass."""
+    def run(self, block: str, fn: Callable, needs: Sequence[str] = (), timer: str | None = None):
+        """``fn()``, timed under ``timer`` (default: ``block``).  None when a block of ``needs`` failed (this
+        block then has its failure) or when ``fn`` raises a method failure (:func:`is_method_failure`); other
+        exceptions pass."""
         for need in needs:
             if need in self.failed:
                 self.failed[block] = self.failed[need]
                 return None
-        with self.timed(block):
+        with self.timed(timer or block):
             try:
                 return fn()
             except (*pipeline.FIT_FAILURES, ValueError) as err:
@@ -410,7 +411,9 @@ def _label_rows(out: _Rows, block: str, jk, res, member: str, score: str, design
     """One row per statistic and budget of the jackknife of one k (``jk``: a ``pipeline.JackknifeResult`` and
     ``res`` the full-data ``N4Result`` of that k; None when ``block`` failed): the interval at df =
     floor(D_Kish) - 1 with its label, the limits and the label at D - 1, the variance components, v and the
-    flags.  ``decision`` is 1 for a decisive label ('excess' or 'deficit'), 0 for the two others."""
+    flags.  ``decision`` is 1 for a decisive label ('excess' or 'deficit'), 0 for the two others.  The two flags
+    are missing unless the interval and V_J, V_MC and V_MC^g are finite: without them the comparisons have no
+    value, and a table must not read such a row as 'not flagged'."""
     for kappa in kappas:
         for stat in pipeline.STATISTICS:
             unit = f"{member}.{score}.{kap(kappa)}.{stat}"
@@ -422,12 +425,14 @@ def _label_rows(out: _Rows, block: str, jk, res, member: str, score: str, design
             entry = jk.entries[(k, stat, kappa)]
             iv, fold = entry.interval, entry.theta_fold
             finite = np.isfinite(fold)
+            flags = iv.finite and all(math.isfinite(x) for x in (iv.V_J, iv.V_MC, iv.V_MC_g))
             columns = {
                 "estimate": iv.estimate, "se": iv.se, "df": iv.df, "lower": iv.lower, "upper": iv.upper,
                 "label": entry.label, "decision": int(labels.is_decisive(entry.label)) if iv.finite else None,
                 "df_d1": jk.D - 1, "lower_d1": iv.lower_d1, "upper_d1": iv.upper_d1, "label_d1": entry.label_d1,
                 "V": iv.V, "V_J": iv.V_J, "V_MC": iv.V_MC, "V_MC_g": iv.V_MC_g, "v": entry.v,
-                "flag_mc": entry.flag_mc, "flag_budget": entry.flag_budget, "mc_full": iv.mc_full,
+                "flag_mc": entry.flag_mc if flags else None, "flag_budget": entry.flag_budget if flags else None,
+                "mc_full": iv.mc_full,
                 "mc_g_full": iv.mc_g_full, "D": jk.D, "d_kish": jk.d_kish, "B_fold": jk.B_fold, "B": res.B,
                 "ranks": jk.ranks, "factor": jk.factor,
                 "fold_min": float(fold[finite].min()) if finite.any() else math.nan,
@@ -654,17 +659,21 @@ def analyse(cell, r: int, inputs, ranks: str) -> list[dict]:
             obs_null[KAPPA], factor = nulls["n3b"], nulls["n3b"].factor
     elif plan and inner:
         raise ValueError(f"{label}: N4 with inner graphs needs the N3b graphs of the observed network")
+    n3b_block = {}                      # one block per budget, so that a failure at one budget stays there
     for kappa in others:
         if on("n3b_kappa") or (plan and kappa in inner):
-            res = out.run("n3b_kappa", lambda: pipeline.graph_tests(obs, streams, kappa, ("n3b",), B_GRAPH,
-                                                                    mix=False, factor=factor)["n3b"],
-                          needs=("nulls",))
+            n3b_block[kappa] = f"n3b_kappa.{kap(kappa)}"
+            res = out.run(n3b_block[kappa], lambda: pipeline.graph_tests(
+                obs, streams, kappa, ("n3b",), B_GRAPH, mix=False, factor=factor)["n3b"],
+                needs=("nulls",), timer="n3b_kappa")
             if res is not None:
                 obs_null[kappa] = res
             if on("n3b_kappa"):
-                _null_rows(out, "n3b_kappa", res, "n3b_kappa", "s1", kappa, "n3b")
+                _null_rows(out, n3b_block[kappa], res, "n3b_kappa", "s1", kappa, "n3b")
 
-    # N4 at every k of the replicate (one fit and one set of replicates per k, whatever its roles)
+    # N4 at every k of the replicate (one fit and one set of replicates per k, whatever its roles); a run rests
+    # on the k values and on the observed N3b graphs of its inner budgets, not on N3b at another budget
+    n4_needs = ("k", "nulls", *(n3b_block[kappa] for kappa in inner if kappa in n3b_block))
     fold_ks = _fold_ks(kv, on) if on("jackknife") else ()
     keep = set(fold_ks) | ({k_star} if on("s2") else set())
     n4_res: dict = {}
@@ -676,7 +685,7 @@ def analyse(cell, r: int, inputs, ranks: str) -> list[dict]:
             n4_block[k] = f"n4.k{k:02d}"
             n4_res[k] = out.run(n4_block[k], lambda: pipeline.n4_block(
                 X, obs, k, streams, B_N4, inner, ranks, factor, lat, obs_null, B_FOLD if k in keep else 0),
-                needs=("k", "nulls", "n3b_kappa"))
+                needs=n4_needs)
         extra = {"k_equal": int(k == k_star)} if role == "kmember" and k is not None else {}
         _n4_rows(out, n4_block[k], n4_res.get(k), "s1", role, design_row, k, inner, **extra)
 

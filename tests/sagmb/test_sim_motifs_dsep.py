@@ -3,6 +3,7 @@
 * d-separation on chains, forks, colliders and descendants of colliders by hand;
 * agreement with the zero pattern of the population partial correlations of linear SEMs with random weights on
   random small DAGs, and with a slow moralised-ancestral-graph search (also on a graph of the simulated size);
+* the same zero pattern with the programs as nodes of the SEM and in every conditioning set: only G* matters;
 * the truth of the tests of a triangle, the intersection-union null, and that a true FFL never has a holding null;
 * one provenance class for each of the 64 arc patterns of three nodes; the two flags by hand and against a
   brute-force path search on random graphs with mutual arcs; program sharing.
@@ -110,6 +111,40 @@ def test_agrees_with_partial_correlations_of_linear_sems():
                 assert model.d_separated(u, v, w) == zero == slow_d_separated(parents, u, v, w)
                 n_sep, n_con = n_sep + zero, n_con + (not zero)
     assert n_sep > 2000 and n_con > 2000
+
+
+def test_conditioning_on_the_programs_reduces_to_g_star():
+    """Programs as nodes of the model, each a parent of at least two genes and all correlated through a common
+    cause (a cell-type mean), each gene with at most one program: the partial correlation of two genes given every
+    program, or every program and a third gene, is 0 exactly where the pair is d-separated in G* alone."""
+    g = rng("test.dsep.programs")
+    n_sep = n_con = n_open = 0
+    for _ in range(40):
+        p, k = int(g.integers(6, 9)), int(g.integers(2, 4))
+        arcs = random_dag(g, p, g.uniform(0.15, 0.5))
+        gene = 1 + k + np.arange(p)                             # node 0: the common cause; 1..k: the programs
+        perm = g.permutation(p)
+        prog = np.full(p, -1)
+        prog[perm[:2 * k]] = np.arange(2 * k) % k               # two genes per program, then the others at random
+        prog[perm[2 * k:]] = np.where(g.random(p - 2 * k) < 0.5, g.integers(k, size=p - 2 * k), -1)
+        on = np.flatnonzero(prog >= 0)
+        w = np.zeros((1 + k + p, 1 + k + p))                    # w[i, j]: weight of the arc i -> j
+        w[0, 1:1 + k] = g.uniform(0.5, 1.0, k)
+        w[1 + prog[on], gene[on]] = g.uniform(0.3, 0.8, len(on)) * g.choice([-1.0, 1.0], len(on))
+        w[gene[arcs[:, 0]], gene[arcs[:, 1]]] = g.uniform(0.4, 0.9, len(arcs)) * g.choice([-1.0, 1.0], len(arcs))
+        a = np.linalg.inv(np.eye(len(w)) - w.T)
+        cov = a @ a.T                                           # population covariance of (cause, programs, genes)
+        model = D.Model(arcs, p)
+        for u, v in itertools.combinations(range(p), 2):
+            for third in [None] + [t for t in range(p) if t not in (u, v)]:
+                index = [gene[u], gene[v]] + ([] if third is None else [gene[third]]) + list(range(1, 1 + k))
+                prec = np.linalg.inv(cov[np.ix_(index, index)])
+                zero = abs(prec[0, 1]) / np.sqrt(prec[0, 0] * prec[1, 1]) < 1e-9
+                assert model.d_separated(u, v, third) == zero
+                n_sep, n_con = n_sep + zero, n_con + (not zero)
+            # without the programs in the conditioning set, a pair that G* separates is still dependent
+            n_open += model.d_separated(u, v) and abs(cov[gene[u], gene[v]]) > 1e-9
+    assert n_sep > 1000 and n_con > 1000 and n_open > 200
 
 
 def test_truths_triangle_null_and_true_ffls():

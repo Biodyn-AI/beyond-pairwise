@@ -247,10 +247,12 @@ def replicate_scores(model_w: ModelW, F: np.ndarray, E: np.ndarray, n_tf: int, o
 
     Latent values block by block (:func:`latent_blocks`), zero block z <= q_jb = Phi^-1(pi_jb), exact midranks
     within each block, then S2 with the eligibility, the weights and the W floor of ``obs``, the ``scores.s2``
-    result of the observed data (of the fold's data for a fold model)."""
-    if (not np.array_equal(obs.ids, model_w.ids) or not np.array_equal(obs.n_b, model_w.n_b)
-            or obs.elig.shape != model_w.elig.shape):
+    result of the observed data (of the fold's data for a fold model).  ``obs`` must belong to the cells of the
+    model: the same blocks, block sizes and eligibility table, else an error."""
+    if not np.array_equal(obs.ids, model_w.ids) or not np.array_equal(obs.n_b, model_w.n_b):
         raise ValueError("obs and the model do not have the same blocks")
+    if not np.array_equal(obs.elig, model_w.elig):
+        raise ValueError("obs and the model do not have the same eligibility table")
     Z, _ = latent_blocks(model_w, F, E, rows)
     return _block_s2(Z, n4.thresholds(model_w.pi_b), model_w.starts, n_tf, obs.elig, obs.W, obs.W_min)
 

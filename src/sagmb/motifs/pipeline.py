@@ -714,11 +714,14 @@ def jackknife_block(X: np.ndarray, donor: np.ndarray, obs: Observed, n4_results,
     :class:`N4Result` of :func:`n4_block` or a dict k -> result) and every kappa of ``kappas`` (default: those of
     ``obs``), from one pass over the folds.
 
-    Fold -d is the cells whose ``donor`` code is not d, the folds in increasing order of the code; d is also the
-    fold number of the stream labels (0 to 99).  Each fold computes once, for all k: S1 on its cells (fold
-    midranks, its own constant genes), the graphs with the same K, Tri_obs, and at the kappas with theta^cal
-    E_N3b[Tri | G_obs,-d] and c_d^2 over ``B_graph`` graphs (one number, or a dict kappa -> number) on the labels
-    ``streams.graph_null("s1", kappa, "n3b", g, fold=d)``; the latent correlation of its cells.  Then, per k:
+    Fold -d is the cells whose ``donor`` code is not d, the folds in increasing order of the code.  The fold
+    number of a stream label is the donor code d (an integer from 0 to 99), so the caller fixes the fold streams
+    by how it codes the donors.
+
+    Each fold computes once, for all k: S1 on its cells (fold midranks, its own constant genes), the graphs with
+    the same K, Tri_obs, and at the kappas with theta^cal E_N3b[Tri | G_obs,-d] and c_d^2 over ``B_graph`` graphs
+    (one number, or a dict kappa -> number) on the labels ``streams.graph_null("s1", kappa, "n3b", g, fold=d)``;
+    the latent correlation of its cells.  Then, per k:
     the N4 fit started from the full-data Psi with the loadings rotated onto the full-data loadings, and
     ``B_fold`` replicates that read the rows of the fold's cells of the full-data draws b < ``B_fold`` (the kept
     draws of the result, else drawn again on their label) with the inner-graph labels of the full data.  With
@@ -842,27 +845,6 @@ def _check_nested(block: np.ndarray, donor: np.ndarray) -> None:
         raise ValueError("a block holds cells of more than one donor")
 
 
-def _drop(model: n4w.ModelW, own: np.ndarray, k: int) -> n4w.ModelW:
-    """The fold fit ``n4w.drop(model, own, k)`` without the blocks ``own`` of a donor, with exact zeros for a gene
-    whose eligible blocks all leave with the donor.
-
-    Such a gene has no padded score in the fold: its sums of cross-products are 0.  The subtraction of the donor's
-    cross-products from the full-data sums leaves rounding noise of either sign in their place, and noise above 0
-    would be read as a gene with variance.  Its padded scores and sums are therefore set to 0 before the
-    subtraction, which changes no entry of another gene; the fold fit then treats the gene as a direct fit on the
-    fold's cells does (zero correlations, a unit diagonal, counted as a gene without variance).
-    """
-    out = np.isin(model.ids, own)
-    lost = model.elig[out].any(axis=0) & ~model.elig[~out].any(axis=0)
-    if lost.any():
-        W, C = model.W.copy(), model.C.copy()
-        W[:, lost] = 0.0
-        C[lost, :] = 0.0
-        C[:, lost] = 0.0
-        model = model._replace(W=W, C=C)
-    return n4w.drop(model, own, k)
-
-
 def s2_block(X: np.ndarray, donor: np.ndarray, block: np.ndarray, n_tf: int, keys: np.ndarray, k: int, streams,
              B: int = B_N4, B_fold: int = B_FOLD, B_graph: int = B_GRAPH, factor_n3b: float | None = None,
              kappa=graph.KAPPA_PRIMARY, draws: Sequence | None = None) -> S2Result:
@@ -880,9 +862,8 @@ def s2_block(X: np.ndarray, donor: np.ndarray, block: np.ndarray, n_tf: int, key
     Every donor is a fold, also one without a block of 10 cells.  Fold -d: S2 of the fold's cells (its own
     eligibility, weights and W floor), the graph with the same K, ``B_graph`` N3b graphs on the labels
     ``streams.graph_null("s2", kappa, "n3b", g, fold=d)``, the fit ``n4w.drop`` without the donor's blocks
-    (started from the full-data Psi, loadings rotated; a gene that is eligible only in the donor's blocks gets
-    exact zeros, :func:`_drop`) and ``B_fold`` replicates on the fold's rows of the same draws.  A donor that
-    holds every block, or a fold fit that raises a numerical error, leaves NaN fold values.
+    (started from the full-data Psi, loadings rotated) and ``B_fold`` replicates on the fold's rows of the same
+    draws.  A donor that holds every block, or a fold fit that raises a numerical error, leaves NaN fold values.
     """
     clock = _Clock()
     X, donor, block = np.asarray(X), np.asarray(donor), np.asarray(block)
@@ -941,7 +922,7 @@ def s2_block(X: np.ndarray, donor: np.ndarray, block: np.ndarray, n_tf: int, key
             fits["error"][i] = "no block is left without this donor"
             continue
         try:
-            model_d = _drop(model, own, k)
+            model_d = n4w.drop(model, own, k)
         except FIT_FAILURES as err:
             fits["error"][i] = f"{type(err).__name__}: {err}"
             clock.lap("fold_fit")

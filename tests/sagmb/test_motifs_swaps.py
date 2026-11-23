@@ -346,6 +346,106 @@ def test_uniform_on_the_enumerated_class(null, n_states):
     assert short[frozenset(map(tuple, edges.tolist()))] > 600
 
 
+def exact_chain(edges, n_tf: int, null: str):
+    """The exact law of one attempt of a null, written from the proposal law of ``motifs.graph_nulls`` (no kernel,
+    no generator, no stored list): the graphs reached from ``edges`` in breadth-first order (frozensets of edges
+    ``a < b``, for N1 and N1b of arcs) and the integer matrix of transition counts, whose rows have one sum.
+
+    N1: two arcs, each uniform on the m arcs, with replacement (1 of m^2 per ordered pair); the swap
+    (u1 -> v1, u2 -> v2) to (u1 -> v2, u2 -> v1) is refused for the same arc, u1 = u2, v1 = v2 or a new arc that is
+    present; N1b also refuses a self-loop.  N3: two edges, each uniform on the K edges, with replacement, and one of
+    the two re-pairings of their four ends with probability 1/2 (1 of 2 K^2); refused for the same edge, a
+    self-loop, a pair without a TF or a pair that is an edge.  N3b: the first edge uniform on all K edges, the
+    second uniform on the edges of its block; in the TF-TF block one of the two re-pairings with probability 1/2
+    (K_TN of 2 K K_TT K_TN), in the TF-non-TF block the non-TF ends are exchanged (2 K_TT of 2 K K_TT K_TN)."""
+    def attempts(state):
+        rows = sorted(state)
+        if null in ("n1", "n1b"):
+            for u1, v1 in rows:
+                for u2, v2 in rows:
+                    refused = ((u1, v1) == (u2, v2) or u1 == u2 or v1 == v2 or (u1, v2) in state or (u2, v1) in state
+                               or (null == "n1b" and (u1 == v2 or u2 == v1)))
+                    yield (state if refused else state - {(u1, v1), (u2, v2)} | {(u1, v2), (u2, v1)}), 1
+            return
+        tt = [e for e in rows if e[1] < n_tf]
+        tn = [e for e in rows if e[1] >= n_tf]
+        if null == "n3":
+            draws = [(e, f, pairing, 1) for e in rows for f in rows for pairing in (0, 1)]
+        else:
+            draws = [(e, f, pairing, len(tn) or 1) for e in tt for f in tt for pairing in (0, 1)]
+            draws += [(e, f, 0, 2 * (len(tt) or 1)) for e in tn for f in tn]
+        for (a, b), (c, d), pairing, units in draws:
+            new = [(a, d), (c, b)] if pairing == 0 else [(a, c), (b, d)]
+            new = [(min(q), max(q)) for q in new]
+            refused = (a, b) == (c, d) or any(x == y or x >= n_tf or (x, y) in state for x, y in new)
+            yield (state if refused else state - {(a, b), (c, d)} | set(new)), units
+
+    start = set(map(tuple, edges))
+    if null in ("n1", "n1b"):
+        start |= {(b, a) for a, b in edges if b < n_tf}
+    states = [frozenset(start)]
+    index = {states[0]: 0}
+    rows = []
+    for state in states:                                    # the list grows while new graphs are met
+        rows.append(Counter())
+        for target, units in attempts(state):
+            if target not in index:
+                index[target] = len(states)
+                states.append(target)
+            rows[-1][index[target]] += units
+    counts = np.zeros((len(states), len(states)), dtype=np.int64)
+    for i, row in enumerate(rows):
+        counts[i, list(row)] = list(row.values())
+    return states, counts
+
+
+@pytest.mark.parametrize("null, n_states", [("n1", (80, 555)), ("n1b", (13, 29)), ("n3", (12, 24)), ("n3b", (5, 3))])
+def test_law_after_1_2_5_and_40_attempts_equals_the_exact_chain(null, n_states):
+    """The end graphs of 10,000 compiled chains of 1, 2, 5 and 40 attempts follow row 0 of P^t, P the exact
+    transition matrix of one attempt on the enumerated graphs; P is symmetric (the uniform law is stationary)."""
+    graphs = [(3, 6, [(0, 1), (1, 2), (0, 3), (1, 4), (2, 5), (0, 4)]),
+              (4, 6, [(0, 1), (0, 2), (1, 2), (2, 3), (0, 4), (1, 5), (3, 4)])]         # the second: a TF triangle
+    directed, n_chains = null in ("n1", "n1b"), 10000
+    for g, (n_tf, p, edges) in enumerate(graphs):
+        states, counts = exact_chain(edges, n_tf, null)
+        assert len(states) == n_states[g] and np.array_equal(counts, counts.T)
+        assert (counts.sum(axis=1) == counts[0].sum()).all()
+        if not directed:                                    # here swaps reach every graph with the degrees kept
+            assert set(states) == graph_class(edges, n_tf, p, null == "n3b")
+        rows0, k_tt = swaps._prepare(np.array(edges), n_tf, p)
+        adj0 = np.zeros((n_tf, p), np.uint8)
+        if directed:
+            rows0 = swaps._arcs(rows0, k_tt)
+            adj0[rows0[:, 0], rows0[:, 1]] = 1
+        else:
+            swaps._put(adj0, rows0, n_tf, 1)
+
+        def end(label: str, attempts: int) -> frozenset:
+            rows, adj, seed = rows0.copy(), adj0.copy(), np.uint64(common.seed_for(label))
+            if null == "n3":
+                swaps._chain_n3(rows, adj, n_tf, attempts, seed)
+            elif null == "n3b":
+                swaps._chain_n3b(rows, adj, k_tt, attempts, seed)
+            else:
+                swaps._chain_n1(rows, adj, attempts, seed, null == "n1b")
+            pairs = rows.tolist()
+            return frozenset(map(tuple, pairs)) if directed else frozenset((min(r), max(r)) for r in pairs)
+
+        step, law, done = counts / counts[0].sum(), np.eye(len(states))[0], 0
+        for t in (1, 2, 5, 40):
+            law, done = law @ np.linalg.matrix_power(step, t - done), t
+            ends = Counter(end(f"exact.{null}.{g}.{t}.{b}", t) for b in range(n_chains))
+            assert set(ends) <= set(states)                                 # no chain leaves the enumerated graphs
+            seen, expected = np.array([ends[s] for s in states], dtype=float), n_chains * law
+            assert seen[expected == 0].sum() == 0                           # nor a graph that t attempts cannot reach
+            big = expected >= 5
+            rest = (expected > 0) & ~big                                    # small cells are pooled into one
+            obs, exp = seen[big], expected[big]
+            if rest.any():
+                obs, exp = np.append(obs, seen[rest].sum()), np.append(exp, expected[rest].sum())
+            assert stats.chisquare(obs, exp).pvalue > 1e-4, (null, g, t)
+
+
 def test_mc_p_by_hand_and_exact_level():
     assert swaps.mc_p(5, [1, 5, 7, 9]) == (4 / 5, 3 / 5, 1.0)
     assert swaps.mc_p(10, [1, 2, 3, 4]) == (1 / 5, 1.0, 2 / 5)
