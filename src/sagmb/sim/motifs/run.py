@@ -13,9 +13,12 @@ The commands, in the order in which a run gives them:
 * :func:`truth`: the truths of the arm-A and arm-M cells as units of work (``truth.units``), planned from the k
   values that the stored replicates realised (:func:`truth_ks`); a unit whose file exists is not run again.
 * :func:`tables` and :func:`rules`: the summary tables (``tables.write_tables``), then rules 7 to 9 and the
-  coverage flag on the switch tables (``rules.evaluate``), written to ``sim_motifs_switch_outcomes.csv``.
-* :func:`status` and :func:`timing`: replicates stored, pilot outcomes and truth units per cell; wall seconds per
-  cell and method block, and process-hours per arm and tier, next to the budget of the plan.
+  coverage flag on the switch tables (``rules.evaluate``), written to ``sim_motifs_switch_outcomes.csv``.  The
+  cells short of their R and the truths that are not complete are listed (:func:`missing`), and while there is
+  one the outcomes file is not written, unless ``partial``: then every row of the file carries a note.
+* :func:`status` and :func:`timing`: replicates stored, pilot outcomes, truth units and replicates without k
+  values per cell; wall seconds per cell and method block, and process-hours per arm and tier, next to the budget
+  of the plan.
 
 Keys followed (``PRESPECIFIED`` of ``sagmb.common``):
 
@@ -45,7 +48,8 @@ Keys followed (``PRESPECIFIED`` of ``sagmb.common``):
 Folders.  ``root`` is ``<OUT>/sim/motifs`` (a scratch folder named ``motifs`` for a trial run): the records of a
 cell ``root/<arm>/<cell>.parquet`` (:func:`records`), the pilot outcomes ``root/pilot/<arm>_<cell>.json``, the
 truth units ``root/truth/<arm>_<cell>/<unit>.parquet`` with the wall seconds of each unit beside it
-(``<unit>.seconds.json``).  The summary tables go to ``common.TABLES``.
+(``<unit>.seconds.json``).  The summary tables and the outcomes of the rules go to ``common.TABLES`` for the
+default root and to ``root/tables`` for any other root (:func:`tables_dir`).
 
 Before each batch of replicates, each pilot and each truth unit the commands look at ``common.machine_status()``
 and wait while the machine is busy (:func:`wait_for_machine`), and they stop, with everything finished written,
@@ -94,7 +98,9 @@ TIER2_HOURS = 8.2                      # sim.motifs_tier2: the upper estimate of
 K_COLUMNS = ("k_star", "k_member")     # the columns of the 'dataset' rows that the truths are planned from
 BLOCKS = ("generate", "observe", "k", "truth", "nulls", "n3b_kappa", "n4", "jackknife", "s2", "fit", "closure",
           "n4r", "n4r_nott", "n5", "n5_oracle", "variants", "total")
-STATUS_COLUMNS = ["tier", "arm", "cell", "R", "stored", "pilot", "truth_done", "truth_planned"]
+TABLES_FOLDER = "tables"               # the tables of a root other than the default one go to <root>/tables
+PARTIAL_NOTE = "written from an incomplete run: {cells} cells and {truths} truths missing"
+STATUS_COLUMNS = ["tier", "arm", "cell", "R", "stored", "pilot", "truth_done", "truth_planned", "no_k"]
 CELL_COLUMNS = ["tier", "arm", "cell", "R", "stored", "replicate_s", "s_per_replicate", "peak_gb", "pilot_s",
                 "truth_units", "truth_s", "hours", "to_run", "to_run_h"]
 BLOCK_COLUMNS = ["arm", "cell", "block", "replicates", "seconds"]
@@ -503,7 +509,8 @@ def truth(root, cells, shard: tuple[int, int] = (0, 1), wait: bool = True,
     whose file exists is not run.  Each unit is computed by ``truth.run_unit`` with the ranking method of the
     cell's pilot, and its wall seconds are written beside its file.  Before each unit the machine and the STOP
     file are looked at.  Lines: one per unit (its name and wall seconds) and one per cell (units run by this
-    call, units done of those planned).
+    call, units done of those planned; or that its replicates are not all stored).  Nothing that the replicates
+    found is printed: the replicates without k values, which add no k to the truths, are in :func:`status`.
     """
     root = Path(root)
     store_root(root)
@@ -517,9 +524,6 @@ def truth(root, cells, shard: tuple[int, int] = (0, 1), wait: bool = True,
             not_ready.append(cell.label)
             say(f"{cell.label}: the replicates that its truths are planned from are not all stored; no unit run")
             continue
-        if found.without:
-            say(f"{cell.label}: no k values on {len(found.without)} replicates (first: {found.without[0]}); "
-                "they add no k to the truths")
         work = TR.units(cell, found.ks, found.ks_s2)
         finished = TR.done(root)
         todo = [u for u in TR.shard(work, i, n) if u.name not in finished]
@@ -552,65 +556,144 @@ def truth(root, cells, shard: tuple[int, int] = (0, 1), wait: bool = True,
 # ----------------------------------------------------------------------------
 
 
-class Made(NamedTuple):
-    """What :func:`tables` did: ``tables`` (table name -> path of the CSV file), ``incomplete`` (one ``(cell
-    label, replicates stored, R)`` per cell that is short of its R) and ``outcomes`` (the results of the rules,
-    as ``rules.evaluate`` returns them)."""
-    tables: dict
-    incomplete: list
-    outcomes: dict
+def tables_dir(root, out_dir=None) -> Path:
+    """The folder of the summary tables and of the outcomes of the rules: ``out_dir`` where one is given; else
+    ``common.TABLES`` (``data/sagmb/tables``) for the default output root and ``<root>/tables`` for any other
+    root, so that a trial in a scratch root never writes into the committed tables folder."""
+    if out_dir is not None:
+        return Path(out_dir)
+    root = Path(root)
+    return Path(common.TABLES) if root.resolve() == default_root().resolve() else root / TABLES_FOLDER
 
 
-def incomplete(root, cells=None, tables_module=None) -> list[tuple[str, int, int]]:
-    """``(cell label, replicates stored, R)`` of the cells short of their R: as the tables module lists them
-    (its ``incomplete(root, cells)``, a table with the columns ``cell``, ``stored`` and ``R``) where it has that
-    function, else counted here from the stores of ``cells`` (default: every cell of the design)."""
-    listed = getattr(tables_module, "incomplete", None)
-    if listed is not None:
-        frame = listed(root, cells)
-        return [(str(c), int(s), int(r)) for c, s, r in zip(frame["cell"], frame["stored"], frame["R"])]
-    found = [(c.label, n_stored(records(root, c), c.R), c.R) for c in (D.cells() if cells is None else cells)]
-    return [x for x in found if x[1] < x[2]]
+class Missing(NamedTuple):
+    """What a set of cells lacks for final tables: ``cells``, one ``(cell label, replicates stored, R)`` per cell
+    short of its R, and ``truths``, one ``(cell label, replicate, score, k, statistic, what is missing)`` per
+    truth that is not complete (the replicate of a per-rep truth, else None; k None and the statistic '' where
+    the tables module gives none)."""
+    cells: list
+    truths: list
+
+    @property
+    def any(self) -> bool:
+        """Whether a cell or a truth is missing."""
+        return bool(self.cells or self.truths)
+
+    @property
+    def note(self) -> str:
+        """The note of an outcomes file written all the same."""
+        return PARTIAL_NOTE.format(cells=len(self.cells), truths=len(self.truths))
+
+    def lines(self) -> list[str]:
+        """One line per incomplete cell and per incomplete truth."""
+        out = [f"incomplete: {label} ({stored} of {planned} replicates stored)"
+               for label, stored, planned in self.cells]
+        for label, rep, score, k, statistic, what in self.truths:
+            names = [label] + ([] if rep is None else [f"rep {rep}"]) + [score, f"k = {'-' if k is None else k}"]
+            out.append(f"incomplete truth: {', '.join(names + ([statistic] if statistic else []))}: {what}")
+        return out
 
 
-def rules(out_dir=None, say: Callable[[str], None] = _say) -> dict:
-    """Rules 7 to 9 and the coverage flag on the switch tables of ``out_dir`` (default ``common.TABLES``):
-    ``rules.evaluate(rules.read_tables(out_dir))``, written to ``sim_motifs_switch_outcomes.csv`` in the same
-    folder.  One line per rule with its value; returns the results."""
+def missing(root, cells=None, tables_module=None) -> Missing:
+    """The cells short of their R and the truths that are not complete, as the tables module lists them: its
+    ``incomplete(root, cells)`` (columns ``cell``, ``stored``, ``R``) and ``incomplete_truths(root, cells)`` (one
+    row per truth; columns ``cell``, ``score``, ``k``, ``missing`` and, where it has them, ``rep`` and
+    ``statistic``); ``cells`` None: the default of that module."""
+    T = module("tables") if tables_module is None else tables_module
+    short = T.incomplete(root, cells)
+    truths = T.incomplete_truths(root, cells)
+
+    def text(value) -> str:
+        return "" if pd.isna(value) else str(value)
+
+    def number(value):
+        return None if pd.isna(value) else int(value)
+
+    def column(name: str) -> list:
+        return truths[name].tolist() if name in truths.columns else [None] * len(truths)
+
+    return Missing([(str(c), int(s), int(r)) for c, s, r in zip(short["cell"], short["stored"], short["R"])],
+                   [(str(c), number(rep), text(s), number(k), text(stat), text(m))
+                    for c, rep, s, k, stat, m in zip(truths["cell"], column("rep"), truths["score"], truths["k"],
+                                                     column("statistic"), truths["missing"])])
+
+
+class Ruled(NamedTuple):
+    """What :func:`rules` did: ``outcomes`` (the results of the rules as ``rules.evaluate`` returns them; None
+    when the outcomes file was not written) and ``missing`` (:class:`Missing`)."""
+    outcomes: dict | None
+    missing: Missing
+
+
+def rules(root, cells=None, out_dir=None, partial: bool = False, say: Callable[[str], None] = _say,
+          lacking: Missing | None = None) -> Ruled:
+    """Rules 7 to 9 and the coverage flag on the switch tables of the tables folder (:func:`tables_dir`):
+    ``rules.evaluate(rules.read_tables(folder))``, written to ``sim_motifs_switch_outcomes.csv`` in that folder,
+    with one line per rule and its value.
+
+    The outcomes are written only from a complete run: when a cell of ``cells`` is short of its R or a truth is
+    not complete (:func:`missing`; listed, unless ``lacking`` passes a list already made and printed), the rules
+    are not evaluated and no file is written (an existing file stays as it is), unless ``partial``: then the
+    file is written with the note 'written from an incomplete run: <n> cells and <m> truths missing' in every
+    row (``rules.write(results, path, note)``)."""
+    root = Path(root)
+    store_root(root)
+    folder = tables_dir(root, out_dir)
     RU = module("rules")
-    out_dir = Path(common.TABLES if out_dir is None else out_dir)
-    results = RU.evaluate(RU.read_tables(out_dir))
-    path = out_dir / f"{RU.OUTCOMES}.csv"
-    RU.write(results, path)
+    path = folder / f"{RU.OUTCOMES}.csv"
+    if lacking is None:
+        lacking = missing(root, cells)
+        for line in lacking.lines():
+            say(line)
+    if lacking.any and not partial:
+        say(f"not written: {path} ({len(lacking.cells)} cells and {len(lacking.truths)} truths are missing; "
+            "--partial writes it with a note in every row)")
+        return Ruled(None, lacking)
+    results = RU.evaluate(RU.read_tables(folder))
+    if lacking.any:
+        RU.write(results, path, note=lacking.note)
+    else:
+        RU.write(results, path)
     for key, res in results.items():
         name = f"entry {key}" if isinstance(key, int) else str(key)
         setting = f"{res.app_key} = " if res.app_key else ""
         say(f"{name} ({res.rule}): {setting}{res.value} ({res.outcome})")
-    say(f"written: {path}")
-    return results
+    say(f"written: {path}" + (f" ({lacking.note})" if lacking.any else ""))
+    return Ruled(results, lacking)
 
 
-def tables(root, cells=None, out_dir=None, say: Callable[[str], None] = _say) -> Made:
-    """Write the summary tables (``tables.write_tables(root, out_dir, cells)``; ``cells`` None: the default of
-    that module) into ``out_dir`` (default ``common.TABLES``), then evaluate the rules on them (:func:`rules`).
+class Made(NamedTuple):
+    """What :func:`tables` did: ``tables`` (table name -> path of the CSV file), ``missing`` (:class:`Missing`:
+    the cells short of their R and the truths that are not complete) and ``outcomes`` (the results of the rules;
+    None when the outcomes file was not written)."""
+    tables: dict
+    missing: Missing
+    outcomes: dict | None
 
-    The tables written and the cells short of their R are listed; ``<cell>.timing.csv`` is written beside the
-    records of every complete cell (``sim.run_rules`` (ii))."""
+
+def tables(root, cells=None, out_dir=None, partial: bool = False, say: Callable[[str], None] = _say) -> Made:
+    """Write the summary tables (``tables.write_tables(root, folder, cells)``; ``cells`` None: the default of
+    that module) into the tables folder (:func:`tables_dir`), then evaluate the rules on them (:func:`rules`).
+
+    The tables written, the cells short of their R and the truths that are not complete are listed.  The tables
+    module leaves an incomplete cell out and writes the tables that have a row; the outcomes of the rules are
+    written only when nothing is missing, or with ``partial`` (then with a note in every row).
+    ``<cell>.timing.csv`` is written beside the records of every complete cell (``sim.run_rules`` (ii))."""
     root = Path(root)
     store_root(root)
-    out_dir = Path(common.TABLES if out_dir is None else out_dir)
+    folder = tables_dir(root, out_dir)
     T = module("tables")
-    written = dict(T.write_tables(root, out_dir, cells))
-    short = incomplete(root, cells, T)
+    written = dict(T.write_tables(root, folder, cells))
+    lacking = missing(root, cells, T)
     for c in (D.cells() if cells is None else cells):
         st = records(root, c)
         if n_stored(st, c.R) == c.R:
             st.write_timing()
     for name, path in written.items():
         say(f"written: {name} ({path})")
-    for label, stored, planned in short:
-        say(f"incomplete: {label} ({stored} of {planned} replicates stored)")
-    return Made(written, short, rules(out_dir, say))
+    for line in lacking.lines():
+        say(line)
+    return Made(written, lacking, rules(root, cells, folder, partial, say, lacking).outcomes)
 
 
 # ----------------------------------------------------------------------------
@@ -622,31 +705,50 @@ def _integers(values) -> pd.arrays.IntegerArray:
     return pd.array([None if v is None else int(v) for v in values], dtype="Int64")
 
 
-def status(root, cells) -> pd.DataFrame:
-    """One row per cell: ``tier``, ``arm``, ``cell``, ``R``, ``stored`` (replicates r < R in its store), ``pilot``
-    ('none' for a cell without a pilot, 'missing' while its outcome is not stored, else what it chose: 'pit' or
-    'exact'), ``truth_done`` and ``truth_planned`` (the truth units with a file and the units planned; missing for
-    a cell without truths; ``truth_planned`` is missing, and ``truth_done`` counts the files of the cell, while
-    the replicates that the units are planned from are not all stored)."""
+def _status(root, cells) -> tuple[pd.DataFrame, list[str]]:
+    """The table of :func:`status` and one line per cell with replicates without k values."""
     root = Path(root)
     finished = TR.done(root)
-    rows, units_done, units_planned = [], [], []
+    rows, units_done, units_planned, no_k, notes = [], [], [], [], []
     for c in cells:
-        done = planned = None
+        done = planned = without = None
         if has_truth(c):
-            work = truth_units(root, c)
-            if work is None:
+            found = truth_ks(root, c)
+            if found is None:
                 done = sum(name.startswith(f"{c.arm}_{c.name}/") for name in finished)
             else:
-                planned, done = len(work), sum(u.name in finished for u in work)
+                work = TR.units(c, found.ks, found.ks_s2)
+                planned, done, without = len(work), sum(u.name in finished for u in work), len(found.without)
+                if without:
+                    notes.append(f"{c.label}: no k values on {without} replicates (first: {found.without[0]}); "
+                                 "they add no k to the truths")
         chose = NO_PILOT if not REP.has_pilot(c) else (pilot_outcome(root, c) or {}).get("ranks", MISSING)
         rows.append({"tier": c.tier, "arm": c.arm, "cell": c.name, "R": c.R,
                      "stored": n_stored(records(root, c), c.R), "pilot": chose})
         units_done.append(done)
         units_planned.append(planned)
-    out = pd.DataFrame(rows, columns=STATUS_COLUMNS[:-2])
-    out["truth_done"], out["truth_planned"] = _integers(units_done), _integers(units_planned)
-    return out
+        no_k.append(without)
+    out = pd.DataFrame(rows, columns=STATUS_COLUMNS[:-3])
+    out["truth_done"], out["truth_planned"], out["no_k"] = (_integers(v) for v in (units_done, units_planned, no_k))
+    return out, notes
+
+
+def status(root, cells) -> pd.DataFrame:
+    """One row per cell: ``tier``, ``arm``, ``cell``, ``R``, ``stored`` (replicates r < R in its store), ``pilot``
+    ('none' for a cell without a pilot, 'missing' while its outcome is not stored, else what it chose: 'pit' or
+    'exact'), ``truth_done`` and ``truth_planned`` (the truth units with a file and the units planned) and
+    ``no_k`` (the replicates among those that the truths are planned from whose k values could not be computed;
+    they add no k to the truths).  The three are missing for a cell without truths; ``truth_planned`` and
+    ``no_k`` are missing, and ``truth_done`` counts the files of the cell, while the replicates that the units are
+    planned from are not all stored."""
+    return _status(root, cells)[0]
+
+
+def status_lines(root, cells) -> list[str]:
+    """The report of the command ``status``: the table of :func:`status`, then one line per cell with replicates
+    without k values (their number and the first index)."""
+    table, notes = _status(root, cells)
+    return [show(table), *notes]
 
 
 def _complete(root, cells) -> bool:

@@ -12,10 +12,14 @@ through the real pilot and the real analysis on labels of this file.
 * ``pilot``: the outcome is required for a cell that has one, is stored as JSON and is not computed twice;
   ``ranks_of``;
 * ``truth``: the k values collected from hand-written records against the planted ones (arm A with the k member
-  and the S2 list, arm M per replicate); two shards cover each unit once, a large dataset in one process;
-* ``tables`` calls the tables module, then writes the outcomes of the rules; ``status`` and ``timing`` on
-  hand-made stores (the Tier 1 sum and the Tier 2 condition just below and just above the bound);
-  ``inputs --check``; the selection of cells and the arguments.
+  and the S2 list, arm M per replicate); two shards cover each unit once, a large dataset in one process; its
+  lines hold unit and cell names, counts of units and seconds only;
+* ``tables`` calls the tables module, then writes the outcomes of the rules: from a complete run, and from an
+  incomplete one (a cell short of its R, a truth not complete) only with ``--partial`` and a note, exit 4; the
+  same for ``rules`` alone; the tables of a root other than the default one go to ``<root>/tables``;
+* ``status`` (with the replicates without k values) and ``timing`` on hand-made stores (the Tier 1 sum and the
+  Tier 2 condition just below and just above the bound); ``inputs --check``; the selection of cells and the
+  arguments.
 
 Run: ``cd repo && python -m pytest -q tests/sagmb/test_sim_motifs_run.py``
 """
@@ -53,6 +57,7 @@ O1 = replace(design.cell("O1", "k00_none"), name="t_o1", R=2)      # Tier 2
 SMALL = [K03, PSI, CLO, A3, O1]
 TINY = replace(design.cell("PSI", "psi030"), name="tiny_psi", n=300, n_tf=15, n_target=100, R=2)
 OUTCOMES = "sim_motifs_switch_outcomes.csv"
+TRUTH_COLUMNS = ["cell", "rep", "score", "k", "statistic", "datasets", "missing"]   # of tables.incomplete_truths
 
 
 def rows_of(r: int, k_star: int = 3, k_member: int = 6, blocks=(("generate", 0.25), ("total", 1.5))) -> list[dict]:
@@ -279,7 +284,8 @@ def test_the_k_values_of_the_truths_are_those_of_the_stored_replicates(root):
 
 
 def test_truth_units_are_split_between_two_shards_and_each_runs_once(root, calls, small_design, monkeypatch, capsys):
-    stored(root, A3, [9, 10, 9]), stored(root, K03, {0: 3, 1: 4, 2: 3, 3: 5, 4: 3}, reps=range(5)), stored(root, PSI)
+    stored(root, A3, [9, None, 10])                                 # rep 1 without k values: it adds no k
+    stored(root, K03, {0: 3, 1: 4, 2: 3, 3: 5, 4: 3}, reps=range(5)), stored(root, PSI)
     plant(root, A3, "exact"), plant(root, K03, "pit")
     work = {c.label: X.truth_units(root, c) for c in (K03, A3)}
     planned = [u.name for units in work.values() for u in units]
@@ -304,7 +310,14 @@ def test_truth_units_are_split_between_two_shards_and_each_runs_once(root, calls
         seconds = json.loads(X.unit_seconds_file(root, u).read_text())
         assert seconds["unit"] == u.name and seconds["seconds"] >= 0 and X.unit_seconds_file(root, u).parent == \
             truth.unit_path(root, u).parent
-    capsys.readouterr()
+    # the lines: a unit with its seconds, a cell with its units run and done, the total; nothing of the replicates
+    said = capsys.readouterr().out.splitlines()
+    kinds = (r"[AM]_\S+/\S+: \d+\.\d s", r"sim\.motifs\.\S+: \d+ truth units run, \d+ of \d+ done",
+             r"\d+ truth units run in 2 cells; 0 cells without their replicates")
+    assert len(said) == 22 + 4 + 2 and all(any(re.fullmatch(kind, line) for kind in kinds) for line in said)
+    assert X.status(root, [A3])["no_k"].tolist() == [1]             # the replicate without k values is in status
+    assert X.status_lines(root, [K03, A3])[1:] == [f"{A3.label}: no k values on 1 replicates (first: 1); they add "
+                                                   "no k to the truths"]
     assert cli(root, "truth") == 0 and len(calls.units) == 22       # a second run does nothing
     out = capsys.readouterr().out
     assert f"{A3.label}: 0 truth units run, 12 of 12 done" in out and "0 truth units run in 2 cells; 0 cells" in out
@@ -321,42 +334,43 @@ def test_truth_units_are_split_between_two_shards_and_each_runs_once(root, calls
 
 
 # ----------------------------------------------------------------------------- tables, rules
-def stand_in_tables(monkeypatch, with_incomplete: bool) -> list:
-    """A stand-in for the tables module; returns the record of the calls of ``write_tables``."""
-    seen: list = []
+def stand_in_tables(monkeypatch, cells=(), truths=()) -> SimpleNamespace:
+    """A stand-in for the tables module: ``write_tables`` writes one table and records its call in ``seen``;
+    ``incomplete`` and ``incomplete_truths`` return the rows of ``cells`` and ``truths``."""
+    mod = SimpleNamespace(seen=[], cells=list(cells), truths=list(truths))
 
     def write_tables(root, out_dir=None, cells=None):
-        seen.append((Path(root), cells, (Path(out_dir) / OUTCOMES).exists()))
+        mod.seen.append((Path(root), Path(out_dir), cells, (Path(out_dir) / OUTCOMES).exists()))
         Path(out_dir).mkdir(parents=True, exist_ok=True)
         path = Path(out_dir) / "sim_motifs_labels.csv"
         path.write_text("cell,n\nA1,3\n")
         return {"sim_motifs_labels": path}
 
-    mod = SimpleNamespace(write_tables=write_tables)
-    if with_incomplete:
-        mod.incomplete = lambda root, cells=None: pd.DataFrame({"cell": ["sim.motifs.A.A9"], "stored": [1], "R": [4]})
+    mod.write_tables = write_tables
+    mod.incomplete = lambda root, cells=None: pd.DataFrame(mod.cells, columns=["cell", "stored", "R"])
+    mod.incomplete_truths = lambda root, cells=None: pd.DataFrame(mod.truths, columns=TRUTH_COLUMNS)
     monkeypatch.setitem(sys.modules, "sagmb.sim.motifs.tables", mod)
-    return seen
+    return mod
 
 
-def test_tables_calls_the_tables_module_and_then_writes_the_outcomes_of_the_rules(root, tmp_path, small_design,
-                                                                                    monkeypatch, capsys):
+def test_tables_writes_the_tables_and_then_the_outcomes_of_the_rules_of_a_complete_run(root, tmp_path, small_design,
+                                                                                         monkeypatch, capsys):
     stored(root, CLO, wall=2.0), stored(root, PSI, reps=range(3), wall=2.0)
-    seen = stand_in_tables(monkeypatch, with_incomplete=True)
+    mod = stand_in_tables(monkeypatch)
     out = tmp_path / "out"
     lines: list[str] = []
-    made = X.tables(root, None, out, say=lines.append)
-    assert seen == [(root, None, False)]                            # called first: no outcomes file yet
+    made = X.tables(root, [CLO, PSI], out, say=lines.append)
+    assert mod.seen == [(root, out, [CLO, PSI], False)]             # called first: no outcomes file yet
     assert made.tables == {"sim_motifs_labels": out / "sim_motifs_labels.csv"}
-    assert made.incomplete == [("sim.motifs.A.A9", 1, 4)]           # as the tables module lists them
+    assert made.missing == X.Missing([], []) and not made.missing.any
     # the rules on a folder without switch tables: every rule unevaluable, at its protected value
     values = {key: (res.value, res.outcome) for key, res in made.outcomes.items()}
     assert values == {7: ("theta_cal", "unevaluable"), "coverage_flag": ("not evaluated", "unevaluable"),
                       8: ("label", "unevaluable"), 9: (100, "unevaluable")}
     written = pd.read_csv(out / OUTCOMES)
     assert sorted(set(written["entry"])) == [7, 8, 9] and set(written["outcome"]) == {"unevaluable"}
+    assert "incomplete run" not in (out / OUTCOMES).read_text()
     assert lines == [f"written: sim_motifs_labels ({out / 'sim_motifs_labels.csv'})",
-                     "incomplete: sim.motifs.A.A9 (1 of 4 replicates stored)",
                      "entry 7 (motifs.primary_statistic_rule): app.motifs_primary_statistic = theta_cal "
                      "(unevaluable)", "coverage_flag (motifs.label_oc_rule): not evaluated (unevaluable)",
                      "entry 8 (motifs.s2_core_rule): app.motifs_s2_core = label (unevaluable)",
@@ -365,17 +379,70 @@ def test_tables_calls_the_tables_module_and_then_writes_the_outcomes_of_the_rule
     # the timing file of a complete cell, beside its records
     assert pd.read_csv(root / "CLO" / "t_clo.timing.csv")["wall_seconds"].tolist() == [2.0] * 5
     assert not (root / "PSI" / "t_psi.timing.csv").exists()
-    # without a list of the tables module the cells short of their R are counted from the stores
-    seen = stand_in_tables(monkeypatch, with_incomplete=False)
-    (out / OUTCOMES).unlink()
-    assert cli(root, "tables", "--out-dir", str(out), "--arm", "PSI", "CLO") == 0 and (out / OUTCOMES).exists()
-    assert seen == [(root, [PSI, CLO], False)]
-    text = capsys.readouterr().out
-    assert f"incomplete: {PSI.label} (3 of 7 replicates stored)" in text and "1 tables written; 1 cells incomplete" \
-        in text and f"incomplete: {CLO.label}" not in text
-    assert cli(root, "tables", "--out-dir", str(out)) == 0 and seen[-1] == (root, None, True)
-    assert "4 cells incomplete" in capsys.readouterr().out          # every cell of the design but the CLO cell
+    assert cli(root, "tables", "--out-dir", str(out), "--arm", "CLO") == 0 and mod.seen[-1] == (root, out, [CLO], True)
+    assert "1 tables written; 0 cells and 0 truths incomplete" in capsys.readouterr().out
     assert cli(root, "rules", "--out-dir", str(out)) == 0 and capsys.readouterr().out.count("(unevaluable)") == 4
+    # without --out-dir a root other than the default one gets its own tables folder, never the committed one
+    assert X.tables_dir(root) == root / "tables" and X.tables_dir(root, out) == out
+    assert X.tables_dir(X.default_root()) == common.TABLES == X.tables_dir(X.default_root() / ".." / "motifs")
+    assert X.tables_dir(X.default_root(), out) == out
+    assert cli(root, "tables") == 0 and mod.seen[-1] == (root, root / "tables", None, False)
+    assert sorted(p.name for p in (root / "tables").iterdir()) == ["sim_motifs_labels.csv", OUTCOMES]
+    (root / "tables" / OUTCOMES).unlink()
+    assert cli(root, "rules") == 0 and (root / "tables" / OUTCOMES).exists()
+    assert f"written: {root / 'tables' / OUTCOMES}" in capsys.readouterr().out
+
+
+def test_an_incomplete_run_gets_its_tables_and_no_outcomes_of_the_rules_unless_partial(root, tmp_path, small_design,
+                                                                                         monkeypatch, capsys):
+    short = [("sim.motifs.A.A9", 1, 4)]
+    unfinished = [("sim.motifs.A.A1", pd.NA, "s1", 9, "theta", 40, "1 of 2 large datasets"),
+                  ("sim.motifs.M.k03_none", 2, "s1", np.nan, "theta_cal", 1, "no truth")]
+    mod = stand_in_tables(monkeypatch, short, unfinished)
+    notes: list = []                                                # the calls of rules.write: path and note
+
+    def write(results, path, note=None):
+        notes.append((Path(path), note))
+        Path(path).write_text(f"{sorted(results, key=str)}\n{note}\n")
+    monkeypatch.setattr(X.module("rules"), "write", write)
+    out = tmp_path / "out"
+    lines: list[str] = []
+    made = X.tables(root, None, out, say=lines.append)
+    assert made.outcomes is None and notes == [] and not (out / OUTCOMES).exists()
+    assert made.tables == {"sim_motifs_labels": out / "sim_motifs_labels.csv"} and made.tables["sim_motifs_labels"] \
+        .exists()                                                   # the tables that exist are written
+    assert made.missing == X.Missing(short, [("sim.motifs.A.A1", None, "s1", 9, "theta", "1 of 2 large datasets"),
+                                             ("sim.motifs.M.k03_none", 2, "s1", None, "theta_cal", "no truth")])
+    assert lines == [f"written: sim_motifs_labels ({out / 'sim_motifs_labels.csv'})",
+                     "incomplete: sim.motifs.A.A9 (1 of 4 replicates stored)",
+                     "incomplete truth: sim.motifs.A.A1, s1, k = 9, theta: 1 of 2 large datasets",
+                     "incomplete truth: sim.motifs.M.k03_none, rep 2, s1, k = -, theta_cal: no truth",
+                     f"not written: {out / OUTCOMES} (1 cells and 2 truths are missing; --partial writes it with a "
+                     "note in every row)"]
+    few = SimpleNamespace(incomplete=mod.incomplete, incomplete_truths=lambda root, cells=None: pd.DataFrame(
+        {"cell": ["sim.motifs.A.A2"], "score": ["s1"], "k": [0], "missing": ["no large dataset"]}))
+    assert X.missing(root, None, few).lines()[1:] == ["incomplete truth: sim.motifs.A.A2, s1, k = 0: no large dataset"]
+    assert cli(root, "tables", "--out-dir", str(out)) == M.INCOMPLETE == 4
+    said = capsys.readouterr().out
+    assert "1 tables written; 1 cells and 2 truths incomplete" in said and "entry 7" not in said
+    assert cli(root, "rules", "--out-dir", str(out)) == M.INCOMPLETE and not (out / OUTCOMES).exists()
+    said = capsys.readouterr().out.splitlines()                     # the rules alone: the same lists, no rule
+    assert said == lines[1:]
+    # --partial: the outcomes are written with a note for every row, and the exit status still says incomplete
+    note = "written from an incomplete run: 1 cells and 2 truths missing"
+    assert cli(root, "tables", "--out-dir", str(out), "--partial") == M.INCOMPLETE and notes == [(out / OUTCOMES, note)]
+    said = capsys.readouterr().out
+    assert f"written: {out / OUTCOMES} ({note})" in said and "entry 9 (motifs.b_fold_rule)" in said
+    assert cli(root, "rules", "--out-dir", str(out), "--partial") == M.INCOMPLETE and notes[1:] == [(out / OUTCOMES,
+                                                                                                    note)]
+    kept = (out / OUTCOMES).read_text()
+    for mod.cells, mod.truths, text in ((short, [], "1 cells and 0 truths"), ([], unfinished, "0 cells and 2 truths")):
+        assert cli(root, "tables", "--out-dir", str(out), "--tier", "1") == M.INCOMPLETE and len(notes) == 2
+        assert f"({text} are missing" in capsys.readouterr().out
+        assert (out / OUTCOMES).read_text() == kept                 # a file of an earlier call stays as it is
+    mod.cells, mod.truths = [], []                                  # complete: written without a note, exit 0
+    assert cli(root, "rules", "--out-dir", str(out), "--tier", "1") == 0 and notes[2:] == [(out / OUTCOMES, None)]
+    assert cli(root, "tables", "--out-dir", str(out), "--partial") == 0 and notes[3:] == [(out / OUTCOMES, None)]
 
 
 # ----------------------------------------------------------------------------- status, timing
@@ -387,7 +454,7 @@ def touch_unit(root, name: str) -> None:
 
 def test_status_counts_replicates_pilots_and_truth_units(root, small_design, capsys):
     stored(root, PSI, reps=range(2)), plant(root, PSI, "exact")
-    stored(root, CLO), stored(root, A3, [9, 10, 9])
+    stored(root, CLO), stored(root, A3, [9, None, 10])              # A3: rep 1 without k values
     stored(root, K03, reps=range(4))                                # rep 4 is missing: its truths are not planned
     work = X.truth_units(root, A3)
     for name in [u.name for u in work[:2]] + ["A_A3/big0.k30.s1", "M_k03_none/rep000.gen.b000"]:
@@ -395,12 +462,14 @@ def test_status_counts_replicates_pilots_and_truth_units(root, small_design, cap
     state = X.status(root, SMALL)
     assert state.columns.tolist() == X.STATUS_COLUMNS
     assert state.astype(object).where(state.notna(), None).values.tolist() == [
-        [1, "M", "k03_none", 8, 4, "missing", 1, None], [1, "PSI", "t_psi", 7, 2, "exact", None, None],
-        [1, "CLO", "t_clo", 5, 5, "none", None, None], [1, "A", "A3", 3, 3, "missing", 2, 12],
-        [2, "O1", "t_o1", 2, 0, "missing", None, None]]
+        [1, "M", "k03_none", 8, 4, "missing", 1, None, None], [1, "PSI", "t_psi", 7, 2, "exact", None, None, None],
+        [1, "CLO", "t_clo", 5, 5, "none", None, None, None], [1, "A", "A3", 3, 3, "missing", 2, 12, 1],
+        [2, "O1", "t_o1", 2, 0, "missing", None, None, None]]
     text = X.show(state)
-    assert "<NA>" not in text and text.splitlines()[2].split() == ["1", "PSI", "t_psi", "7", "2", "exact", "-", "-"]
-    assert cli(root, "status") == 0 and capsys.readouterr().out.strip() == text.strip()
+    assert "<NA>" not in text and text.splitlines()[2].split() == ["1", "PSI", "t_psi", "7", "2", "exact"] + ["-"] * 3
+    note = f"{A3.label}: no k values on 1 replicates (first: 1); they add no k to the truths"
+    assert X.status_lines(root, SMALL) == [text, note]
+    assert cli(root, "status") == 0 and capsys.readouterr().out.splitlines() == text.splitlines() + [note]
     assert cli(root, "status", "--tier", "2") == 0 and len(capsys.readouterr().out.splitlines()) == 2
     assert not X._complete(root, [A3]) and X._complete(root, [CLO]) and not X._complete(root, [])
     plant(root, A3)
@@ -555,6 +624,9 @@ def test_arguments(root, tmp_path, monkeypatch, capsys):
     assert (a.tier, a.arm, a.cell, a.shard, a.limit, a.batch, a.force_busy, a.root) == \
         (1, ["A", "M"], ["A.A1", "A.A2"], (1, 2), 2, None, True, None)
     assert parse(["truth"]).shard == (0, 1) and parse(["timing"]).blocks == "arm" and parse(["inputs"]).check is False
+    assert [parse(args).partial for args in (["tables"], ["rules"], ["tables", "--partial"], ["rules", "--partial"])] \
+        == [False, False, True, True] and parse(["rules", "--root", "x"]).out_dir is None
+    assert M.selection(parse(["rules", "--tier", "1"]), X) == design.cells(1) and (M.STOPPED, M.INCOMPLETE) == (3, 4)
     # the cells of a command without a selection: Tier 1 for the commands that compute, both tiers for the reports
     for command, cells in (("pilot", design.cells(1)), ("run", design.cells(1)), ("truth", design.cells(1)),
                            ("status", design.cells()), ("timing", design.cells()), ("tables", None),

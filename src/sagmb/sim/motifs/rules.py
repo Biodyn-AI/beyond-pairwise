@@ -24,7 +24,7 @@ The frozen plan fixes three settings of the real-data analysis of component C3 f
 
 * :func:`coverage_flag` and :func:`coverage` (``motifs.label_oc_rule``): flagged if the Clopper-Pearson upper
   limit of x_cov / n is < 0.95, x_cov the arm-A datasets (A1 to A4) whose interval of the primary statistic covers
-  its truth.
+  its truth.  When rule 7 is unevaluable the flag reads 'not evaluated' (``sim.motifs_metrics``).
 
 Counting (``sim.switch_rules`` (ii), ``shared.mc_interval``).  A1 rates of rule 7 and the decisive rate of rule
 8: x = n_events + n_failed over n = n_decided (a failed fit or a non-finite interval is an event: a false
@@ -40,7 +40,9 @@ datasets; P('ratio_only') at decisive rates 0.05 and 0.10 for rule 8, 0.206 at 0
 the coverage of the 90th percentile and P(one statistic passes) at shares 0.05 and 0.10, 0.796 at 0.05 and 200
 datasets, which bounds P(a candidate B passes) from above).  :func:`evaluate` applies them in the order of the
 register (rule 8 and the coverage flag read the value of rule 7) and :func:`write` writes
-``sim_motifs_switch_outcomes.csv``.
+``sim_motifs_switch_outcomes.csv``, with an optional note on every row for a file written from incomplete inputs.
+In that file the row of clause (b) of rule 7 holds the Newcombe difference and its limits only when the clause
+is read, that is when both statistics pass (``sim.motifs_metrics``).
 
 Tables read (the summary-table stage writes them in these layouts).
 
@@ -129,6 +131,8 @@ EVALUATED, UNEVALUABLE = "evaluated", "unevaluable"                     # outcom
 FLAGGED, NOT_FLAGGED, NOT_EVALUATED = "flagged", "not flagged", "not evaluated"     # the row coverage_flag
 MET, NOT_MET, NONE = "met", "not met", "none"                           # entry 9: whether a candidate B qualified
 ABSENT = "no row in the tables"
+SEVEN_UNEVALUABLE = "entry 7 unevaluable"               # why the coverage flag is then not evaluated
+ROW_CLASS = "D"                     # sim.motifs_tier1: the arm-A rows that a register entry reads are class D
 CP, NEWCOMBE = "Clopper-Pearson", "Newcombe method 10"
 
 # the operating-characteristic figures, by name (the column 'decision' of their rows)
@@ -423,9 +427,12 @@ def primary_statistic(counts, a4) -> Result:
 
     ``detail``: ``status`` {statistic: 'pass', 'undetermined' or 'fail'}, ``statuses`` {statistic:
     :class:`Status`}, ``clause_a``, ``clause_b`` (both pass, evaluable and the lower limit above 0), ``evaluable``,
-    ``paired`` (:class:`Paired`: both, theta^cal only, theta only, neither), ``truth_lower_min`` {statistic: the
-    smallest lower limit}, ``flag`` (the flag that the primary statistic carries, '' for none).  An absent row
-    makes the rule 'unevaluable': 'theta_cal' with the flag 'label rule not evaluated in simulation'.
+    ``read_b`` (clause (b) is read: both statistics pass and no row is absent), ``paired`` (:class:`Paired`: both,
+    theta^cal only, theta only, neither), ``truth_lower_min`` {statistic: the smallest lower limit}, ``flag`` (the
+    flag that the primary statistic carries, '' for none).  The row of clause (b) holds the difference and its
+    Newcombe limits only when the clause is read; otherwise these cells are empty and its note says why
+    (``sim.motifs_metrics``).  An absent row makes the rule 'unevaluable': 'theta_cal' with the flag 'label rule
+    not evaluated in simulation'.
     """
     found = _index(counts, 7)
     rows: list[dict] = []
@@ -501,7 +508,8 @@ def primary_statistic(counts, a4) -> Result:
     passes = {s: read.get(s) == PASS for s in STATISTICS}
     clause_a = passes[THETA] and not passes[THETA_CAL]
     above = paired is not None and paired.lower > 0
-    clause_b = passes[THETA] and passes[THETA_CAL] and evaluable and above
+    read_b = passes[THETA] and passes[THETA_CAL] and not missing
+    clause_b = read_b and evaluable and above
     value = THETA if (clause_a or clause_b) and not missing else THETA_CAL
     if missing:
         flag = L.FLAG_NOT_EVALUATED
@@ -509,7 +517,8 @@ def primary_statistic(counts, a4) -> Result:
         flag = {FAIL: L.FLAG_NOT_CALIBRATED, UNDETERMINED: L.FLAG_NOT_RESOLVED}.get(read[THETA_CAL], "")
     else:
         flag = ""
-    detail |= {"clause_a": bool(clause_a), "clause_b": bool(clause_b), "evaluable": bool(evaluable)}
+    detail |= {"clause_a": bool(clause_a), "clause_b": bool(clause_b), "evaluable": bool(evaluable),
+               "read_b": bool(read_b)}
 
     head = [_row(7, C_ENTRY, candidate=value, statistic=value, status=UNEVALUABLE if missing else read[value],
                  note="unevaluable: the protected value" if missing else "switch by clause (a)" if clause_a
@@ -519,11 +528,19 @@ def primary_statistic(counts, a4) -> Result:
         clauses.append(_row(7, C_B_VETO, cell_id=A4, criterion=f"every truth lower limit > delta = {L.DELTA:.6f}",
                             note="" if evaluable else "clause (b) does not license the switch",
                             **{"pass": _pass(evaluable)}))
-        clauses.append(_row(7, C_B, cell_id=A4, role="named", decision="false 'explained' rate, theta_cal minus theta",
-                            n=paired.n, estimate=paired.difference, interval=NEWCOMBE, lower=paired.lower,
-                            upper=paired.upper, criterion="both pass, evaluable, lower limit > 0",
-                            note=f"both {paired.both}, theta_cal only {paired.first_only}, theta only "
-                                 f"{paired.second_only}, neither {paired.neither}", **{"pass": _pass(bool(clause_b))}))
+        b_row = _row(7, C_B, cell_id=A4, role="named", decision="false 'explained' rate, theta_cal minus theta",
+                     n=paired.n, interval=NEWCOMBE, criterion="both pass, evaluable, lower limit > 0")
+        if read_b:
+            b_row |= {"estimate": paired.difference, "lower": paired.lower, "upper": paired.upper,
+                      "pass": _pass(bool(clause_b)),
+                      "note": f"both {paired.both}, theta_cal only {paired.first_only}, theta only "
+                              f"{paired.second_only}, neither {paired.neither}"}
+        else:                                           # not computed: no difference and no limits are printed
+            failing = [s for s in (THETA, THETA_CAL) if not passes[s]]
+            b_row["note"] = "not read: " + ("the entry is unevaluable" if missing
+                                            else " and ".join(failing) + (" does" if len(failing) == 1 else " do")
+                                            + " not pass")
+        clauses.append(b_row)
     oc: dict = {}
     if THETA in status:                                 # at the n of the A1 row of theta, the less protected option
         st = status[THETA]
@@ -769,27 +786,39 @@ def coverage(counts, primary=THETA_CAL) -> Result:
     row (or no dataset); ``detail['flag']``: the flag text that the intervals of ``motifs.jackknife`` then carry
     ('coverage below nominal in simulation', '' or 'coverage not evaluated in simulation').  Rows of role
     'coverage_d1' (the intervals at df = D - 1) are printed when present and read by no rule.  The row carries no
-    app key; its limits are those of x_cov / n, and the label of ``shared.coverage_rule`` is in its note.
+    app key; its limits are those of x_cov / n, and the label of ``shared.coverage_rule`` for these limits is in
+    its note, in the wording of a class-D row at n (``summary.class_wording``: 'not resolved at R = 240' where it
+    would read 'unclear').
+
+    When ``primary`` is the :class:`Result` of rule 7 and that rule is unevaluable, the flag is not computed:
+    'not evaluated' with the reason 'entry 7 unevaluable', also when the coverage rows exist (``sim.motifs_metrics``
+    declares an unevaluable entry 7 with an evaluated flag impossible).  A statistic given by name is read as it
+    is.
     """
     s = _statistic(primary)
     found = _index(counts, 7)
     base = {"entry": 7, "rule": LABEL_OC, "app_key": "", "candidate": s, "statistic": s,
             "cell_id": "+".join(ARM_A), "decision": "the interval covers the truth"}
-    total, missing = _pooled(found, ROLE_COVERAGE, s)
-    if total is not None and total["n_decided"] == 0:
-        total, missing = None, [f"{ROLE_COVERAGE} {s}: no decided replicate"]
+    if isinstance(primary, Result) and not primary.evaluated:
+        total, missing = None, [SEVEN_UNEVALUABLE]
+    else:
+        total, missing = _pooled(found, ROLE_COVERAGE, s)
+        if total is not None and total["n_decided"] == 0:
+            total, missing = None, [f"{ROLE_COVERAGE} {s}: no decided replicate"]
     rows: list[dict] = []
     detail: dict = {"statistic": s}
     if total is None:
         value, flag = NOT_EVALUATED, L.FLAG_COVERAGE_NOT_EVALUATED
-        rows.append(base | {"clause": C_COVERAGE, "status": NOT_EVALUATED, "note": ABSENT})
+        rows.append(base | {"clause": C_COVERAGE, "status": NOT_EVALUATED,
+                            "note": SEVEN_UNEVALUABLE if missing == [SEVEN_UNEVALUABLE] else ABSENT})
     else:
         cell = _cell(total, "non_event")
         cov = coverage_flag(cell["x"], cell["n"])
         value, flag = cov.status, cov.flag
         rows.append(base | {"clause": C_COVERAGE} | cell | {
             "status": cov.status, "criterion": f"flagged if upper limit < {NOMINAL_COVERAGE!r}",
-            "note": f"shared.coverage_rule: {summary.coverage_label(cov.lower, cov.upper)}"})
+            "note": "shared.coverage_rule: "
+                    + summary.class_wording(summary.coverage_label(cov.lower, cov.upper), ROW_CLASS, cov.n)})
         detail |= {"coverage": cov}
         other, _ = _pooled(found, ROLE_COVERAGE_D1, s)
         if other is not None and other["n_decided"] > 0:
@@ -810,7 +839,8 @@ def evaluate(tables: Mapping[str, pd.DataFrame]) -> dict:
 
     ``tables``: 'sim_motifs_switch_inputs' (the count rows of every entry), 'sim_motifs_switch_a4_labels' and
     'sim_motifs_switch_vs'; a table that is not given makes the rules that read it 'unevaluable'.  Rule 8 and the
-    coverage flag read the statistic that rule 7 chooses (the protected 'theta_cal' when rule 7 is unevaluable).
+    coverage flag read the statistic that rule 7 chooses.  When rule 7 is unevaluable, rule 8 reads the protected
+    'theta_cal' and the coverage flag reads 'not evaluated'.
     """
     counts = tables.get(SWITCH_INPUTS)
     counts = [] if counts is None else counts
@@ -830,12 +860,18 @@ def read_tables(directory) -> dict[str, pd.DataFrame]:
     return out
 
 
-def write(results: Mapping, path) -> pd.DataFrame:
+def write(results: Mapping, path, note: str | None = None) -> pd.DataFrame:
     """Write the rows of the rules as one plain CSV file, ``sim_motifs_switch_outcomes.csv`` (columns
     :data:`COLUMNS`: every row holds the value, the flag, the outcome and the reason of its rule), in the order
-    entry 7, the row coverage_flag, entry 8, entry 9; returns the table written."""
+    entry 7, the row coverage_flag, entry 8, entry 9; returns the table written.
+
+    ``note``: a text appended to the ``note`` of every row (after '; ' where the row has a note), by which a
+    caller marks a file written from incomplete inputs, so that no row of it reads as final.  The results
+    themselves are not changed."""
     order = [k for k in (7, "coverage_flag", 8, 9) if k in results]
     table = pd.concat([results[k].rows for k in order], ignore_index=True)
+    if note:
+        table["note"] = [f"{old}; {note}" if old else note for old in table["note"].astype(object)]
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(path, index=False, lineterminator="\n")

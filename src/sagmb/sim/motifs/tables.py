@@ -2,9 +2,20 @@
 
 :func:`build` reads the record store of every design cell whose replicates are complete and the truths of
 ``sagmb.sim.motifs.truth`` and returns the tables as frames; :func:`write_tables` writes them as plain CSV files.
-A cell with fewer than R stored replicates is left out of every table and named in the frame ``incomplete`` (also
-:func:`incomplete`).  A pooled row (an arm-level closure rate, the coverage over the four arm-A cells) is computed
-only when every cell that it pools is complete.  Truths that are not assembled give empty truth columns.
+
+What is left out, and where it is listed:
+
+* A cell with fewer than R stored replicates is left out of every table and named in the frame ``incomplete``
+  (also :func:`incomplete`).  A pooled row (an arm-level closure rate, the coverage over the four arm-A cells) is
+  written only when every cell that it pools has its R replicates.
+* Only a complete truth is read (the column ``complete`` of ``truth.assemble``: every unit that the design gives
+  the truth is there).  A dataset whose truth is not complete, or has no row, has no truth: it is counted in
+  ``n_no_truth`` and left out of bias and RMSE, its true label reads 'no truth', and its truth columns in the A4
+  companion table are empty, so that the veto of rule 7 reads no partial limit.  A coverage row, of a cell or
+  pooled over the arm-A cells, whose datasets include one with a finite interval and no complete truth has its
+  counts and no rate, no limits and no label; the count rows of the coverage flag are then not written.  The
+  truths that the records read and that are not complete are listed in the frame ``incomplete_truths`` (also
+  :func:`incomplete_truths`), which is not written as a table.
 
 Tables (``motifs.outputs``; long form, one row per cell and quantity, the column ``quantity`` names the kind of
 row; integer counts stand next to every rate):
@@ -16,8 +27,9 @@ row; integer counts stand next to every rate):
   k (Tri, the calibrated ratio and M), of N4+R, N4+R_noTT and of N5 as a test.  A size carries its Bradley label
   in the wording of class X, the probability that a method of true size 0.05 is 'calibrated' at its n, and the
   one-sided statement of ``sim.motifs_metrics``.  Next to each rate: the mean observed statistic, the mean null
-  expectation and the mean ratio; in the null cells, on the N3 and N3b triangle rows, the predictions of
-  ``motifs.size_formula``; rows ``p_quantile`` hold the QQ data of the two-sided p-values in the null cells.
+  expectation and the mean ratio; in the null cells, on the N3 and N3b triangle rows, the analytic expectation
+  of ``motifs.size_formula`` and, on the N3b rows, its predicted size, Poisson form and agreement label; rows
+  ``p_quantile`` hold the QQ data of the two-sided p-values in the null cells.
 * ``sim_motifs_bias``: arm M (reps with per-rep truths): bias and RMSE of theta_hat and theta^cal_hat at k* with
   t intervals over the reps, the estimand gap theta_true,r(k*) - theta^oracle_r, and the cell-level oracle; arm
   A: bias and RMSE of every member, score and budget against the truth at the dataset's own k, over all datasets
@@ -28,8 +40,9 @@ row; integer counts stand next to every rate):
   dataset, with the Korn-Graubard interval (the dataset is the replicate), the design effect, the replicate
   bootstrap and the Fisher-z reference; the bias of the FFL-compatible share; and the four arm-level rows of
   ``sim.motifs_metrics`` with their cells per Bradley label.
-* ``sim_motifs_labels`` (arm A): label counts and rates, true labels, the cross-table, coverage at both df,
-  v_s, the flag shares and the distributions of k_hat and k*.
+* ``sim_motifs_labels`` (arm A): label counts and rates, true labels, the cross-table, coverage at both df
+  with the label of ``shared.coverage_rule`` in two readings (over the finite intervals, and as the coverage
+  flag counts), v_s, the flag shares and the distributions of k_hat and k*.
 * ``sim_motifs_paired``: contrasts between procedures on the same datasets (exact McNemar test and Newcombe
   paired interval for rates, paired t interval for errors and estimates).
 * ``sim_motifs_psi``: arm PSI against its paired arm-M cell, by replicate.
@@ -53,17 +66,23 @@ Readings, where the texts are silent:
   ``hi_rule`` hold that count next to the first: a failure is an 'excess' and a decisive label, and a non-finite
   interval does not cover.
 * The N4 rows are tests of Tri (unit ``theta``), of Tri / E_N3b[Tri | G] (``theta_cal``) and of M (``theta_m``).
-* The predicted size of ``motifs.size_formula`` takes mu_w and sigma_w from the observed Tri of the cell's
-  datasets, mu_0 as the mean analytic expectation and sigma_0 as the mean SD of Tri over the null graphs of the
-  row's own null (so the N3 row has the same prediction with the N3 values); ``predicted_size_mc`` takes the mean
-  Monte Carlo null mean as mu_0.  The clique limit is evaluated in the arm-M null cells with programs at k = k0
-  programs and m = 0.3 p / k0, the expected number of genes that load on one program.
+* The predicted size of ``motifs.size_formula`` is written for the N3b triangle test, for which the key defines
+  it: mu_w and sigma_w from the observed Tri of the cell's datasets, mu_0 as the mean analytic expectation and
+  sigma_0 as the mean SD of Tri over the N3b graphs of the row; ``predicted_size_mc`` takes the mean Monte Carlo
+  null mean as mu_0.  An N3 row has the analytic expectation next to the Monte Carlo mean and no prediction.
+  The clique limit is evaluated in the arm-M null cells with programs at k = k0 programs and m = 0.3 p / k0, the
+  expected number of genes that load on one program.
 * The cell-level oracle takes the replicates that have N5 replicates, for both of its terms.
 * The estimand gap is defined for theta only (the oracle is a triangle count ratio).
 * The expected number of cells with the pooled label takes, per cell, the exact binomial probability of that
   label at size 0.05 and n = the cell's Korn-Graubard effective size rounded half up to an integer of at least 1.
 * The wording 'at R = <R>' of a pooled rate prints the datasets with at least one decided test or triangle.
 * A truth without a Monte Carlo error is left out of the coverage that excludes errors above delta / 10.
+* Coverage as the flag counts it (``n_rule``): every dataset, a non-finite interval not covering whether or not
+  it has a truth; ``coverage_label`` reads the limits over the finite intervals, ``coverage_label_rule`` those of
+  the flag's count, each in the class wording at its own n.
+* A complete truth whose value is not finite (a term without a value) is no truth for a dataset and is listed
+  in ``incomplete_truths`` with that text.
 * QQ data: for each level of :data:`QQ_LEVELS` the empirical quantile of the two-sided p-values (the smallest
   p-value whose empirical distribution function reaches the level) and the share of p-values at or below it.
 
@@ -94,7 +113,11 @@ SIZE_POWER, BIAS, PROVENANCE, CLOSURE, LABELS, PAIRED, PSI, DIAGNOSTICS = (
     f"sim_motifs_{name}" for name in ("size_power", "bias", "provenance", "closure", "labels", "paired", "psi",
                                       "diagnostics"))
 SWITCH_INPUTS, A4_LABELS, VS = rules.SWITCH_INPUTS, rules.A4_LABELS, rules.VS
-INCOMPLETE = "incomplete"
+INCOMPLETE, INCOMPLETE_TRUTHS = "incomplete", "incomplete_truths"
+TRUTH_COLUMNS = ["cell", "rep", "score", "k", "statistic", "datasets", "missing"]      # of incomplete_truths
+NO_TRUTH_ROW = "no truth row: no N4 unit of this k and score has run"
+NOT_COMPLETE = "not complete"
+NOT_FINITE_TRUTH = "complete, without a finite value"
 TABLES = (SIZE_POWER, BIAS, PROVENANCE, CLOSURE, LABELS, PAIRED, PSI, DIAGNOSTICS, SWITCH_INPUTS, A4_LABELS, VS)
 
 SCORES = ("s1", "s2", "fadj", "lw")                     # score tokens of the units
@@ -153,8 +176,8 @@ COLUMNS = {
                     "cells_within_band", "cells_not_resolved", "cells_none", "cell_labels", "df"],
     LABELS: _ID + ["quantity", "member", "score", "kappa", "statistic", "unit", "label", "true_label", "error_kind",
                    "df_form", "subset", "value", "R", "n_decided", "n_failed", "n_no_truth"] + _RATE
-    + ["x_rule", "n_rule", "rate_rule", "lo_rule", "hi_rule", "coverage_label", "n_k_equal", "mean", "min", "q25",
-       "median", "q75", "q90", "max"],
+    + ["x_rule", "n_rule", "rate_rule", "lo_rule", "hi_rule", "coverage_label", "coverage_label_rule", "n_k_equal",
+       "mean", "min", "q25", "median", "q75", "q90", "max"],
     PAIRED: _PAIR,
     PSI: _PAIR + ["mean", "min", "max", "x"],
     DIAGNOSTICS: ["arm", "cell", "quantity", "item", "text", "R", "replicates", "n", "x", "rate", "lo", "hi", "mean",
@@ -172,7 +195,8 @@ INTEGERS = ("R", "n_decided", "n_untestable", "n_failed", "n_events", "n", "x", 
 TEXT = ("arm", "cell", "class", "hypothesis", "quantity", "method", "unit", "design_row", "test", "score", "null",
         "statistic", "role", "side", "kind", "label", "one_sided", "agreement", "member", "interval", "prov_class",
         "shares_program", "pool", "given", "group", "cell_labels", "true_label", "error_kind", "df_form", "subset",
-        "coverage_label", "cell_second", "contrast", "first", "second", "item", "text", "cell_id", "candidate")
+        "coverage_label", "coverage_label_rule", "cell_second", "contrast", "first", "second", "item", "text",
+        "cell_id", "candidate", "missing")
 
 
 # ----------------------------------------------------------------------------
@@ -391,16 +415,23 @@ _TRUTH_FIELDS = {"truth": "truth", "mc_error": "mc_error", "lower": "lower", "lo
                  "mean_log": "truth_mean_log", "gen_term": "gen_term", "gen_se": "gen_se", "n4_se": "n4_se"}
 
 
-def _truth_index(table) -> dict:
-    """The rows of ``truth.assemble`` by (rep or -1, score, kappa, k, statistic)."""
-    out: dict = {}
+def _truth_index(table) -> tuple[dict, dict]:
+    """The rows of ``truth.assemble`` by (rep or -1, score, kappa, k, statistic): ``(complete, known)``, the
+    complete rows (column ``complete``; a table without that column has none) and, for every row, whether it is
+    complete.  Only a complete row is read as a truth."""
+    complete: dict = {}
+    known: dict = {}
     if table is None or not len(table):
-        return out
+        return complete, known
     for row in pd.DataFrame(table).to_dict("records"):
         rep = row.get("rep")
         rep = -1 if rep is None or pd.isna(rep) else int(rep)
-        out[(rep, str(row["score"]), float(row["kappa"]), int(row["k"]), str(row["statistic"]))] = row
-    return out
+        key = (rep, str(row["score"]), float(row["kappa"]), int(row["k"]), str(row["statistic"]))
+        done = row.get("complete", False)
+        known[key] = bool(done) and not pd.isna(done)
+        if known[key]:
+            complete[key] = row
+    return complete, known
 
 
 class _Cell:
@@ -415,7 +446,7 @@ class _Cell:
             for key, g in rec.groupby(["method", "unit"], sort=True):
                 self.groups[key] = g.sort_values("replicate", kind="stable").reset_index(drop=True)
         self.parsed = {key: parse_unit(*key) for key in self.groups}
-        self.truths = _truth_index(truths)
+        self.truths, self.truth_rows = _truth_index(truths)
 
     def has(self, method: str, unit: str) -> bool:
         return (method, unit) in self.groups
@@ -464,8 +495,8 @@ class _Cell:
     def truth_arrays(self, sub: pd.DataFrame, score: str, kappa: float, statistic: str, k=None) -> dict:
         """Per row of ``sub`` the truth of ``statistic`` at the row's k (column ``k``, or the array ``k``): the
         fields ``truth``, ``mc_error``, ``lower``, ``log_mean`` and ``mean_log`` (the truth with both terms in one
-        form), ``gen_term``, ``se`` (sqrt(gen_se^2 + n4_se^2)) and ``flagged``; NaN where no truth is assembled.
-        Arm M reads the truth of the row's replicate, arm A that of the cell."""
+        form), ``gen_term``, ``se`` (sqrt(gen_se^2 + n4_se^2)) and ``flagged``; NaN where no complete truth is
+        assembled.  Arm M reads the truth of the row's replicate, arm A that of the cell."""
         ks = _num(sub, "k") if k is None else np.asarray(k, dtype=float)
         out = {name: np.full(len(sub), np.nan) for name in _TRUTH_FIELDS}
         flagged = np.zeros(len(sub), dtype=bool)
@@ -541,26 +572,29 @@ def _test_fields(method: str, u: dict, sub: pd.DataFrame) -> dict:
     return out
 
 
-def formula_columns(cell, sub: pd.DataFrame, lower: float, upper: float) -> dict:
-    """The predictions of ``motifs.size_formula`` for a triangle test of N3 or N3b in a null cell, from its rows
-    ``sub`` (one per dataset): mu_w and sigma_w, the mean and SD of the observed Tri over the datasets; the mean
-    analytic expectation (``formula_mean``) and the mean ratio of Tri to it; sigma_0, the mean SD of Tri over the
-    null graphs; the predicted two-sided size, its Poisson form, the same prediction at the mean Monte Carlo null
-    mean, and the agreement label of the simulated size with limits ``(lower, upper)``; in an arm-M cell with
-    programs the clique limit at k = k0 and m = 0.3 p / k0."""
+def formula_columns(cell, sub: pd.DataFrame, lower: float, upper: float, predict: bool = True) -> dict:
+    """The figures of ``motifs.size_formula`` for a triangle test of N3 or N3b in a null cell, from its rows
+    ``sub`` (one per dataset): the mean analytic expectation (``formula_mean``) and the mean ratio of Tri to it;
+    in an arm-M cell with programs the clique limit at k = k0 and m = 0.3 p / k0.  With ``predict`` (the N3b
+    test, for which the key defines the prediction) also mu_w and sigma_w, the mean and SD of the observed Tri
+    over the datasets; sigma_0, the mean SD of Tri over the null graphs; the predicted two-sided size, its
+    Poisson form, the same prediction at the mean Monte Carlo null mean, and the agreement label of the simulated
+    size with limits ``(lower, upper)``."""
     obs, formula = _num(sub, "obs"), _num(sub, "formula")
-    seen = _finite(obs)
-    mu_w = float(seen.mean()) if seen.size else math.nan
-    sigma_w = float(seen.std(ddof=1)) if seen.size > 1 else math.nan
-    mu_0, sigma_0 = _fmean(formula), _fmean(_num(sub, "null_sd"))
+    mu_0 = _fmean(formula)
     with np.errstate(divide="ignore", invalid="ignore"):
         ratio = np.where(formula > 0, obs / formula, np.nan)
-    predicted = SF.predicted_size(mu_w, sigma_w, mu_0, sigma_0)
-    out = {"formula_mean": mu_0, "ratio_formula": _fmean(ratio), "mu_w": mu_w, "sigma_w": sigma_w,
-           "sigma_0": sigma_0, "predicted_size": predicted,
-           "poisson_size": SF.poisson_size(mu_w, sigma_w, mu_0) if mu_0 >= 0 else math.nan,
-           "predicted_size_mc": SF.predicted_size(mu_w, sigma_w, _fmean(_num(sub, "null_mean")), sigma_0),
-           "agreement": SF.agreement(lower, upper, predicted)}
+    out = {"formula_mean": mu_0, "ratio_formula": _fmean(ratio)}
+    if predict:
+        seen = _finite(obs)
+        mu_w = float(seen.mean()) if seen.size else math.nan
+        sigma_w = float(seen.std(ddof=1)) if seen.size > 1 else math.nan
+        sigma_0 = _fmean(_num(sub, "null_sd"))
+        predicted = SF.predicted_size(mu_w, sigma_w, mu_0, sigma_0)
+        out |= {"mu_w": mu_w, "sigma_w": sigma_w, "sigma_0": sigma_0, "predicted_size": predicted,
+                "poisson_size": SF.poisson_size(mu_w, sigma_w, mu_0) if mu_0 >= 0 else math.nan,
+                "predicted_size_mc": SF.predicted_size(mu_w, sigma_w, _fmean(_num(sub, "null_mean")), sigma_0),
+                "agreement": SF.agreement(lower, upper, predicted)}
     if cell.arm == "M" and cell.k0 > 0:
         m = generator.LOAD_P * cell.p / cell.k0
         out |= {"clique_k": cell.k0, "clique_m": m, "clique_limit": SF.clique_limit(cell.k0, m)}
@@ -600,7 +634,7 @@ def _size_power(s: _Cell) -> list[dict]:
                 if is_size:
                     row |= bradley_columns(row["lo"], row["hi"], "X", row["n"])
                 if formula and side == TWO_SIDED:
-                    row |= formula_columns(cell, sub, row["lo"], row["hi"])
+                    row |= formula_columns(cell, sub, row["lo"], row["hi"], predict=u["null"] == "n3b")
                 rows.append(row)
             if is_size:
                 rows += qq_rows(_num(sub, "p_value")[_decided(sub)], base, len(sub))
@@ -1009,9 +1043,9 @@ def rule_read(u: Mapping) -> bool:
 
 
 def coverage_parts(s: _Cell, unit: str) -> dict:
-    """Per dataset of a ``label`` unit: ``truth`` (the dataset has a truth at its own k), ``small`` (the truth's
-    Monte Carlo error is at most delta / 10) and, for the interval at df = floor(D_Kish) - 1 ('kish') and at D - 1
-    ('d1'), ``finite`` and ``covers`` (lower <= truth <= upper)."""
+    """Per dataset of a ``label`` unit: ``truth`` (the dataset has a complete truth at its own k), ``small`` (the
+    truth's Monte Carlo error is at most delta / 10) and, for the interval at df = floor(D_Kish) - 1 ('kish') and
+    at D - 1 ('d1'), ``finite`` and ``covers`` (lower <= truth <= upper)."""
     u, sub = s.parsed[("label", unit)], s.get("label", unit)
     tr = s.truth_arrays(sub, u["score"], u["kappa"], u["statistic"])
     out = {"truth": np.isfinite(tr["truth"]), "small": tr["mc_error"] <= L.DELTA / 10.0}
@@ -1025,22 +1059,35 @@ def coverage_parts(s: _Cell, unit: str) -> dict:
 
 
 def coverage_rows(base: dict, parts: Mapping, rule: bool) -> list[dict]:
-    """The coverage of the truth by the 95% interval at both df, over all datasets with a truth and over those
-    whose truth Monte Carlo error is at most delta / 10: x covering intervals among the n finite ones with the
-    Clopper-Pearson limits and the label of ``shared.coverage_rule`` in the wording of the row class; a non-finite
-    interval is counted (``n_failed``) and does not cover in the columns ``*_rule``."""
+    """The coverage of the truth by the 95% interval at both df, over all datasets and over those whose truth
+    Monte Carlo error is at most delta / 10.
+
+    ``n`` and ``x``: the finite intervals with a truth and those of them that cover, with the Clopper-Pearson
+    limits and the label of ``shared.coverage_rule`` in the wording of the row class (``coverage_label``).
+    ``n_rule``, ``x_rule``: the same count as the coverage flag reads it, a non-finite interval counted
+    (``n_failed``) and not covering, with its limits and its label (``coverage_label_rule``, worded at
+    ``n_rule``).  A row whose datasets include one with a finite interval and no complete truth has no rate, no
+    limits and no label, in either reading: its counts and ``n_no_truth`` (the datasets without a complete
+    truth) stay."""
     rows = []
     for form in ("kish", "d1"):
         finite, covers = parts[form]
+        open_truths = bool((finite & ~parts["truth"]).any())
         for subset in ("all", SMALL_MC):
-            keep = parts["truth"] & (parts["small"] if subset == SMALL_MC else True)
+            keep = parts["truth"] & parts["small"] if subset == SMALL_MC else parts["truth"] | ~finite
             n_all, n, x = int(keep.sum()), int((keep & finite).sum()), int((keep & covers).sum())
             row = base | {"quantity": "coverage", "df_form": form, "subset": subset, "R": int(keep.size),
                           "n_decided": n_all, "n_failed": n_all - n, "n_no_truth": int((~parts["truth"]).sum())}
-            row |= binomial_columns(x, n) | binomial_columns(x, n_all, "_rule")
             row_class = "D" if rule and form == "kish" and subset == "all" else "X"
             row["class"] = row_class
-            row["coverage_label"] = summary.class_wording(summary.coverage_label(row["lo"], row["hi"]), row_class, n)
+            if open_truths:
+                row |= {"n": n, "x": x, "n_rule": n_all, "x_rule": x}
+            else:
+                row |= binomial_columns(x, n) | binomial_columns(x, n_all, "_rule")
+                row["coverage_label"] = summary.class_wording(
+                    summary.coverage_label(row["lo"], row["hi"]), row_class, n)
+                row["coverage_label_rule"] = summary.class_wording(
+                    summary.coverage_label(row["lo_rule"], row["hi_rule"]), row_class, n_all)
             rows.append(row)
     return rows
 
@@ -1561,18 +1608,106 @@ def incomplete(root, cells=None) -> pd.DataFrame:
     return out.astype({"stored": np.int64, "R": np.int64})
 
 
+def has_truths(cell) -> bool:
+    """Whether the design gives a cell truths: arm A, and the arm-M cells with per-rep truths."""
+    return cell.arm in ("A", "M") and len(design.reps(cell, "truth")) > 0
+
+
 def _truths(root, cell):
-    """The assembled truths of a cell (arm A, and the arm-M cells with per-rep truths); None elsewhere."""
-    if cell.arm not in ("A", "M") or not len(design.reps(cell, "truth")):
-        return None
-    return truth.assemble(root, cell)
+    """The assembled truths of a cell (:func:`has_truths`); None elsewhere."""
+    return truth.assemble(root, cell) if has_truths(cell) else None
+
+
+def needed_truths(s: _Cell) -> dict[tuple, set]:
+    """The truths that the records of a cell read: (rep or -1, score, kappa, k, statistic) -> the replicates that
+    read it.  Arm A: the truth at the k of every ``label`` row that has a k (any member, score and budget; the
+    cross-table reads the truth also where the interval is not finite).  Arm M: for each replicate with a per-rep
+    truth, theta and theta_cal with S1 at kappa = 10 and the replicate's k*."""
+    cell, need = s.cell, {}
+    if not has_truths(cell):
+        return need
+    if cell.arm == "A":
+        for unit in s.units("label"):
+            u, sub = s.parsed[("label", unit)], s.get("label", unit)
+            for r, k in zip(sub["replicate"].to_numpy(), _num(sub, "k")):
+                if math.isfinite(k):
+                    need.setdefault((-1, u["score"], u["kappa"], int(k), u["statistic"]), set()).add(int(r))
+        return need
+    data, reps = s.get("dataset", ""), set(design.reps(cell, "truth"))
+    for r, k in zip(data["replicate"].to_numpy(), _num(data, "k_star")):
+        if int(r) in reps and math.isfinite(k):
+            for stat in THETAS:
+                need[(int(r), "s1", KAPPA, int(k), stat)] = {int(r)}
+    return need
+
+
+def truth_gaps(s: _Cell, lacking=None) -> list[dict]:
+    """The rows of ``incomplete_truths`` of one cell: per (rep, score, k, statistic) that its records read
+    (:func:`needed_truths`; the budgets together) and that has no complete truth with a finite value, the number
+    of datasets that read it and what is missing: the text of ``truth.incomplete`` (``lacking``) for a row that
+    is not complete, :data:`NO_TRUTH_ROW` for a k without any truth row, :data:`NOT_FINITE_TRUTH` for a complete
+    row whose truth has no value.  Rows by replicate, score, k and statistic."""
+    notes = {}
+    if lacking is not None and len(lacking):
+        for row in pd.DataFrame(lacking).to_dict("records"):
+            rep = row.get("rep")
+            key = (-1 if rep is None or pd.isna(rep) else int(rep), str(row["score"]), float(row["kappa"]),
+                   int(row["k"]), str(row["statistic"]))
+            notes[key] = str(row.get("missing", "") or NOT_COMPLETE)
+    found: dict = {}
+    for key, reps in sorted(needed_truths(s).items()):
+        row = s.truths.get(key)
+        value = None if row is None else row.get("truth")
+        if value is not None and not pd.isna(value) and math.isfinite(float(value)):
+            continue
+        text = NOT_FINITE_TRUTH if row is not None else notes.get(key, NOT_COMPLETE) if key in s.truth_rows \
+            else NO_TRUTH_ROW
+        rep, score, _, k, statistic = key
+        entry = found.setdefault((rep, score, k, statistic), (set(), []))
+        entry[0].update(reps)
+        if text not in entry[1]:
+            entry[1].append(text)
+    return [{"cell": s.cell.label, "rep": None if rep < 0 else rep, "score": score, "k": k, "statistic": statistic,
+             "datasets": len(reps), "missing": "; ".join(texts)}
+            for (rep, score, k, statistic), (reps, texts) in sorted(found.items())]
+
+
+def _truth_frame(rows: list[dict]) -> pd.DataFrame:
+    out = pd.DataFrame(rows, columns=TRUTH_COLUMNS)
+    for c in ("rep", "k", "datasets"):
+        out[c] = pd.to_numeric(out[c], errors="coerce").round().astype("Int64")
+    for c in ("cell", "score", "statistic", "missing"):
+        out[c] = out[c].astype(object)
+    return out
+
+
+def incomplete_truths(root, cells=None) -> pd.DataFrame:
+    """The truths that the records read and that are not complete, without building a table: one row per cell
+    (``cell``, the cell label), ``rep`` (the replicate of a per-rep truth of arm M; empty in arm A), ``score``,
+    ``k`` and ``statistic``, with ``datasets`` (the datasets that read the truth) and ``missing`` (what it lacks,
+    :func:`truth_gaps`).  Only the k values of the records are read.  Cells whose replicates are not complete
+    are not listed here (:func:`incomplete`); cells without truths in the design have no row.  Empty when every
+    truth that the tables read is complete."""
+    cells = design.cells() if cells is None else list(cells)
+    left_out = set(incomplete(root, cells)["cell"])
+    rows: list[dict] = []
+    for c in cells:
+        if c.label in left_out or not has_truths(c):
+            continue
+        parts = list(records(root, c).iter_parts(columns=("replicate", "method", "unit", "status", "k", "k_star")))
+        rec = pd.concat(parts, ignore_index=True)
+        rec = rec[rec["method"].isin(["label", "dataset"])]
+        rows += truth_gaps(_Cell(c, rec, truth.assemble(root, c)), truth.incomplete(root, c))
+    return _truth_frame(rows)
 
 
 def build(root, cells=None) -> dict[str, pd.DataFrame]:
     """Every table of the module from the records and truths under ``root`` (the output folder of the C3
     simulation): table name without extension -> frame, in the order of :data:`TABLES`, then ``incomplete``
-    (:func:`incomplete`).  ``cells``: the design cells to read (default: every cell of the design); a cell whose
-    replicates are not complete is left out of every table and listed in ``incomplete``."""
+    (:func:`incomplete`) and ``incomplete_truths`` (:func:`incomplete_truths`).  ``cells``: the design cells to
+    read (default: every cell of the design); a cell whose replicates are not complete is left out of every table
+    and listed in ``incomplete``.  Only complete truths are read; the truths that the records of the complete
+    cells read and that are not complete are listed in ``incomplete_truths``."""
     cells = design.cells() if cells is None else list(cells)
     short = incomplete(root, cells)
     left_out = set(short["cell"])
@@ -1588,6 +1723,8 @@ def build(root, cells=None) -> dict[str, pd.DataFrame]:
             A4_LABELS: a4, VS: vs}
     out = {name: frame(name, rows[name]) for name in TABLES}
     out[INCOMPLETE] = short
+    out[INCOMPLETE_TRUTHS] = _truth_frame([row for s in S.values() if has_truths(s.cell)
+                                           for row in truth_gaps(s, truth.incomplete(root, s.cell))])
     return out
 
 
@@ -1595,8 +1732,8 @@ def write_tables(root, out_dir=None, cells=None, *,
                  built: Mapping[str, pd.DataFrame] | None = None) -> dict[str, Path]:
     """Write every table of :func:`build` that has a row as ``<name>.csv`` under ``out_dir`` (default
     ``common.TABLES``) and return table name -> path.  ``built``: the result of a :func:`build` already made (it
-    is then not computed again).  The frame ``incomplete`` is not a table and is not written; the outcomes of the
-    rules are written by ``sagmb.sim.motifs.rules``."""
+    is then not computed again).  The frames ``incomplete`` and ``incomplete_truths`` are not tables and are not
+    written; the outcomes of the rules are written by ``sagmb.sim.motifs.rules``."""
     built = build(root, cells) if built is None else built
     out_dir = Path(common.TABLES if out_dir is None else out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

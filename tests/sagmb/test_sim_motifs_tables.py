@@ -1,22 +1,30 @@
 """Tests of the summary tables of the C3 simulation study (``sagmb.sim.motifs.tables``).
 
-No dataset is simulated.  The replicate records of a handful of small cells are written by hand in the layout of
+The replicate records of a handful of small cells are written by hand in the layout of
 ``sagmb.sim.motifs.replicate``, with known counts, through ``store.Store`` under a temporary folder; the truths are
-small frames given in place of ``truth.assemble``.  Each table is then checked on one or more rows against a direct
+small frames given in place of ``truth.assemble`` (with its column ``complete``).  One test, the join, instead
+analyses two replicates of four tiny cells with ``replicate.analyse`` on labels of this file and reads none of
+their numbers as a result.  Each table is checked on one or more rows against a direct
 computation written here: counts by the planting formulas, Clopper-Pearson limits by Beta quantiles of scipy, the
 Korn-Graubard interval by its formula and by ``intervals.korn_graubard`` fed by hand, Newcombe's paired interval
 and the exact McNemar test by independent code, t intervals by scipy.
 
 * the units of every record format are read by one function;
 * sizes, powers and the PSI 'rejection rate', their labels in the class-X wording (never 'calibrated'), the
-  one-sided statements at the counts that the key prints, the size formula and the QQ data;
+  one-sided statements at the counts that the key prints, the size formula (a prediction on N3b rows only) and
+  the QQ data; a cell of arm O1;
 * bias and RMSE with failures left out and counted, the estimand gap and the cell-level oracle;
-* provenance shares; the pooled closure rates per cell and per arm with the expected-cells arithmetic;
+* provenance shares; the pooled closure rates per cell and per arm (pools M, CLO, A and power) with the
+  expected-cells arithmetic;
 * arm-A labels with the failures in their own column, the cross-table, coverage at both df against the truth of
-  the dataset's own k, v_s and the k distributions;
+  the dataset's own k and budget (a unit at kappa = 2.5), the two coverage labels on counts that tell them apart,
+  v_s and the k distributions;
 * paired contrasts and arm PSI against its paired cell; the diagnostics;
 * the three switch tables, on which ``rules.evaluate`` returns the outcomes that the planted counts imply;
-* an incomplete cell is left out and listed, absent truths give empty columns, a second write is byte-identical.
+* an incomplete cell is left out and listed; absent and partial truths give counts without a rate, limits or
+  label in the coverage rows, empty truth columns in the A4 companion table and the frame ``incomplete_truths``;
+* rows of ``replicate.analyse`` go through ``build`` and every record column that a table reads has a value;
+* a second write is byte-identical.
 
 Run: ``cd repo && python -m pytest -q tests/sagmb/test_sim_motifs_tables.py``
 """
@@ -44,12 +52,13 @@ THETA_REJECT, CAL_REJECT, K0_REJECT, N4R_REJECT = {0, 2, 4, 5, 10, 15}, {0, 1, 5
 PSI_REJECT = {0, 1, 2, 3, 4}
 SHIFT = {"k00_phi000": 0, "k03_phi000": 1, "k08_phi000": 2}
 CAL, THETA = "primary.s1.kap100.theta_cal", "primary.s1.kap100.theta"
-N3B = "s1.kap100.n3b.tri.b199"
+CAL_025, MEMBER_THETA = "primary.s1.kap025.theta_cal", "kmember.s1.kap100.theta"
+N3B, N3 = "s1.kap100.n3b.tri.b199", "s1.kap100.n3.tri.b199"
 N1M = "s1.kap100.n1.m.b199"
 R_OF = {("M", "k00_phi000"): 6, ("M", "k00_phi100"): 4, ("M", "k03_none"): 20, ("M", "k03_phi000"): 8,
         ("M", "k03_phi100"): 4, ("M", "k08_none"): 5, ("M", "k08_phi000"): 10, ("M", "k08_phi100"): 4,
         ("PSI", "psi030"): 8, ("CLO", "phi000"): 5, ("CLO", "phi100"): 4, ("A", "A1"): 120, ("A", "A2"): 6,
-        ("A", "A3"): 6, ("A", "A4"): 8}
+        ("A", "A3"): 6, ("A", "A4"): 8, ("O1", "k03_phi050"): 4}
 STORED = {("M", "k08_none"): 3}                             # an incomplete cell
 
 
@@ -71,6 +80,8 @@ def none_rows(c, r) -> list[dict]:
         rec(r, "graph_null", N3B, "nulls", NOT_FINITE if fail else DECIDED, obs=10 + r, null_mean=5 + 0.1 * r,
             null_sd=2.0, ratio=(10 + r) / (5 + 0.1 * r), formula=4 + 0.2 * r, factor=300 if r >= 15 else 100,
             repeated=int(r >= 15), mixed=1, accept_rate=0.4 + 0.01 * r, **test),
+        rec(r, "graph_null", N3, "nulls", decision=0, decision_up=0, p_value=0.6, obs=10 + r, null_mean=2.0,
+            null_sd=1.0, formula=20.0),
         rec(r, "graph_null", N1M, "nulls", decision=int(r % 4 == 0), decision_up=0, p_value=0.3),
         rec(r, "n4", "s1.kstar.kap100.theta", "n4", estimate=math.nan if r == 3 else 0.1 + 0.01 * r, k=k,
             decision=int(r in THETA_REJECT), decision_up=int(r % 10 == 0), p_value=0.5, obs=10 + r, rep_mean=8.0,
@@ -152,6 +163,23 @@ def clo_rows(c, r) -> list[dict]:
             n_called_fisher=0, n_failed_fisher=0)]
 
 
+def o1_rows(c, r) -> list[dict]:
+    """Arm O1, k03_phi050 (Tier 2; a power cell): graph null, N4, N4+R and the closure test."""
+    return [
+        rec(r, "dataset", "", k_star=4, k_hat=4, phi_hat=0.5, ranks="pit"),
+        rec(r, "observed", "s1.kap100", tri=40 + r, m=2),
+        rec(r, "graph_null", N3B, "nulls", decision=int(r < 3), decision_up=int(r < 2), p_value=0.02, obs=40 + r,
+            null_mean=20.0, null_sd=3.0, formula=18.0, factor=100, repeated=0, accept_rate=0.5),
+        rec(r, "n4", "s1.kstar.kap100.theta", "n4", estimate=0.2 + 0.01 * r, k=4, decision=int(r % 2 == 0),
+            decision_up=0, p_value=0.1, obs=40 + r, rep_mean=30.0, B=39),
+        rec(r, "n4r", "n4r", "n4r", estimate=0.1, k=4, decision=int(r == 0), decision_up=0, p_value=0.2, c=1.0,
+            target=0.3, pilot_tau=0.3, pilot_tau_min=0.29, pilot_tau_max=0.31, mean_floor=0.0, n_evaluations=2),
+        rec(r, "closure_share", "all", "closure", estimate=0.3, true_share=0.2, n_tri=10, n_called=3, n_failed=0,
+            df=9),
+        rec(r, "closure_triangle", "alt.ffl.prog", "closure", n_tri=6, n_called=3 + r % 2, n_failed=0,
+            n_called_fisher=5, n_failed_fisher=0)]
+
+
 def psi_rows(c, r) -> list[dict]:
     return [
         rec(r, "dataset", "", k_star=4, n_mutual=45, psi_c=0.0 if r == 6 else 0.5 + 0.05 * r, psi_c_zero=int(r == 6)),
@@ -172,6 +200,14 @@ def label_row(r, unit, design_row, label, est=0.0, k=10, v=0.001, status=DECIDED
                flag_mc=int(r % 10 == 0), flag_budget=0, **fields)
 
 
+def a_closure(r, called: int) -> list[dict]:
+    """Closure rows of an arm-A dataset (donor folds, df = 7): 10 triangles whose intersection-union null holds."""
+    return [rec(r, "closure_share", "all", "closure", estimate=called / 10, true_share=0.0, n_tri=10,
+                n_called=called, n_failed=0, df=7),
+            rec(r, "closure_triangle", "null.none.noprog", "closure", n_tri=10, n_called=called, n_failed=0,
+                n_called_fisher=0, n_failed_fisher=0)]
+
+
 def a1_cal(r) -> str:
     return L.EXCESS if r < 4 else L.DEFICIT if r < 6 else L.INCONCLUSIVE if r < 16 else L.EXPLAINED
 
@@ -190,8 +226,10 @@ def a1_rows(c, r) -> list[dict]:
                            status="failed: ValueError" if r == 39 else DECIDED),
                  label_row(r, "primary.s2.kap100.theta", "s2", L.EXPLAINED, k=k),
                  label_row(r, "kmember.s1.kap100.theta_cal", "k_member", member, k=20 if r < 30 else 50,
-                           k_equal=int(r >= 30))]
-    return rows
+                           k_equal=int(r >= 30)),
+                 label_row(r, MEMBER_THETA, "k_member", L.EXPLAINED, k=20 if r < 30 else 50,
+                           k_equal=int(r >= 30), status=NOT_FINITE if r >= 30 else DECIDED)]
+    return rows + a_closure(r, int(r % 30 == 0))
 
 
 def null_a_rows(c, r) -> list[dict]:
@@ -199,7 +237,9 @@ def null_a_rows(c, r) -> list[dict]:
     for unit in (CAL, THETA):
         bad = c.name == "A3" and r == 5 and unit == CAL      # a failed jackknife
         rows.append(label_row(r, unit, "jackknife", L.EXPLAINED, v=0.002, status=NOT_FINITE if bad else DECIDED))
-    return rows
+    if c.name == "A2":                                      # a label unit at kappa = 2.5
+        rows.append(label_row(r, CAL_025, "jackknife", L.EXPLAINED, v=0.002))
+    return rows + (a_closure(r, int(r == 0)) if c.name == "A3" else [])
 
 
 def a4_rows(c, r) -> list[dict]:
@@ -214,15 +254,16 @@ def rows_of(c):
         return {"A1": a1_rows, "A4": a4_rows}.get(c.name, null_a_rows)
     if c.arm == "M":
         return none_rows if c.regulation == "none" else phi0_rows if c.phi == 0 else phi1_rows
-    return psi_rows if c.arm == "PSI" else clo_rows
+    return {"PSI": psi_rows, "O1": o1_rows}.get(c.arm, clo_rows)
 
 
-def truth_frame(rows) -> pd.DataFrame:
-    """Truths as ``truth.assemble`` gives them: (rep, score, k, statistic, truth, mc_error, lower, gen_term)."""
+def truth_frame(rows, kappa=10.0, complete=True) -> pd.DataFrame:
+    """Truths as ``truth.assemble`` gives them: (rep, score, k, statistic, truth, mc_error, lower, gen_term), with
+    the column ``complete``."""
     names = ("rep", "score", "k", "statistic", "truth", "mc_error", "lower", "gen_term")
     out = pd.DataFrame([dict(zip(names, row)) for row in rows])
-    return out.assign(kappa=10.0, truth_log_mean=out["truth"] + 0.01, truth_mean_log=out["truth"] - 0.01,
-                      gen_se=0.03, n4_se=0.04, flagged=False)
+    return out.assign(kappa=kappa, truth_log_mean=out["truth"] + 0.01, truth_mean_log=out["truth"] - 0.01,
+                      gen_se=0.03, n4_se=0.04, flagged=False, complete=complete)
 
 
 NAN = math.nan
@@ -236,8 +277,11 @@ TRUTHS = {
     "sim.motifs.A.A1": truth_frame(
         [(None, "s1", 10, "theta_cal", 0.02, 0.005, NAN, 2.0), (None, "s1", 11, "theta_cal", 0.2, 0.02, NAN, 2.0),
          (None, "s1", 10, "theta", 0.0, 0.001, NAN, 2.0), (None, "s1", 11, "theta", 0.0, 0.001, NAN, 2.0)]
-        + [(None, "s2", k, stat, 0.0, 0.001, NAN, 2.0) for k in (10, 11) for stat in ("theta_cal", "theta")]),
-    "sim.motifs.A.A2": truth_frame([(None, "s1", 10, stat, 0.0, 0.001, NAN, 2.0) for stat in ("theta_cal", "theta")]),
+        + [(None, "s2", k, stat, 0.0, 0.001, NAN, 2.0) for k in (10, 11) for stat in ("theta_cal", "theta")]
+        + [(None, "s1", 20, "theta", 0.0, 0.001, NAN, 2.0)]),             # the k member: theta at k = 20 only
+    "sim.motifs.A.A2": pd.concat([
+        truth_frame([(None, "s1", 10, stat, 0.0, 0.001, NAN, 2.0) for stat in ("theta_cal", "theta")]),
+        truth_frame([(None, "s1", 10, "theta_cal", 0.07, 0.001, NAN, 2.0)], kappa=2.5)], ignore_index=True),
     "sim.motifs.A.A3": truth_frame([(None, "s1", 10, stat, 0.0, 0.001, NAN, 2.0) for stat in ("theta_cal", "theta")]),
     "sim.motifs.A.A4": truth_frame([(None, "s1", 10, "theta_cal", 0.3, 0.01, 0.2, 2.0),
                                     (None, "s1", 10, "theta", 0.4, 0.01, 0.25, 2.0)]),
@@ -403,6 +447,10 @@ def test_size_row_counts_limits_label_and_size_formula(world):
     upper = one(table, cell="k03_none", unit=N3B, quantity="rejection_rate", side="upper")
     assert (upper["x"], upper["n"], upper["n_failed"]) == (2, 18, 2) and math.isnan(upper["predicted_size"])
     assert (upper["lo"], upper["hi"]) == tuple(approx(v) for v in cp(2, 18))
+    n3 = one(table, cell="k03_none", unit=N3, quantity="rejection_rate", side="two-sided")
+    assert (n3["formula_mean"], n3["ratio_formula"]) == (20.0, approx((obs / 20.0).mean()))    # the expectation stays
+    assert all(math.isnan(n3[c]) for c in ("predicted_size", "poisson_size", "predicted_size_mc", "mu_w", "sigma_0"))
+    assert n3["agreement"] == "" and n3["clique_limit"] == row["clique_limit"]                 # N3b only
 
 
 def test_kinds_of_rate_tests_of_n4_and_a_decided_test_with_a_failed_estimate(world):
@@ -437,7 +485,8 @@ def test_one_sided_statements_at_the_counts_of_the_key_and_class_wording(world):
     assert T.bradley_columns(0.0, 0.2, "X", 50) == {"label": "not resolved at R = 50", "one_sided": "",
                                                     "p_calibrated": S.p_calibrated(50)}
     assert T.bradley_columns(0.0, 0.2, "D", 1200, 400.4)["p_calibrated"] == S.p_calibrated(400)
-    for name, column in ((T.SIZE_POWER, "label"), (T.CLOSURE, "label"), (T.LABELS, "coverage_label")):
+    for name, column in ((T.SIZE_POWER, "label"), (T.CLOSURE, "label"), (T.LABELS, "coverage_label"),
+                         (T.LABELS, "coverage_label_rule")):
         table = world.built[name]
         printed = set(table.loc[table["class"] == "X", column])
         assert not printed & {"calibrated", "unclear"} and any(v.startswith("not resolved at R = ") for v in printed)
@@ -633,7 +682,18 @@ def test_arm_level_closure_rows_with_cells_per_label_and_expected_cells(world):
     assert pd.isna(power["cells_same_label"]) and power["kind"] == "power"
     assert (power["boot_lo"], power["boot_hi"]) == tuple(approx(v) for v in S.bootstrap_interval(
         np.column_stack([calls, np.full(12, 9)]).astype(float), S.ratio_of_sums, "sim.motifs.M.mcboot.closure_power"))
-    assert not (table["pool"] == "A").any()                 # no closure rows in the arm-A cells written here
+    arm_a = one(table, quantity="arm_size", pool="A")       # A1 and A3, donor folds: 126 datasets of 10 triangles
+    xs, ms = np.array([int(r % 30 == 0) for r in range(120)] + [int(r == 0) for r in range(6)]), np.full(126, 10)
+    assert [arm_a[c] for c in ("arm", "cell", "class", "datasets", "clusters", "n_cells", "x", "n_tests")] == \
+        ["A", "A1+A3", "X", 126, 126, 2, 5, 1260]
+    by_hand = kg(xs, ms)
+    assert (arm_a["rate"], arm_a["lo"], arm_a["hi"]) == tuple(approx(v, rel=1e-7) for v in by_hand[:3])
+    assert arm_a["label"] == S.class_wording(bradley(*by_hand[1:3]), "X", 126) == "conservative"
+    assert (arm_a["boot_lo"], arm_a["boot_hi"]) == tuple(approx(v) for v in S.bootstrap_interval(
+        np.column_stack([xs, ms]).astype(float), S.ratio_of_sums, "sim.motifs.A.mcboot.closure_size"))
+    a_cells = [bradley(*kg(xs[:120], ms[:120])[1:3]), bradley(*kg(xs[120:], ms[120:])[1:3])]
+    assert arm_a["cells_same_label"] == a_cells.count("conservative")
+    assert one(table, cell="A1", quantity="triangle_size", prov_class="all")["df"] == 7.0
     assert T.expected_cells([10.0, math.nan], "unclear") != T.expected_cells([10.0, math.nan], "unclear")
     assert T.expected_cells([0.2], "unclear") == approx(1.0)                # n = 1: every count is 'unclear'
 
@@ -693,6 +753,14 @@ def test_coverage_at_both_df_reads_the_truth_of_the_dataset_own_k(world):
                                                                                                  120]
     assert (kish["lo"], kish["hi"]) == tuple(approx(v) for v in cp(80, 119)) and kish["class"] == "D"
     assert kish["coverage_label"] == "under-covering" and kish["rate_rule"] == approx(80 / 120)
+    assert kish["coverage_label_rule"] == "under-covering"
+    member = one(table, cell="A1", quantity="coverage", unit=MEMBER_THETA, df_form="kish", subset="all")
+    # 30 finite intervals, all covering, and 10 non-finite ones (without a truth: they do not cover whatever it is)
+    assert [member[c] for c in ("n", "x", "n_failed", "x_rule", "n_rule", "n_no_truth")] == [30, 30, 10, 30, 40, 10]
+    assert (member["lo"], member["hi"]) == tuple(approx(v) for v in cp(30, 30))
+    assert (member["lo_rule"], member["hi_rule"]) == tuple(approx(v) for v in cp(30, 40))
+    assert cp(30, 30)[0] < 0.925 < 0.975 < cp(30, 30)[1] and cp(30, 40)[1] < 0.925     # the two readings differ
+    assert member["coverage_label"] == "not resolved at R = 30" and member["coverage_label_rule"] == "under-covering"
     d1 = one(cov, df_form="d1", subset="all")               # est +- 0.015 covers 0.02 only where est >= 0.005
     covering = sum(1 for r in range(80) if 0.001 * (r % 7) + 0.015 >= 0.02)
     assert (d1["x"], d1["n"], d1["class"]) == (covering, 119, "X") and covering == 22
@@ -704,7 +772,24 @@ def test_coverage_at_both_df_reads_the_truth_of_the_dataset_own_k(world):
     pooled = one(table, cell="A1+A2+A3+A4", quantity="coverage", statistic="theta_cal", df_form="kish", subset="all")
     assert [pooled[c] for c in ("x", "n", "n_failed", "x_rule", "n_rule")] == [99, 138, 2, 99, 140]
     assert pooled["class"] == "D" and pooled["coverage_label"] == "under-covering"
+    assert pooled["coverage_label_rule"] == S.class_wording(S.coverage_label(*cp(99, 140)), "D", 140)
     assert (pooled["lo_rule"], pooled["hi_rule"]) == tuple(approx(v) for v in cp(99, 140))
+
+
+def test_label_unit_at_kappa_2_5_reads_the_truth_of_its_own_budget(world):
+    labels = world.built[T.LABELS]
+    unit = labels[(labels["cell"] == "A2") & (labels["unit"] == CAL_025)]
+    assert set(unit["kappa"]) == {2.5} and set(unit["class"]) == {"X"}      # no rule reads the second budget
+    assert one(unit, quantity="label_rate", label=L.EXPLAINED)["x"] == 6
+    cover = one(unit, quantity="coverage", df_form="kish", subset="all")    # 0 +- 0.05 against 0.07 at kappa 2.5
+    assert (cover["x"], cover["n"], cover["coverage_label"]) == (0, 6, "under-covering")
+    assert one(labels, cell="A2", unit=CAL, quantity="coverage", df_form="kish", subset="all")["x"] == 6
+    assert one(unit, quantity="true_label", true_label=L.EXPLAINED)["x"] == 6 and 0.07 < L.DELTA
+    bias = world.built[T.BIAS]
+    row = one(bias[bias["k"].isna()], cell="A2", kappa=2.5)
+    assert (row["n"], row["bias"], row["truth"], row["statistic"]) == (6, approx(-0.07), approx(0.07), "theta_cal")
+    assert not len(labels[(labels["cell"] == "A1+A2+A3+A4") & (labels["kappa"] == 2.5)])     # not in every cell
+    assert set(world.built[T.VS].loc[world.built[T.VS]["cell_id"] == "A2", "v_s"]) == {0.002}
 
 
 def test_v_s_flag_shares_and_k_distributions(world):
@@ -785,6 +870,26 @@ def test_psi_against_its_paired_cell_by_replicate(world):
     assert (c["x"], c["min"], c["mean"]) == (1, 0.0, approx(np.mean([0.0 if i == 6 else 0.5 + 0.05 * i for i in r])))
 
 
+def test_arm_o1_cell_goes_through_the_tables(world):
+    size = world.built[T.SIZE_POWER]
+    rows = size[(size["arm"] == "O1") & (size["quantity"] == "rejection_rate")]
+    assert set(rows["cell"]) == {"k03_phi050"} and set(rows["kind"]) == {"power"} and set(rows["label"]) == {""}
+    n3b = one(rows, unit=N3B, side="two-sided")
+    assert (n3b["x"], n3b["n"], n3b["ratio_mean"]) == (3, 4, approx(np.mean([(40 + r) / 20 for r in range(4)])))
+    assert math.isnan(n3b["formula_mean"]) and one(rows, unit=N3B, side="upper")["x"] == 2    # not a null cell
+    assert not ((size["arm"] == "O1") & (size["quantity"] == "p_quantile")).any()
+    pair = one(world.built[T.PAIRED], arm="O1", contrast="N4 vs N4+R", quantity="rejection", side="two-sided")
+    assert [pair[c] for c in ("n", "both", "first_only", "second_only", "neither")] == [4, 1, 1, 0, 2]
+    closure = world.built[T.CLOSURE]
+    power = one(closure, arm="O1", quantity="triangle_power")
+    assert (power["x"], power["n_tests"], power["datasets"], power["df"]) == (14, 24, 4, 9.0)
+    pooled = closure[closure["quantity"].isin(["arm_size", "arm_power"])]
+    assert not pooled["cell"].str.contains("k03_phi050").any() and list(pooled["pool"]) == ["CLO", "M", "A", "power"]
+    assert one(world.built[T.DIAGNOSTICS], arm="O1", quantity="phi_hat")["mean"] == 0.5
+    assert not (world.built[T.BIAS]["arm"] == "O1").any()   # no truth and no oracle outside arms M and A
+    assert not world.built[T.INCOMPLETE_TRUTHS]["cell"].str.contains("O1").any()
+
+
 # ----------------------------------------------------------------------------- diagnostics
 def test_diagnostics_of_design_fits_failures_and_wall_time(world):
     table = world.built[T.DIAGNOSTICS]
@@ -806,7 +911,7 @@ def test_diagnostics_of_design_fits_failures_and_wall_time(world):
     assert one(cell, quantity="zero_replicates", item="n4:s1.kstar.kap100.theta")["x"] == 1
     assert one(cell, quantity="zero_triangles", item="observed:s1.kap100")["x"] == 0
     nulls = one(cell, quantity="failures", item="graph_null:nulls")
-    assert (nulls["n"], nulls["x"], nulls["replicates"], nulls["R"]) == (40, 2, 2, 20)
+    assert (nulls["n"], nulls["x"], nulls["replicates"], nulls["R"]) == (60, 2, 2, 20)
     status = one(cell, quantity="failure_status", item="n4:n4")
     assert (status["text"], status["x"]) == (NOT_FINITE, 1)
     n4 = one(cell, quantity="seconds", item="n4")           # the two N4 runs of a replicate together
@@ -881,7 +986,7 @@ def test_incomplete_cell_is_left_out_and_listed(world):
     short = world.built[T.INCOMPLETE]
     assert short.to_dict("records") == [{"cell": "sim.motifs.M.k08_none", "stored": 3, "R": 5}]
     assert T.incomplete(world.root, world.cells).equals(short)
-    assert list(world.built) == list(T.TABLES) + [T.INCOMPLETE]
+    assert list(world.built) == list(T.TABLES) + [T.INCOMPLETE, T.INCOMPLETE_TRUTHS]
     for name in T.TABLES:
         table = world.built[name]
         assert len(table) and list(table.columns) == T.COLUMNS[name]
@@ -889,6 +994,23 @@ def test_incomplete_cell_is_left_out_and_listed(world):
             assert not table["cell"].astype(str).str.contains("k08_none").any(), name
     with pytest.raises(ValueError):
         T.build(world.root.parent, world.cells)             # the root is the folder named 'motifs'
+
+
+def test_truths_that_the_records_read_and_that_are_missing_are_listed(world):
+    gaps = world.built[T.INCOMPLETE_TRUTHS]
+    assert list(gaps.columns) == T.TRUTH_COLUMNS == ["cell", "rep", "score", "k", "statistic", "datasets", "missing"]
+    a1 = gaps[gaps["cell"] == "sim.motifs.A.A1"]            # the k member: theta has a truth at k = 20 only
+    assert a1[["score", "k", "statistic", "datasets", "missing"]].values.tolist() == [
+        ["s1", 20, "theta_cal", 30, T.NO_TRUTH_ROW], ["s1", 50, "theta", 10, T.NO_TRUTH_ROW],
+        ["s1", 50, "theta_cal", 10, T.NO_TRUTH_ROW]]
+    assert a1["rep"].isna().all()
+    m = gaps[gaps["cell"] == "sim.motifs.M.k03_phi000"]     # per-rep truths of reps 0-4, none given
+    assert m[["rep", "k", "statistic", "datasets"]].values.tolist() == [
+        [r, 4, stat, 1] for r in range(5) for stat in ("theta", "theta_cal")]
+    complete = ["sim.motifs.M.k03_none", "sim.motifs.M.k03_phi100", "sim.motifs.A.A2", "sim.motifs.A.A3",
+                "sim.motifs.A.A4"]
+    assert not gaps["cell"].isin(complete + ["sim.motifs.M.k08_none", "sim.motifs.PSI.psi030"]).any()
+    assert T.incomplete_truths(world.root, world.cells).equals(gaps)        # from the k values alone
 
 
 def test_absent_truths_give_empty_columns_and_no_coverage_row(tmp_path, monkeypatch):
@@ -907,13 +1029,181 @@ def test_absent_truths_give_empty_columns_and_no_coverage_row(tmp_path, monkeypa
     labels = built[T.LABELS]
     assert one(labels, quantity="true_label", unit=CAL, true_label=T.NO_TRUTH)["x"] == 6
     cover = one(labels, quantity="coverage", unit=CAL, df_form="kish", subset="all")
-    assert (cover["n"], cover["n_no_truth"], cover["coverage_label"]) == (0, 6, "none") and math.isnan(cover["rate"])
+    assert [cover[c] for c in ("n", "x", "n_rule", "n_no_truth", "coverage_label", "coverage_label_rule")] == \
+        [0, 0, 1, 6, "", ""]                                # counts only: no rate, no limits, no label
+    assert math.isnan(cover["rate"]) and math.isnan(cover["rate_rule"]) and math.isnan(cover["hi_rule"])
+    gaps = built[T.INCOMPLETE_TRUTHS]
+    assert gaps[gaps["cell"] == "sim.motifs.A.A3"][["k", "statistic", "datasets", "missing"]].values.tolist() == [
+        [10, "theta", 6, T.NO_TRUTH_ROW], [10, "theta_cal", 6, T.NO_TRUTH_ROW]]
+    assert list(gaps.loc[gaps["cell"] == "sim.motifs.M.k03_none", "rep"]) == [0, 0, 1, 1, 2, 2, 3, 3, 4, 4]
     counts = built[T.SWITCH_INPUTS]
     assert set(counts["role"]) == {"vs"} and not len(built[T.A4_LABELS])
     out = rules.evaluate({name: built[name] for name in (T.SWITCH_INPUTS, T.A4_LABELS, T.VS)})
     assert out["coverage_flag"].value == "not evaluated" and out[7].outcome == "unevaluable"
     assert T.write_tables(root, tmp_path / "out", cells, built=built).keys() == {
         name for name in T.TABLES if len(built[name])}
+
+
+def test_partial_truths_blank_the_coverage_and_are_listed(tmp_path, monkeypatch):
+    root = tmp_path / "motifs"
+    cells = [dataclasses.replace(c, R=R_OF[(c.arm, c.name)]) for c in design.cells()
+             if c.arm == "A" or (c.arm, c.name) == ("M", "k03_none")]
+    for c in cells:
+        write(root, c)
+    empty = pd.DataFrame(columns=list(truth.TABLE_COLUMNS))
+    a1 = TRUTHS["sim.motifs.A.A1"]
+    a1 = a1[(a1["score"] == "s1") & (a1["k"] == 10)]        # complete at k = 10; at k = 11 an unfinished theta_cal
+    half = truth_frame([(None, "s1", 11, "theta_cal", NAN, NAN, NAN, 2.0)], complete=False)
+    a4 = pd.concat([truth_frame([(None, "s1", 10, "theta_cal", 0.3, 0.01, 0.2, 2.0)]),
+                    truth_frame([(None, "s1", 10, "theta", 0.4, 0.01, 0.25, 2.0)], complete=False)])  # a partial limit
+    m = TRUTHS["sim.motifs.M.k03_none"]
+    given = TRUTHS | {"sim.motifs.A.A1": pd.concat([a1, half], ignore_index=True), "sim.motifs.A.A4": a4,
+                      "sim.motifs.M.k03_none": m[m["rep"] < 3]}
+    lacking = {"sim.motifs.A.A1": half.assign(missing="large datasets without a unit: 1 (of 2)")}
+    monkeypatch.setattr(truth, "assemble", lambda root, c: given.get(c.label, empty))
+    monkeypatch.setattr(truth, "incomplete", lambda root, c: lacking.get(c.label, empty))
+    built = T.build(root, cells)
+
+    labels = built[T.LABELS]
+    blank = ("rate", "lo", "hi", "rate_rule", "lo_rule", "hi_rule")
+    cover = one(labels, cell="A1", quantity="coverage", unit=CAL, df_form="kish", subset="all")
+    assert [cover[c] for c in ("R", "n", "x", "n_rule", "x_rule", "n_failed", "n_no_truth")] == \
+        [120, 80, 80, 81, 80, 1, 40]                        # the counts stay
+    assert all(math.isnan(cover[c]) for c in blank) and (cover["coverage_label"], cover["coverage_label_rule"]) == \
+        ("", "")
+    pooled = one(labels, cell="A1+A2+A3+A4", quantity="coverage", statistic="theta_cal", df_form="kish", subset="all")
+    assert (pooled["x"], pooled["n_no_truth"], pooled["coverage_label"], pooled["coverage_label_rule"]) == \
+        (99, 40, "", "") and all(math.isnan(pooled[c]) for c in blank)
+    for unit in (THETA, CAL):                               # A4: theta has no complete truth, theta_cal has
+        row = one(labels, cell="A4", quantity="coverage", unit=unit, df_form="kish", subset="all")
+        assert math.isnan(row["rate"]) == (unit == THETA) and row["n_no_truth"] == (8 if unit == THETA else 0)
+    whole = one(labels, cell="A2", quantity="coverage", unit=CAL, df_form="kish", subset="all")
+    assert (whole["rate"], whole["coverage_label_rule"]) == (1.0, "not resolved at R = 6")
+    assert one(labels, cell="A1", quantity="true_label", unit=CAL, true_label=T.NO_TRUTH)["x"] == 40
+
+    bias = built[T.BIAS]                                    # bias rows print what they have
+    row = one(bias[bias["k"].isna()], cell="A1", member="primary", score="s1", statistic="theta_cal")
+    assert [row[c] for c in ("n", "n_failed", "n_no_truth")] == [80, 1, 39]
+    assert row["bias"] == approx(np.mean([0.001 * (r % 7) - 0.02 for r in range(80)]))
+    lost = one(bias[bias["k"].isna()], cell="A4", statistic="theta")
+    assert (lost["n"], lost["n_no_truth"]) == (0, 7) and math.isnan(lost["bias"])
+    arm_m = one(bias, cell="k03_none", quantity="estimator_error", statistic="theta")
+    assert [arm_m[c] for c in ("n", "n_failed", "n_no_truth")] == [3, 1, 1]
+
+    counts, a4_table = built[T.SWITCH_INPUTS], built[T.A4_LABELS]
+    cov = counts[counts["role"] == "coverage"]              # no count row on partial truths
+    assert set(zip(cov["cell_id"], cov["candidate"])) == {("A2", "theta_cal"), ("A2", "theta"), ("A3", "theta_cal"),
+                                                          ("A3", "theta"), ("A4", "theta_cal")}
+    theta = a4_table[a4_table["statistic"] == "theta"]      # the veto of rule 7 reads no partial limit
+    assert len(theta) == 8 and theta[["truth", "truth_mc_error", "truth_lower"]].isna().all().all()
+    assert set(a4_table.loc[a4_table["statistic"] == "theta_cal", "truth_lower"]) == {0.2}
+    out = rules.evaluate({name: built[name] for name in (T.SWITCH_INPUTS, T.A4_LABELS, T.VS)})
+    assert out["coverage_flag"].value == "not evaluated" and out[7].detail["evaluable"] is False
+
+    gaps = built[T.INCOMPLETE_TRUTHS]
+    listed = gaps[["cell", "rep", "score", "k", "statistic", "datasets", "missing"]].astype(object)
+    listed = listed.where(listed.notna(), None).values.tolist()
+    a, m_cell, none = "sim.motifs.A.", "sim.motifs.M.k03_none", T.NO_TRUTH_ROW
+    assert listed == [
+        [m_cell, 3, "s1", 4, "theta", 1, none], [m_cell, 3, "s1", 4, "theta_cal", 1, none],
+        [m_cell, 4, "s1", 3, "theta", 1, none], [m_cell, 4, "s1", 3, "theta_cal", 1, none],
+        [a + "A1", None, "s1", 11, "theta", 40, none],
+        [a + "A1", None, "s1", 11, "theta_cal", 40, "large datasets without a unit: 1 (of 2)"],
+        [a + "A1", None, "s1", 20, "theta", 30, none], [a + "A1", None, "s1", 20, "theta_cal", 30, none],
+        [a + "A1", None, "s1", 50, "theta", 10, none], [a + "A1", None, "s1", 50, "theta_cal", 10, none],
+        [a + "A1", None, "s2", 10, "theta", 40, none], [a + "A1", None, "s2", 10, "theta_cal", 40, none],
+        [a + "A4", None, "s1", 10, "theta", 8, T.NOT_COMPLETE]]
+    assert T.incomplete_truths(root, cells).equals(gaps)
+    written = T.write_tables(root, tmp_path / "out", cells, built=built)
+    assert T.INCOMPLETE_TRUTHS not in written and not list((tmp_path / "out").glob("incomplete*"))
+
+
+def test_rows_of_the_replicate_analysis_join_the_tables(tmp_path, monkeypatch):
+    """Rows of ``replicate.analyse`` on four tiny cells (their datasets and parts on labels of this file) go
+    through ``build``: every record column that the tables read has a value somewhere, so that a renamed column
+    cannot turn into an empty table column unnoticed.  Nothing of this test is a result."""
+    from sagmb.sim.motifs import inputs as inputs_module
+    from sagmb.sim.motifs import replicate
+
+    prefix, real_label, real_parts = "test.sim_motifs_tables.", design.dataset_label, design.parts
+
+    def own(label: str) -> str:
+        return label if label.startswith(prefix) else prefix + label
+
+    monkeypatch.setattr(design, "dataset_label", lambda *a, **k: own(real_label(*a, **k)))
+    monkeypatch.setattr(design, "parts", lambda *a, **k: design.Parts(
+        **{name: own(label) for name, label in dataclasses.asdict(real_parts(*a, **k)).items()}))
+    tiny = dict(n=300, n_tf=15, n_target=100, R=2)
+    plain = inputs_module.synthetic(1, n_tf=40, n_target=200)
+    donors = inputs_module.synthetic(1, n_tf=40, n_target=200, n_donors=6, n_states=4)
+    plan = [(dataclasses.replace(design.cell("M", "k03_phi000"), **tiny), plain),
+            (dataclasses.replace(design.cell("PSI", "psi030"), **tiny), plain),
+            (dataclasses.replace(design.cell("O1", "k03_phi000"), **tiny), plain),
+            (dataclasses.replace(design.cell("A", "A1"), **tiny | dict(n=360, n_types=4, k0=3)), donors)]
+    root, truths = tmp_path / "motifs", {}
+    for c, inputs in plan:
+        rows = [row for r in range(c.R) for row in replicate.analyse(c, r, inputs, "pit")]
+        store.Store(root.parent, c.label).write(range(c.R), rows)
+        if c.arm == "A":                                    # made-up truths at every realised k
+            keys = sorted({(None, x["score"], int(x["k"]), x["statistic"], x["kappa"]) for x in rows
+                           if x["method"] == "label" and x.get("k") is not None and math.isfinite(x["k"])})
+        elif c.arm == "M":
+            keys = [(x["replicate"], "s1", int(x["k_star"]), stat, 10.0) for x in rows if x["method"] == "dataset"
+                    for stat in ("theta", "theta_cal")]
+        else:
+            continue
+        truths[c.label] = pd.concat([truth_frame([key[:4] + (0.0, 0.001, NAN, 1.0)], kappa=key[4]) for key in keys],
+                                    ignore_index=True)
+    cells = [c for c, _ in plan]
+    empty = pd.DataFrame(columns=list(truth.TABLE_COLUMNS))
+    monkeypatch.setattr(truth, "assemble", lambda root, c: truths.get(c.label, empty))
+    monkeypatch.setattr(truth, "incomplete", lambda root, c: empty)
+
+    asked, found = set(), set()
+
+    def watched(read):
+        def reader(frame, column):
+            if len(frame):
+                asked.add(column)
+                if column in frame.columns and frame[column].notna().any():
+                    found.add(column)
+            return read(frame, column)
+        return reader
+
+    monkeypatch.setattr(T, "_num", watched(T._num))
+    monkeypatch.setattr(T, "_text", watched(T._text))
+    built = T.build(root, cells)
+    assert not len(built[T.INCOMPLETE]) and not len(built[T.INCOMPLETE_TRUTHS])
+    assert sorted(asked - found) == []                      # no column that a table reads is missing everywhere
+    assert len(asked) >= 80 and {"decision_up", "formula", "null_sd", "n5_mean", "n_called_fisher", "lower_d1", "v",
+                                 "flag_mc", "k_equal", "psi_c", "pilot_tau_min", "fold_not_converged", "seconds",
+                                 "n_reject", "true_share", "rep_zero", "repeated", "d_kish"} <= asked
+
+    size, closure, labels = built[T.SIZE_POWER], built[T.CLOSURE], built[T.LABELS]
+    assert set(size["arm"]) == {"M", "PSI", "O1", "A"} and set(closure["arm"]) == {"M", "O1", "A"}
+    rates = size[size["quantity"] == "rejection_rate"]
+    assert (rates["R"] > 0).all() and rates.loc[rates["n"] > 0, "rate"].notna().all()
+    assert {"n1", "n1b", "n3", "n3b", "n4", "n4w", "n4r", "n4r_nott", "n5"} == set(rates["null"])
+    assert rates.loc[rates["null"].isin(["n3", "n3b"]) & (rates["statistic"] == "tri")
+                     & (rates["side"] == "two-sided") & (rates["arm"] != "PSI"), "formula_mean"].notna().all()
+    assert set(labels["kappa"].dropna()) == {10.0, 2.5} and {"primary", "kmember"} <= set(labels["member"])
+    assert (labels.loc[labels["quantity"] == "label_rate", "R"] > 0).all()
+    bias = built[T.BIAS]
+    errors = bias[(bias["quantity"] == "estimator_error") & (bias["n"] > 0)]
+    assert set(errors["arm"]) == {"M", "A"} and errors["bias"].notna().all()
+    assert (bias["n_no_truth"].fillna(0) == 0).all()
+    assert (closure.loc[closure["quantity"] == "triangle_size", "datasets"] == 2).all()
+    psi = built[T.PSI]
+    assert one(psi, quantity="M")["n"] == 2 and one(psi, quantity="psi_c")["n"] == 2
+    assert len(built[T.PAIRED]) and len(built[T.PROVENANCE]) and not len(built[T.A4_LABELS])
+    diagnostics = built[T.DIAGNOSTICS]
+    assert (diagnostics.loc[(diagnostics["quantity"] == "seconds") & (diagnostics["item"] == "total"), "n"] == 2).all()
+    counts = built[T.SWITCH_INPUTS]
+    assert set(zip(counts["entry"], counts["role"])) == {(7, "excess"), (7, "coverage"), (7, "coverage_d1"),
+                                                         (8, "s2_decisive"), (9, "vs")}
+    assert (counts["R"] == 2).all() and len(built[T.VS]) == 4
+    out = rules.evaluate({name: built[name] for name in (T.SWITCH_INPUTS, T.A4_LABELS, T.VS)})
+    assert out[8].outcome == "evaluated" and out[7].outcome == "unevaluable"      # no cell A4 here
 
 
 def test_a_second_write_is_byte_identical(world, tmp_path):

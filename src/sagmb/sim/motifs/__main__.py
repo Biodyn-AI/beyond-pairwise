@@ -12,27 +12,36 @@ The commands, in the order of a run (the functions are in ``sagmb.sim.motifs.run
   indices below N (a trial run).  A cell with a pilot needs its outcome.
 * ``truth [--shard i/n]``: the truth units of the selected arm-A and arm-M cells whose replicates are stored, at
   the k values that the replicates realised; a unit whose file exists is not run again.
-* ``tables [--out-dir DIR]``: the summary tables, then the rules; the tables written and the cells short of their
-  R are listed.
-* ``rules [--out-dir DIR]``: rules 7 to 9 and the coverage flag on the switch tables, written to
-  ``sim_motifs_switch_outcomes.csv``; one line per rule with its value.
-* ``status``: per cell, the replicates stored of R, what its pilot chose and the truth units done of those planned.
+* ``tables [--out-dir DIR] [--partial]``: the summary tables, then the rules.  The tables written, the cells
+  short of their R and the truths that are not complete (cell, score, k, what is missing) are listed.  While a
+  cell or a truth of the selection is missing, the tables that have a row are written and
+  ``sim_motifs_switch_outcomes.csv`` is not (exit 4); with ``--partial`` it is written with the note 'written
+  from an incomplete run: <n> cells and <m> truths missing' in every row (exit 4 as well).
+* ``rules [--out-dir DIR] [--partial]``: rules 7 to 9 and the coverage flag on the switch tables of the tables
+  folder, written to ``sim_motifs_switch_outcomes.csv`` under the same condition; one line per rule with its
+  value.
+* ``status``: per cell, the replicates stored of R, what its pilot chose, the truth units done of those planned
+  and the replicates without k values (which add no k to the truths).
 * ``timing [--blocks arm|cell]``: wall seconds per cell and method block, process-hours per arm and tier, the
   Tier 1 cost next to the budget of the plan and the Tier 2 condition of ``sim.motifs_tier2``.
 
 Cells are selected with ``--tier 1|2``, ``--arm ARM ...`` and ``--cell ARM.NAME ...`` (for example ``A.A1``).
 Without any of them ``pilot``, ``run`` and ``truth`` take Tier 1 (Tier 2, arm O1, runs only when it is named),
-``status`` and ``timing`` take both tiers, and ``tables`` leaves the cells to the tables module.  Every command
+``status`` and ``timing`` take both tiers, and ``tables`` and ``rules`` leave the cells to the tables module
+(every cell of the design: when Tier 2 did not run, the final tables are those of ``--tier 1``).  Every command
 takes ``--root DIR`` (default ``<OUT>/sim/motifs``; a scratch folder named ``motifs`` for a trial run; ``inputs``
-and ``rules`` do not use it).  ``pilot``, ``run`` and ``truth`` wait while the machine is busy (``--force-busy``
-runs at once) and stop, with what is finished written, when the file ``STOP`` exists under the output root.
-Started from a shell, ``pilot``, ``run``, ``truth`` and ``tables`` run with the thread caps of
+does not use it).  The tables and the outcomes of the rules go to ``--out-dir``; without it to
+``data/sagmb/tables`` for the default root and to ``<root>/tables`` for any other root, so a trial never writes
+into the committed tables folder.  ``pilot``, ``run`` and ``truth`` wait while the machine is busy
+(``--force-busy`` runs at once) and stop, with what is finished written, when the file ``STOP`` exists under the
+output root.  Started from a shell, ``pilot``, ``run``, ``truth`` and ``tables`` run with the thread caps of
 ``shared.threads_per_process``: when the environment lacks one of the thread variables the command starts itself
 again with ``common.thread_env()``, keeping the variables that are set, before the numerical modules are loaded.
 
 Exit status: 0; 1 when the output of an earlier command is missing (the message says which) or ``inputs --check``
-finds a difference; 2 for a wrong argument; 3 when the STOP file ended the command; 130 when interrupted (what is
-stored so far is kept).
+finds a difference; 2 for a wrong argument; 3 when the STOP file ended the command; 4 when ``tables`` or ``rules``
+found a cell short of its R or a truth that is not complete (with or without ``--partial``); 130 when
+interrupted (what is stored so far is kept).
 """
 from __future__ import annotations
 
@@ -46,9 +55,11 @@ from sagmb import common
 from sagmb.sim.motifs import design as D
 
 CAPPED = ("pilot", "run", "truth", "tables")   # the commands that compute: they run with the thread caps
-SELECTING = ("pilot", "run", "truth", "tables", "status", "timing")
+SELECTING = ("pilot", "run", "truth", "tables", "rules", "status", "timing")
 TIER_1_BY_DEFAULT = ("pilot", "run", "truth")
+MODULE_DEFAULT = ("tables", "rules")           # without a selection: the cells that the tables module takes
 STOPPED = 3                                    # exit status when the STOP file ended a command
+INCOMPLETE = 4                                 # ... when tables or rules found a cell or a truth missing
 
 
 def shard(text: str) -> tuple[int, int]:
@@ -84,7 +95,10 @@ def parser() -> argparse.ArgumentParser:
     part.add_argument("--shard", type=shard, default=(0, 1), metavar="i/n",
                       help="this process takes part i of n of the work (default 0/1: all)")
     out = argparse.ArgumentParser(add_help=False)
-    out.add_argument("--out-dir", type=Path, default=None, metavar="DIR", help="default: data/sagmb/tables")
+    out.add_argument("--out-dir", type=Path, default=None, metavar="DIR",
+                     help="default: data/sagmb/tables for the default root, <root>/tables for another root")
+    out.add_argument("--partial", action="store_true",
+                     help="write the outcomes of the rules also from an incomplete run, with a note in every row")
     ap = argparse.ArgumentParser(prog="python -m sagmb.sim.motifs", description="C3 simulation study, command by "
                                                                                  "command")
     sub = ap.add_subparsers(dest="command", required=True)
@@ -98,7 +112,7 @@ def parser() -> argparse.ArgumentParser:
                    help="replicates per part file (default: 1 in arm A, 10 elsewhere)")
     sub.add_parser("truth", parents=[root, busy, pick, part], help="the truth units that are not stored yet")
     sub.add_parser("tables", parents=[root, pick, out], help="the summary tables, then the rules")
-    sub.add_parser("rules", parents=[root, out], help="rules 7 to 9 and the coverage flag on the switch tables")
+    sub.add_parser("rules", parents=[root, pick, out], help="rules 7 to 9 and the coverage flag on the switch tables")
     sub.add_parser("status", parents=[root, pick], help="replicates, pilots and truth units per cell")
     p = sub.add_parser("timing", parents=[root, pick], help="wall time per cell, method block, arm and tier")
     p.add_argument("--blocks", choices=("arm", "cell"), default="arm", help="the block seconds per arm or per cell")
@@ -119,10 +133,10 @@ def thread_caps() -> None:
 
 def selection(a: argparse.Namespace, commands):
     """The design cells that the arguments of a command select; None for a command without cells, and for
-    ``tables`` without a selection (the default of the tables module)."""
+    ``tables`` and ``rules`` without a selection (the default of the tables module)."""
     if a.command not in SELECTING:
         return None
-    if a.command == "tables" and a.tier is None and not a.arm and not a.cell:
+    if a.command in MODULE_DEFAULT and a.tier is None and not a.arm and not a.cell:
         return None
     return commands.select(a.tier, a.arm, a.cell, default_tier=1 if a.command in TIER_1_BY_DEFAULT else None)
 
@@ -147,12 +161,14 @@ def dispatch(a: argparse.Namespace, root: Path, cells, commands) -> int:
               "without their replicates", flush=True)
         return STOPPED if done.stopped else 0
     elif a.command == "tables":
-        made = commands.tables(root, cells, a.out_dir)
-        print(f"{len(made.tables)} tables written; {len(made.incomplete)} cells incomplete", flush=True)
+        made = commands.tables(root, cells, a.out_dir, partial=a.partial)
+        print(f"{len(made.tables)} tables written; {len(made.missing.cells)} cells and {len(made.missing.truths)} "
+              "truths incomplete", flush=True)
+        return INCOMPLETE if made.missing.any else 0
     elif a.command == "rules":
-        commands.rules(a.out_dir)
+        return INCOMPLETE if commands.rules(root, cells, a.out_dir, partial=a.partial).missing.any else 0
     elif a.command == "status":
-        print(commands.show(commands.status(root, cells)), flush=True)
+        print("\n".join(commands.status_lines(root, cells)), flush=True)
     elif a.command == "timing":
         print("\n".join(commands.timing_lines(commands.timing(root, cells), by=a.blocks)), flush=True)
     return 0

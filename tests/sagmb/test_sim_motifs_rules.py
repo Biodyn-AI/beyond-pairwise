@@ -6,11 +6,13 @@ Every table is written by hand; nothing is simulated.
   probabilities 0.919 and 0.705;
 * Newcombe's method 10 against an implementation written here from the published formula, a worked example of
   the literature and the probabilities 0.737 and 0.984 that the register prints for clause (b);
-* rule 7: clause (a), clause (b) with and without the veto, the flags, every failure count;
+* rule 7: clause (a), clause (b) with and without the veto, the flags, every failure count; the row of clause (b)
+  is empty unless the clause is read;
 * rule 8 at 5 and 6 of 40, on the row of the statistic that rule 7 chose; 0.206;
 * rule 9: k = 188 at N0 = 200, each candidate B, a tie at the exact delta/4, non-finite and absent v_s; 0.796;
-* the coverage flag at 220 and 221 of 240;
-* protected values when a row is absent; the rules in order and the file written.
+* the coverage flag at 220 and 221 of 240, its label in the class wording, and 'not evaluated' when rule 7 is
+  unevaluable although the coverage rows exist;
+* protected values when a row is absent; the rules in order, the file written and the note on every row.
 
 Run: ``cd repo && python -m pytest -q tests/sagmb/test_sim_motifs_rules.py``
 """
@@ -27,6 +29,7 @@ from scipy import stats
 from sagmb.common import PRESPECIFIED
 from sagmb.motifs import labels as L
 from sagmb.sim import intervals as I
+from sagmb.sim import summary
 from sagmb.sim.motifs import rules as R
 
 CAL, THETA = R.THETA_CAL, R.THETA
@@ -102,6 +105,13 @@ def rows_of(result, clause, **where) -> pd.DataFrame:
     for k, v in where.items():
         t = t[t[k] == v]
     return t
+
+
+def b_row_is_empty(result, note: str) -> bool:
+    """Whether the row of clause (b) holds no difference, no limit and no pass, and the given note."""
+    row = rows_of(result, R.C_B).iloc[0]
+    return bool(row[["estimate", "lower", "upper"]].isna().all() and row["pass"] == "" and row["note"] == note
+                and row["n"] == 40 and not result.detail["read_b"])
 
 
 # ----------------------------------------------------------------------------- statuses of motifs.label_oc_rule
@@ -187,8 +197,9 @@ def test_newcombe_reproduces_the_clause_b_probabilities_of_the_register(discorda
 # ----------------------------------------------------------------------------- rule 7
 def test_clause_a_switches_when_theta_passes_and_theta_cal_does_not():
     for x_cal, status in ((6, "undetermined"), (12, "fail")):
-        res = R.primary_statistic(switch(excess=(x_cal, 5)), a4())
+        res = R.primary_statistic(switch(excess=(x_cal, 5)), a4(cal=range(12)))
         assert res.value == "theta" and res.evaluated and res.protected == "theta_cal"
+        assert b_row_is_empty(res, "not read: theta_cal does not pass")  # clause (b) is not computed
         assert res.detail["status"] == {CAL: status, THETA: "pass"}
         assert res.detail["clause_a"] and not res.detail["clause_b"] and res.detail["flag"] == ""
         cand = rows_of(res, R.C_CANDIDATE)
@@ -197,14 +208,20 @@ def test_clause_a_switches_when_theta_passes_and_theta_cal_does_not():
         assert set(res.rows["value"]) == {"theta"} and set(res.rows["outcome"]) == {"evaluated"}
 
 
-@pytest.mark.parametrize("excess, flag", [((3, 6), ""), ((6, 6), L.FLAG_NOT_RESOLVED), ((11, 12), L.FLAG_NOT_RESOLVED),
-                                          ((12, 6), L.FLAG_NOT_CALIBRATED), ((40, 40), L.FLAG_NOT_CALIBRATED)])
-def test_theta_cal_stays_with_its_flag_when_theta_does_not_pass(excess, flag):
+@pytest.mark.parametrize("excess, flag, who", [
+    ((3, 6), "", "theta does"), ((6, 6), L.FLAG_NOT_RESOLVED, "theta and theta_cal do"),
+    ((11, 12), L.FLAG_NOT_RESOLVED, "theta and theta_cal do"),
+    ((12, 6), L.FLAG_NOT_CALIBRATED, "theta and theta_cal do"),
+    ((40, 40), L.FLAG_NOT_CALIBRATED, "theta and theta_cal do")])
+def test_theta_cal_stays_with_its_flag_when_theta_does_not_pass(excess, flag, who):
     res = R.primary_statistic(switch(excess=excess), a4(cal=range(12)))    # clause (b) would hold if both passed
     assert res.value == "theta_cal" and res.evaluated and res.detail["flag"] == flag
     assert not res.detail["clause_a"] and not res.detail["clause_b"]
     assert set(res.rows["flag"]) == {flag}
     assert rows_of(res, R.C_ENTRY)["status"].item() == res.detail["status"][CAL]
+    # the difference lies above 0, and the row of clause (b) still prints none: the clause is not read
+    assert res.detail["paired"].lower > 0 and b_row_is_empty(res, f"not read: {who} not pass")
+    assert rows_of(res, R.C_B_COUNT)["x"].tolist() == [12, 0]           # the counts per statistic stay
 
 
 def test_clause_b_with_and_without_the_veto():
@@ -214,8 +231,9 @@ def test_clause_b_with_and_without_the_veto():
     paired = res.detail["paired"]
     assert tuple(paired[3:]) == (1, 11, 0, 28) and tuple(paired[:3]) == pytest.approx(newcombe_reference(1, 11, 0, 28))
     assert paired.lower > 0 and res.detail["evaluable"] and res.detail["clause_b"] and not res.detail["clause_a"]
-    assert res.value == "theta" and res.detail["flag"] == ""
+    assert res.value == "theta" and res.detail["flag"] == "" and res.detail["read_b"]
     row = rows_of(res, R.C_B).iloc[0]
+    assert row["note"] == "both 1, theta_cal only 11, theta only 0, neither 28"
     assert (row["estimate"], row["lower"], row["upper"]) == pytest.approx(tuple(paired[:3]))
     assert row["pass"] == "pass" and row["interval"] == "Newcombe method 10" and row["cell_id"] == "A4"
     assert rows_of(res, R.C_B_COUNT)["x"].tolist() == [12, 1]
@@ -228,7 +246,8 @@ def test_clause_b_with_and_without_the_veto():
         assert not res.detail["clause_b"] and res.detail["flag"] == ""  # theta_cal passes: no flag
         assert rows_of(res, R.C_B_VETO)["pass"].item() == "fail"
         assert rows_of(res, R.C_B_TRUTH)["pass"].tolist().count("fail") == 1
-        assert rows_of(res, R.C_B).iloc[0]["lower"] > 0                 # the interval is still printed
+        row = rows_of(res, R.C_B).iloc[0]                               # both pass: the clause is read and printed
+        assert res.detail["read_b"] and row["lower"] > 0 and row["pass"] == "fail"
     assert len(rows_of(R.primary_statistic(counts, table), R.C_B_TRUTH)) == 4       # 2 statistics x 2 k* values
     # the veto never enters clause (a)
     assert R.primary_statistic(switch(excess=(6, 4)), a4(truth_lower=0.0)).value == "theta"
@@ -291,6 +310,7 @@ def test_rule_7_is_unevaluable_when_a_row_is_absent():
         assert set(res.rows["outcome"]) == {"unevaluable"} and set(res.rows["reason"]) == {reason}
         assert set(rows_of(res, R.C_CANDIDATE)["status"]) == {"unevaluable"}
         assert rows_of(res, R.C_ENTRY)["status"].item() == "unevaluable"
+        assert len(rows_of(res, R.C_B)) == 0 or b_row_is_empty(res, "not read: the entry is unevaluable")
     # replicates r >= R of the A4 rows are not read
     more = pd.concat([a4(cal=range(12)), a4(n=45).iloc[80:]], ignore_index=True)
     assert R.primary_statistic(switch(), more).detail["paired"].n == 40
@@ -441,6 +461,7 @@ def test_coverage_pools_the_arm_a_rows_of_the_primary_statistic():
     assert [row[k] for k in ("R", "n_decided", "n_events", "n_failed", "x", "n")] == [240, 240, 221, 5, 221, 240]
     assert (row["lower"], row["upper"]) == pytest.approx(I.clopper_pearson(221, 240)) and row["status"] == "not flagged"
     assert row["rate"] == pytest.approx(221 / 240) and row["rule"] == "motifs.label_oc_rule" and row["entry"] == 7
+    assert row["note"] == "shared.coverage_rule: not resolved at R = 240"           # 'unclear' below 1,000
     res = R.coverage(counts, "theta")
     assert res.value == "flagged" and res.detail["flag"] == L.FLAG_COVERAGE_BELOW
     assert res.detail["coverage"].x == 220 and rows_of(res, R.C_COVERAGE)["status"].item() == "flagged"
@@ -450,6 +471,39 @@ def test_coverage_pools_the_arm_a_rows_of_the_primary_statistic():
     wide = counts + [count(7, c, "coverage_d1", CAL, ARM_R[c], ARM_R[c] - 2) for c in ARM_R]
     reported = rows_of(R.coverage(wide), R.C_COVERAGE_D1).iloc[0]
     assert (reported["x"], reported["n"], reported["note"]) == (232, 240, "read by no rule")
+
+
+@pytest.mark.parametrize("scale, covering, wording", [
+    (1, (100, 25, 40, 35), "under-covering"),           # 200 of 240: the upper limit is below 0.925
+    (1, (115, 28, 48, 37), "not resolved at R = 240"),  # 228 of 240: 'unclear' reads so below 1,000 replicates
+    (10, (1140, 285, 475, 380), "calibrated"),          # 2,280 of 2,400: inside [0.925, 0.975], a class-D row
+    (10, (1115, 279, 465, 371), "unclear"),             # 2,230 of 2,400: 'unclear' is printed from 1,000 on
+])
+def test_coverage_note_words_the_label_of_x_cov_over_n_as_a_class_d_row(scale, covering, wording):
+    counts = [count(7, c, "coverage", CAL, scale * ARM_R[c], x) for c, x in zip(ARM_R, covering)]
+    res = R.coverage(counts)
+    n, x = scale * 240, sum(covering)
+    assert rows_of(res, R.C_COVERAGE)["note"].item() == f"shared.coverage_rule: {wording}"
+    assert wording == summary.class_wording(summary.coverage_label(*I.clopper_pearson(x, n)), "D", n)
+    # the limits are those of x_cov / n with the non-finite intervals in n
+    failed = change(counts, 7, "A1", "coverage", CAL, n_failed=scale * 5)
+    assert rows_of(R.coverage(failed), R.C_COVERAGE)["note"].item() == f"shared.coverage_rule: {wording}"
+
+
+def test_coverage_flag_is_not_evaluated_when_rule_7_is_unevaluable():
+    counts = drop(switch(cover=(115, 28, 48, 29)), 7, "A1", "excess", CAL)          # every coverage row: 220 of 240
+    assert R.coverage(counts, "theta_cal").value == "flagged"           # a statistic given by name is read
+    out = R.evaluate({R.SWITCH_INPUTS: counts, R.A4_LABELS: a4(), R.VS: vs(LOW, LOW)})
+    flag = out["coverage_flag"]
+    assert out[7].outcome == "unevaluable" and out[7].value == "theta_cal"
+    assert flag.value == "not evaluated" and flag.outcome == "unevaluable" and not flag.evaluated
+    assert flag.detail["flag"] == L.FLAG_COVERAGE_NOT_EVALUATED and flag.detail["missing"] == ("entry 7 unevaluable",)
+    row = rows_of(flag, R.C_COVERAGE).iloc[0]
+    assert (row["status"], row["value"], row["reason"], row["note"]) == ("not evaluated", "not evaluated",
+                                                                         "entry 7 unevaluable", "entry 7 unevaluable")
+    assert row[["n_events", "n_decided", "x", "n", "rate", "lower", "upper"]].isna().all() and len(flag.rows) == 1
+    assert R.coverage(counts, out[7]).value == "not evaluated"
+    assert out[8].outcome == "evaluated" and out[8].detail["statistic"] == "theta_cal"      # rule 8 is still read
 
 
 # ----------------------------------------------------------------------------- the rules in order; files
@@ -472,6 +526,9 @@ def test_evaluate_applies_the_rules_in_order_and_writes_the_outcomes(tmp_path):
     flag = back[back["clause"] == "coverage_flag"]
     assert len(flag) == 1 and flag["status"].item() == "flagged" and flag["value"].item() == "flagged"
     assert (int(flag["n_events"].item()), int(flag["n_decided"].item())) == (220, 240)
+    b = back[back["clause"] == "(b)"].iloc[0]           # theta_cal fails: clause (b) is not read, the cells are empty
+    assert (b["estimate"], b["lower"], b["upper"], b["pass"]) == ("", "", "", "")
+    assert b["note"] == "not read: theta_cal does not pass"
     oc = back[back["clause"] == R.C_OC].set_index("decision")["operating_characteristic"].astype(float)
     printed = (R.OC_PASS_NOMINAL, R.OC_PASS_ONE_HALF, R.OC_RATIO_ONLY_TWICE, R.OC_B_HALF)
     assert [round(oc[k], 3) for k in printed] == [0.919, 0.705, 0.206, 0.796]
@@ -494,9 +551,24 @@ def test_evaluate_without_tables_gives_every_protected_value(tmp_path):
     assert out["coverage_flag"].detail["flag"] == L.FLAG_COVERAGE_NOT_EVALUATED
     table = R.write(out, tmp_path / "out.csv")
     assert set(table["outcome"]) == {"unevaluable"} and (table["reason"] != "").all()
-    # rule 7 unevaluable: rule 8 and the coverage flag read the protected statistic and stay evaluable
+    # rule 7 unevaluable: rule 8 reads the protected statistic and rule 9 its own rows; the flag is not evaluated
     counts = drop(switch(s2=(2, 6)), 7, "A4", "explained", THETA)
     out = R.evaluate({R.SWITCH_INPUTS: counts, R.A4_LABELS: a4(), R.VS: vs(LOW, LOW)})
     assert (out[7].outcome, out[8].outcome, out[9].outcome) == ("unevaluable", "evaluated", "evaluated")
     assert (out[8].value, out[8].detail["statistic"], out[9].value) == ("label", "theta_cal", 10)
-    assert out["coverage_flag"].value == "not flagged"
+    assert out["coverage_flag"].value == "not evaluated"
+
+
+def test_write_appends_a_note_to_every_row(tmp_path):
+    out = R.evaluate({R.SWITCH_INPUTS: switch(), R.A4_LABELS: a4(cal=range(12)), R.VS: vs(LOW, LOW)})
+    text = "partial inputs: truths of A4 not complete"
+    plain = R.write(out, tmp_path / "plain.csv")
+    noted = R.write(out, tmp_path / "noted.csv", note=text)
+    assert (plain["note"] == "").any() and (plain["note"] != "").any()
+    assert noted["note"].tolist() == [f"{old}; {text}" if old else text for old in plain["note"]]
+    assert noted.drop(columns="note").equals(plain.drop(columns="note")) and list(noted.columns) == R.COLUMNS
+    back = pd.read_csv(tmp_path / "noted.csv", keep_default_na=False)
+    assert back["note"].tolist() == noted["note"].tolist() and back["note"].str.endswith(text).all()
+    assert not any(text in old for k in out for old in out[k].rows["note"])         # the results are not changed
+    for empty in (None, ""):
+        assert R.write(out, tmp_path / "again.csv", note=empty).equals(plain)
