@@ -542,11 +542,15 @@ def calibrate(evaluate: Callable[[float], float], target: float,
     """The secant method on log c for ``evaluate(c) = target``: ``(c, evaluations)``.
 
     ``evaluate`` is called at c = 1 and c = 0.5, then at the secant step from the last two points, moved to the
-    end of [0.25, 2] when it falls outside, at most 4 times in all.  The iteration stops early when the last value
-    equals the target, when the last two values are equal (no secant step exists) or when the step returns to a c
+    end of [0.25, 2] when it falls outside, at most 4 times in all.  The step is moved in log c, before the
+    exponential: two values that hardly differ give a step of any size, which goes to the end that its sign names
+    (0.25 for a step below log 0.25, 2 for a step above log 2), so no arithmetic error leaves this function.  Two
+    equal values give a horizontal secant line, whose step has no direction: the iteration stops there, as it
+    does when the last value equals the target, when a value is not finite or when the step returns to a c
     already evaluated.  The c whose value is closest to the target is returned (the earlier one on a tie), with
     the pairs (c, value) in the order evaluated.
     """
+    x_min, x_max = math.log(C_MIN), math.log(C_MAX)
     cs = [float(c) for c in C_START]
     values = [float(evaluate(c)) for c in cs]
     while len(cs) < MAX_EVALUATIONS:
@@ -554,7 +558,10 @@ def calibrate(evaluate: Callable[[float], float], target: float,
         if g1 == 0 or g1 == g0 or not (math.isfinite(g0) and math.isfinite(g1)):
             break
         x0, x1 = math.log(cs[-2]), math.log(cs[-1])
-        c = min(max(math.exp(x1 - g1 * (x1 - x0) / (g1 - g0)), C_MIN), C_MAX)
+        x = x1 - g1 * (x1 - x0) / (g1 - g0)             # float arithmetic: finite or +-inf, never an exception
+        if x != x:
+            break
+        c = C_MIN if x <= x_min else C_MAX if x >= x_max else min(max(math.exp(x), C_MIN), C_MAX)
         if any(math.isclose(c, old, rel_tol=1e-12) for old in cs):
             break
         cs.append(c)

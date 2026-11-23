@@ -318,6 +318,42 @@ def test_calibrate_closed_forms():
         assert abs(dict(ev)[c] - target) == min(abs(v - target) for _, v in ev)
 
 
+def test_calibrate_nearly_equal_and_equal_medians():
+    """Two consecutive medians that hardly differ give a secant step of thousands in log c, or of 1e15 and more
+    when they differ in their last bit: the step is moved to the end its sign names before the exponential.  Two
+    equal medians give no step."""
+    up, down = math.nextafter(0.5, 1.0), math.nextafter(0.5, 0.0)
+    cases = [
+        # medians of the evaluated c, target, the evaluations expected, the c kept
+        ({1.0: 1.229088, 0.5: 1.210966, 0.25: 1.210989, 2.0: 1.25}, 1.111589, [1.0, 0.5, 0.25, 2.0], 0.5),
+        ({1.0: 0.5000, 0.5: 0.4999, 2.0: 0.5002}, 0.9, [1.0, 0.5, 2.0], 2.0),            # a step of +2,772
+        ({1.0: 2.6420, 0.5: 2.6424, 2.0: 2.6400}, 1.793, [1.0, 0.5, 2.0], 2.0),          # a step of +1,471
+        ({1.0: 0.5000, 0.5: 0.4999, 0.25: 0.4998}, 0.1, [1.0, 0.5, 0.25], 0.25),         # a step of -2,772
+        ({1.0: 0.5, 0.5: down, 2.0: 0.7, 0.25: 0.7}, 0.9, [1.0, 0.5, 2.0], 2.0),         # one bit apart: +5.0e15
+        ({1.0: 0.5, 0.5: up, 2.0: 0.7, 0.25: 0.7}, 0.9, [1.0, 0.5, 0.25], 0.25),         # one bit apart: -2.5e15
+        ({1.0: 0.5, 0.5: 0.5, 2.0: 0.9, 0.25: 0.9}, 0.9, [1.0, 0.5], 1.0),               # equal start medians
+        ({1.0: 0.5, 0.5: 0.4, 0.25: 0.4, 2.0: 0.2}, 0.2, [1.0, 0.5, 0.25], 0.5),         # equal after one step
+    ]
+    for medians, target, expected, kept in cases:
+        f, calls = counted(medians.__getitem__)
+        c, ev = n4r.calibrate(f, target)
+        assert calls == expected and len(calls) <= 4 and c == kept
+        assert ev == tuple((x, medians[x]) for x in expected)
+        assert abs(medians[c] - target) == min(abs(medians[x] - target) for x in calls)
+    # the step of the first case, from its last two points, is far beyond the range of the exponential
+    g0, g1 = 1.210966 - 1.111589, 1.210989 - 1.111589
+    assert math.log(0.25) - g1 * (math.log(0.25) - math.log(0.5)) / (g1 - g0) > 2000
+    # whatever the medians, at most four evaluations inside [0.25, 2] and the closest one kept
+    g = np.random.default_rng(11)
+    for _ in range(300):
+        base, eps = g.uniform(0.1, 3.0), 10.0 ** g.uniform(-17, -1) * g.choice([-1.0, 1.0])
+        f, calls = counted(lambda c: base + eps * math.log(c) if g.random() < 0.8 else base)
+        target = base + g.choice([-1.0, 1.0]) * g.uniform(0.0, 1.0)
+        c, ev = n4r.calibrate(f, target)
+        assert 2 <= len(calls) <= 4 and all(0.25 <= x <= 2 for x in calls) and len(set(calls)) == len(calls)
+        assert c == min(ev, key=lambda e: abs(e[1] - target))[0]
+
+
 def test_calibration_recovers_known_factor(strong):
     model, keys, n_tf, K, plan, pilots = strong
     assert len(pilots.pilots) == 3
