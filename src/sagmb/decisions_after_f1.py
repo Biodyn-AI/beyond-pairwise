@@ -10,7 +10,7 @@ Three kinds of rows, told apart by the prefix of their id:
 
 Every row carries its own date.  A row says whether it was written before or after the output it concerns existed.
 The ``int_`` and ``dev_`` rows of a component are held in a file of their own (``decisions_after_f1_c1.py`` for C1,
-``decisions_after_f1_c3.py`` for C3) and written with this module.
+``decisions_after_f1_c2.py`` for C2, ``decisions_after_f1_c3.py`` for C3) and written with this module.
 
     python -m sagmb.decisions write after_f1
 """
@@ -74,8 +74,11 @@ AUTHOR_DEVIATIONS = [
 
 def rows() -> list[dict]:
     """The rows of the module: the procedure, the author's deviations, then the rows of each component
-    (C1: ``decisions_after_f1_c1``; C3: ``decisions_after_f1_c3``)."""
+    (C1: ``decisions_after_f1_c1``; C2: ``decisions_after_f1_c2``; C3: ``decisions_after_f1_c3``).  The components
+    stand in the order of their numbers, not of their dates: C3 was built before C2, and each row carries its
+    own date."""
     from . import decisions_after_f1_c1 as c1
+    from . import decisions_after_f1_c2 as c2
     from . import decisions_after_f1_c3 as c3
     out = [dict(id=i, date=d, status=s, item=it, note=n) for i, d, s, it, n in PROCEDURE + AUTHOR_DEVIATIONS]
-    return out + c1.rows() + c3.rows()
+    return out + c1.rows() + c2.rows() + c3.rows()
