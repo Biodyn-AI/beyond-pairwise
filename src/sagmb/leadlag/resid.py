@@ -16,7 +16,8 @@ Keys followed (``PRESPECIFIED``): ``leadlag.secondary_estimands`` (E6 r_res with
   are the cells of its donors, a donor drawn twice counting twice.  The curves and donor effects stay those of
   the data, so the residuals of the cells are fixed and r_res of a resample (the regression on log lib fitted on
   the resample) follows from the sums of each donor (:func:`donor_sums`); the interval is the percentile
-  interval of the B values.
+  interval of the B values.  A run with fewer than two donors has no donor-cluster bootstrap (every resample is
+  the data): the estimate is returned without an interval.
 * **M11** (:func:`m11`): y* = m_Y(u_i) + alpha_Y,d(i) + the residuals of Y permuted within each (u decile x
   donor) cell (:func:`strata`, :func:`permute_within`).  For every draw the curve and the donor effects of y*
   are fitted again; r_res of (X, y*) and theta_P of the lattice curves of X (kept) and of y* give the two nulls,
@@ -42,6 +43,7 @@ LAMBDAS = th.LAMBDAS
 LEVEL = nv.LEVEL
 B_M11 = 500                                # leadlag.secondary_estimands (the application); 200 in the simulation
 B_M12 = 500
+M12_MIN_DONORS = 2                         # M12: with fewer donors every resample is the data, so no interval
 N_DECILES = pt.N_DECILES                   # the u deciles of the strata of M11
 _REL_TOL = 1e-12                           # a sum of squares below this share of its raw sum is no variation
 
@@ -177,14 +179,28 @@ def m12(run: cv.Run, X, ix, iy, lib, rng: np.random.Generator, *, B: int = B_M12
     the run; row b holds the donors of resample b as positions in ``run.donor_levels``.  Returns an
     ``Interval``: ``estimate`` (pairs,) r_res, ``lower``, ``upper``, ``variance``, ``n_draws`` and ``draws``
     (pairs, B).
+
+    A run with fewer than ``M12_MIN_DONORS`` donors has no interval: every resample of one donor is the data, and
+    an interval of width 0 would say nothing of the donors.  Then the estimate is returned with NaN limits, a
+    NaN variance, ``n_draws`` 0 and NaN ``draws``, and the generator is not used (:func:`m12_has_interval`).
     """
     _, jx, jy, *_, sums = _pair_sums(run, X, ix, iy, lib, fit)
     n_donors = sums.n.size
+    if n_donors < M12_MIN_DONORS:
+        none = np.full(jx.size, np.nan)
+        return nv.Interval(estimate=r_res_from_sums(sums, jx, jy), lower=none, upper=none.copy(),
+                           variance=none.copy(), n_draws=np.zeros(jx.size, dtype=np.int64),
+                           draws=np.full((jx.size, B), np.nan))
     drawn = rng.integers(0, n_donors, size=(B, n_donors))
     counts = np.bincount((drawn + n_donors * np.arange(B)[:, None]).ravel(),
                          minlength=B * n_donors).reshape(B, n_donors)
     draws = np.ascontiguousarray(r_res_from_sums(sums, jx, jy, counts).T)
     return nv._interval(r_res_from_sums(sums, jx, jy), draws, level)
+
+
+def m12_has_interval(run: cv.Run) -> bool:
+    """Whether M12 gives an interval on ``run``: it needs at least ``M12_MIN_DONORS`` donors with a cell."""
+    return int(run.donor_levels.size) >= M12_MIN_DONORS
 
 
 # ----------------------------------------------------------------------------

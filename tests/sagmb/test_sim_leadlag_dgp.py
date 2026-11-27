@@ -501,6 +501,31 @@ def test_pools_of_a_mimic_design(mimic, lin):
         assert s["outside_detection"] == 0 and s["outside_r2"] == int(pool.outside().sum())
 
 
+def test_the_record_counts_a_set_outside_the_tolerance_once(core):
+    """``sim.leadlag_dgp``: 'Each design records the achieved |R2 - r_g| and |detection - p_g|, with tolerance
+    0.002 for each.'  Three sets of a pool are moved by hand: one misses its detection target, one its R2 target
+    and one both; the record counts three sets, and the two kinds of miss apart in the summary of the pool."""
+    o = core.ordering
+    free = np.flatnonzero(~o.flat & ~o.at_bound & np.isfinite(o.r))[:3]
+    detection, r2 = o.detection.copy(), o.r2.copy()
+    detection[free[[0, 2]]] += 0.01
+    r2[free[[1, 2]]] += 0.01
+    moved = dataclasses.replace(o, detection=detection, r2=r2)
+    assert moved.outside().tolist() == np.isin(np.arange(len(o)), free).tolist()
+    rep = dataclasses.replace(core, ordering=moved).report()
+    assert (rep["pools"]["ordering"]["outside_detection"], rep["pools"]["ordering"]["outside_r2"]) == (2, 2)
+    assert rep["outside_tolerance"] == 3 and core.report()["outside_tolerance"] == 0
+    tf = core.tf_pool("pulse")                                      # a second pool: the sets of every pool add up
+    k = int(np.flatnonzero(~tf.flat & ~tf.at_bound)[0])
+    both = dataclasses.replace(tf, detection=tf.detection + 0.01 * (np.arange(len(tf)) == k),
+                               r2=tf.r2 + 0.01 * (np.arange(len(tf)) == k))
+    rep = dataclasses.replace(core, ordering=moved, tf={**core.tf, "pulse": both}).report()
+    assert rep["outside_tolerance"] == 4 and rep["pools"]["tf.pulse"]["outside_detection"] == 1
+    # a pool taken unchanged from another design is held to no tolerance and is not counted
+    taken = dataclasses.replace(moved, calibrated=False)
+    assert dataclasses.replace(core, ordering=taken).report()["outside_tolerance"] == 0
+
+
 def test_reuse_rules(inp, lin, core, mimic):
     same = ("a", "amp", "p", "r", "source", "flat", "at_bound")
 

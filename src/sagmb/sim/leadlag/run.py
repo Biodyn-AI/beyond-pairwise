@@ -8,14 +8,20 @@ The commands, in the order in which a run gives them:
   table (:func:`compare_tables`: text for text, numbers to a relative tolerance of 1e-9).
 * :func:`calibrate`: the parameter file of each selected design, ``<root>/params/<design>.npz`` with the record of
   its calibration beside it, built once and in one process.  A file that exists is kept; a design that takes the
-  sets of another design gets that design's file first (:func:`calibration_plan`).
+  sets of another design gets that design's file first (:func:`calibration_plan`).  Beside the parameter file of
+  the global test it writes the in-degree report of ``sim.leadlag_m10`` (:func:`write_indegree`), also when the
+  parameter file exists and the report does not.
 * :func:`run`: for each selected design (for each of the six cells of the global test) the replicates that its
   record store does not hold yet: generate, analyse, store (``replicate_core``, ``replicate_mimic`` or
   ``replicate_m10`` through ``store.run``).  A design with replicates to run needs its parameter file.
-* :func:`tables` and :func:`rules`: the summary tables (``tables.write_tables``), then rules 4 to 6 on the switch
-  tables (``rules.evaluate``), written to ``sim_leadlag_switch_outcomes.csv``.  The designs and cells short of
-  their R are listed, and while there is one the outcomes file is not written, unless ``partial``: then every row
-  of the file carries a note.
+* :func:`tables` and :func:`rules`: the summary tables (``tables.write_tables``, with a copy of the in-degree
+  report), then rules 4 to 6 on the switch tables (``rules.evaluate``), written to
+  ``sim_leadlag_switch_outcomes.csv``.  The designs and cells short of their R are listed.  The outcomes are
+  written only from a call without a selection of designs, and while a design that the rules read (the six cells
+  of the global test, mimic_B_plasma, fullmimic_B_plasma: :func:`rule_designs`) is short of its R they are not
+  written, unless ``partial``: then every row of the file carries a note.  With a selection of designs
+  (:func:`is_selection`) the tables go to a folder that the call names, never to the tables folder of the root,
+  whose tables hold every Tier 1 design (:func:`check_selection`).
 * :func:`status` and :func:`timing`: replicates planned, stored and missing per design and cell, and whether the
   parameter file exists; the recorded wall time in process-hours with the calibration times, next to the figure
   of the plan, and a projection for the replicates still to run.
@@ -41,9 +47,10 @@ Keys followed (``PRESPECIFIED`` of ``sagmb.common``):
 
 Folders.  ``root`` is ``<OUT>/sim/leadlag`` (a scratch folder named ``leadlag`` for a trial run): the records
 ``root/<design>.parquet`` and ``root/m10/<cell>.parquet`` (:func:`records`), the parameter files
-``root/params/<design>.npz`` and ``.json``.  The summary tables and the outcomes of the rules go to
-``common.TABLES`` for the default root and to ``root/tables`` for any other root (:func:`tables_dir`).  The
-commands that compute stop, with everything finished written, when the file ``root/STOP`` exists.
+``root/params/<design>.npz`` and ``.json``, and ``root/params/m10.indegree.csv``.  The summary tables and the
+outcomes of the rules go to ``common.TABLES`` for the default root and to ``root/tables`` for any other root
+(:func:`tables_dir`).  The commands that compute stop, with everything finished written, when the file
+``root/STOP`` exists.
 
 Memory.  The resident memory of a process that generates many datasets creeps up (memory that the allocator does
 not give back).  :func:`run` therefore ends, between two part files, once the process has run
@@ -68,6 +75,7 @@ import json
 import math
 import os
 import resource
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -94,10 +102,18 @@ POLL_SECONDS = 60.0                    # between two looks at a busy machine
 STOP_FILE = "STOP"                     # a file of this name under the root stops the commands that compute
 TABLES_FOLDER = "tables"               # the tables of a root other than the default one go to <root>/tables
 OUTCOMES = "sim_leadlag_switch_outcomes"
+M10 = "m10"                            # the global-test design
+INDEGREE = "sim_leadlag_m10_indegree"  # the table of the in-degrees of its graph, in the tables folder
 BUDGET_HOURS = 68.2                    # sim.leadlag_compute: the upper F1 estimate of C2 Tier 1, in CPU-h
 CHECK_REL_TOL = 1e-9                   # inputs --check: relative tolerance of a number of the table
 KEY_COLUMNS = ("lineage", "quantity", "index")     # what names a row of the table of the design scalars
-PARTIAL_NOTE = "written from an incomplete run: {n} designs or cells short of their replicates"
+PARTIAL_NOTE = ("written from an incomplete run: {n} designs or cells that the rules read are short of their "
+                "replicates")
+SELECTION_FOLDER = ("with a selection of designs the tables need a folder of their own (--out-dir): the tables "
+                    "folder of the output root holds the tables of every Tier 1 design, and a selection would "
+                    "replace them by its own rows")
+SELECTION_RULES = ("the outcomes of the rules are written from a call without a selection of designs: the rules "
+                   "read the six cells of the global test, mimic_B_plasma and fullmimic_B_plasma")
 STATUS_COLUMNS = ["tier", "design", "cell", "R", "stored", "missing", "params"]
 BLOCK_COLUMNS = ["tier", "design", "cell", "R", "stored", "replicate_s", "s_per_replicate", "peak_gb", "hours",
                  "to_run", "to_run_h"]
@@ -404,6 +420,37 @@ def calibration_line(name: str, record: dict | None, built: bool = True) -> str:
             f"{s['max_detection_error']:.4f}, of R2 {s['max_r2_error']:.4f}")
 
 
+def indegree_file(root) -> Path:
+    """``root/params/m10.indegree.csv``: the in-degree report of the global test, beside its parameter file."""
+    return params_file(root, M10).with_suffix(".indegree.csv")
+
+
+def write_indegree(root, inp) -> Path:
+    """Write the in-degree report of ``sim.leadlag_m10`` ('The in-degree distribution of the simulated graph is
+    reported against that of all screened E2 pairs') to :func:`indegree_file` and return the path: the table
+    ``m10design.in_degree_table`` of the graph in the parameter file of the global test and of the lineage of
+    ``inp`` (plain CSV; a function of the parameter file and the inputs only)."""
+    params = dgp.load(root, M10)
+    graph = m10design.Graph(*(params.extra[name] for name in m10design.GRAPH_ARRAYS))
+    table = m10design.in_degree_table(graph, inp[D.design(M10).lineage])
+    path = indegree_file(root)
+    table.to_csv(path, index=False, lineterminator="\n")
+    return path
+
+
+def copy_indegree(root, folder, say: Callable[[str], None] = _say) -> Path | None:
+    """Copy the in-degree report of the global test (:func:`indegree_file`) to
+    ``<folder>/sim_leadlag_m10_indegree.csv``, byte for byte, and return the path; None, with a line, when the
+    command ``calibrate`` has not written the report."""
+    source, target = indegree_file(root), Path(folder) / f"{INDEGREE}.csv"
+    if not source.is_file():
+        say(f"not written: {target} (no {source}: the command 'calibrate' writes it)")
+        return None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, target)
+    return target
+
+
 class Calibrated(NamedTuple):
     """What :func:`calibrate` did: ``designs`` (the names of the designs whose files this call built, in the
     order of the building) and ``stopped`` (the STOP file ended the call)."""
@@ -416,7 +463,9 @@ def calibrate(root, designs, wait: bool = True, say: Callable[[str], None] = _sa
     """Build the parameter files of ``designs`` that do not exist, one after the other in this process
     (:func:`calibration_plan`, :func:`build_parameters`), and say for each design its calibration time, the sets
     at a bound and the sets outside the tolerance (:func:`calibration_line`).  A file that exists is kept.  The
-    machine and the STOP file are looked at before each file."""
+    machine and the STOP file are looked at before each file.  When the global test is among ``designs`` and has
+    its parameter file, its in-degree report is written beside the file (:func:`write_indegree`): after the file
+    was built by this call, and when the file exists and the report does not."""
     root = Path(root)
     store_root(root)
     designs = [D.design(d) for d in designs]
@@ -437,6 +486,9 @@ def calibrate(root, designs, wait: bool = True, say: Callable[[str], None] = _sa
         build_parameters(d, inp, root, n_sets=n_sets, sizes=sizes)
         built.append(d.name)
         say(calibration_line(d.name, calibration_record(root, d)))
+    if any(d.name == M10 for d in designs) and has_params(root, M10) and (
+            M10 in built or not indegree_file(root).is_file()):
+        say(f"written: {write_indegree(root, load_inputs() if inp is None else inp)}")
     if stopped:
         say(_stop_line(root))
     return Calibrated(built, stopped)
@@ -618,9 +670,42 @@ def incomplete_lines(lacking: pd.DataFrame) -> list[str]:
             for row in lacking.to_dict("records")]
 
 
+def rule_designs() -> list[D.Design]:
+    """The designs whose records the three rules read (``design.rule_rows``): the global test (its six cells),
+    mimic_B_plasma and fullmimic_B_plasma, in the order of the registry."""
+    names = {row.design for row in D.rule_rows()}
+    return [d for d in D.designs() if d.name in names]
+
+
+def is_selection(designs) -> bool:
+    """Whether ``designs`` is a selection: designs other than exactly the Tier 1 designs.  None (the default of
+    the tables module) and the Tier 1 designs named one by one are no selection."""
+    if designs is None:
+        return False
+    return {D.design(d).name for d in designs} != {d.name for d in D.designs(1)}
+
+
+def check_selection(command: str, root, designs, out_dir=None) -> None:
+    """Refuse (ValueError) what the command ``tables`` or ``rules`` must not do with a selection of designs
+    (:func:`is_selection`); nothing without one.
+
+    ``rules``: the rules read the switch tables of the designs of :func:`rule_designs` whatever is selected, so
+    their outcomes are written from a call without a selection only.  ``tables``: the tables of a selection hold
+    its rows only, so they need a folder of their own: ``out_dir`` must be given and be neither the tables folder
+    of the root (:func:`tables_dir`) nor ``common.TABLES``, where the tables of every Tier 1 design lie and where
+    the rules read them."""
+    if not is_selection(designs):
+        return
+    if command == "rules":
+        raise ValueError(SELECTION_RULES)
+    shared = {tables_dir(root).resolve(), Path(common.TABLES).resolve()}
+    if out_dir is None or Path(out_dir).resolve() in shared:
+        raise ValueError(SELECTION_FOLDER)
+
+
 class Ruled(NamedTuple):
     """What :func:`rules` did: ``outcomes`` (the results of the rules as ``rules.evaluate`` returns them; None
-    when the outcomes file was not written) and ``missing`` (the designs and cells short of their R)."""
+    when the outcomes file was not written) and ``missing`` (the Tier 1 designs and cells short of their R)."""
     outcomes: dict | None
     missing: pd.DataFrame
 
@@ -631,24 +716,29 @@ def rules(root, designs=None, out_dir=None, partial: bool = False, say: Callable
     ``rules.evaluate(rules.read_tables(folder))``, written to ``sim_leadlag_switch_outcomes.csv`` in that folder,
     with one line per rule and its value.
 
-    The outcomes are written only from a complete run: when a design or a cell of ``designs`` (None: Tier 1) is
-    short of its R (:func:`short`; listed, unless ``lacking`` passes a list already made and printed), the rules
-    are not evaluated and no file is written (an existing file stays as it is), unless ``partial``: then the
-    file is written with the note 'written from an incomplete run: <n> designs or cells short of their
-    replicates' in every row (``rules.write(results, path, note)``)."""
+    ``designs`` must not be a selection (:func:`check_selection`; ValueError).  The Tier 1 designs and cells short
+    of their R are listed (:func:`short`; unless ``lacking`` passes the list already made and printed) and
+    returned.  Whether the outcomes are written is judged on the designs that the rules read
+    (:func:`rule_designs`), whatever else is stored: when one of them, or a cell of the global test, is short of
+    its R, the rules are not evaluated and no file is written (an existing file stays as it is), unless
+    ``partial``: then the file is written with the note 'written from an incomplete run: <n> designs or cells
+    that the rules read are short of their replicates' in every row (``rules.write(results, path, note)``).  A
+    design that no rule reads does not hold the outcomes back."""
     root = Path(root)
     store_root(root)
+    check_selection("rules", root, designs)
     folder = tables_dir(root, out_dir)
     RU = module("rules")
     path = folder / f"{getattr(RU, 'OUTCOMES', OUTCOMES)}.csv"
     if lacking is None:
-        lacking = short(root, designs)
+        lacking = short(root)
         for line in incomplete_lines(lacking):
             say(line)
-    n = len(lacking)
+    read = {d.name for d in rule_designs()}
+    n = int(lacking["design"].isin(read).sum())
     if n and not partial:
-        say(f"not written: {path} ({n} designs or cells are short of their replicates; --partial writes it with a "
-            "note in every row)")
+        say(f"not written: {path} ({n} designs or cells that the rules read are short of their replicates; "
+            "--partial writes it with a note in every row)")
         return Ruled(None, lacking)
     results = RU.evaluate(RU.read_tables(folder))
     note = PARTIAL_NOTE.format(n=n) if n else None
@@ -665,9 +755,10 @@ def rules(root, designs=None, out_dir=None, partial: bool = False, say: Callable
 
 
 class Made(NamedTuple):
-    """What :func:`tables` did: ``tables`` (the paths of the CSV files written), ``missing`` (the designs and
-    cells short of their R, as ``tables.incomplete`` lists them) and ``outcomes`` (the results of the rules; None
-    when the outcomes file was not written)."""
+    """What :func:`tables` did: ``tables`` (the paths of the CSV files written: the tables of the tables module
+    and the copy of the in-degree report), ``missing`` (the designs and cells short of their R, as
+    ``tables.incomplete`` lists them) and ``outcomes`` (the results of the rules; None when the outcomes file was
+    not written)."""
     tables: list
     missing: pd.DataFrame
     outcomes: dict | None
@@ -676,15 +767,23 @@ class Made(NamedTuple):
 def tables(root, designs=None, out_dir=None, partial: bool = False, say: Callable[[str], None] = _say) -> Made:
     """Build the summary tables (``tables.build(root, designs)``; ``designs`` None: the default of that module,
     every Tier 1 design), list the designs and cells short of their R (``tables.incomplete``), write the tables
-    into the tables folder (``tables.write_tables``; :func:`tables_dir`), then evaluate the rules on them
-    (:func:`rules`).
+    into the tables folder (``tables.write_tables``; :func:`tables_dir`), copy the in-degree report of the global
+    test beside them (:func:`copy_indegree`; when the global test is among the designs), then evaluate the rules
+    on them (:func:`rules`).
 
-    The tables module summarises a design from the replicates that are stored and writes the tables that have a
-    row; the outcomes of the rules are written only when nothing is missing, or with ``partial`` (then with a
-    note in every row).  ``<design>.timing.csv`` is written beside the records of every complete store
+    The tables module summarises a design from the replicates that are stored and writes every table, one
+    without a row with its header only.  Without a selection the outcomes of the rules are written when the
+    designs that the rules read are complete, or with ``partial`` (then with a note in every row).  With a
+    selection of designs (:func:`is_selection`) the tables hold the rows of the selection only: ``out_dir`` must
+    then name a folder other than the tables folder of the root (:func:`check_selection`; ValueError), and no
+    outcome of a rule is written.  ``<design>.timing.csv`` is written beside the records of every complete store
     (``sim.run_rules`` (ii))."""
     root = Path(root)
     store_root(root)
+    selected = is_selection(designs)
+    check_selection("tables", root, designs, out_dir)
+    if not selected:
+        designs = None
     folder = tables_dir(root, out_dir)
     T = module("tables")
     names = None if designs is None else [D.design(d).name for d in designs]
@@ -693,13 +792,18 @@ def tables(root, designs=None, out_dir=None, partial: bool = False, say: Callabl
     for line in incomplete_lines(lacking):
         say(line)
     written = [Path(p) for p in T.write_tables(root, folder, names, built=built)]
+    if names is None or M10 in names:
+        written += [path for path in (copy_indegree(root, folder, say),) if path is not None]
     for path in written:
         say(f"written: {path}")
     for b in blocks_of(D.designs(1) if designs is None else designs):
         st = records(root, b)
         if n_stored(st, b.R) == b.R:
             st.write_timing()
-    return Made(written, lacking, rules(root, designs, folder, partial, say, lacking).outcomes)
+    if selected:
+        say(f"no outcome of a rule is written from a selection of designs ({len(names)} designs)")
+        return Made(written, lacking, None)
+    return Made(written, lacking, rules(root, None, folder, partial, say, lacking).outcomes)
 
 
 # ----------------------------------------------------------------------------

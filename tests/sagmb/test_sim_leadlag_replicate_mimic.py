@@ -383,6 +383,63 @@ def test_a_failed_full_data_run_gives_the_planned_rows_with_the_failure(ctx, mon
     assert set(df[df["mode"] == dsg.ORACLE]["status"]) == {store.DECIDED}
 
 
+def _forced(*args, **kwargs):
+    raise ValueError("forced")
+
+
+@pytest.mark.parametrize("module, name, note", [
+    (truth, "two_group_truth", "placebo truth: forced"),                # the truth and theta_expected
+    (pl.TwoGroupOrderings, "half", "placebo orderings: forced"),        # the placebo order of a half
+])
+def test_a_data_error_in_the_placebo_block_keeps_the_rows_of_the_modes(ctx, rows, monkeypatch, module, name, note):
+    monkeypatch.setattr(module, name, _forced)
+    df = frame(rm.analyse(ctx, 0))                      # no exception: the dataset is stored and the shard goes on
+    placebo, before = df[df["mode"] == dsg.TWO_GROUP], rows[rows["mode"] == dsg.TWO_GROUP]
+    lost, planned = (f[f["method"] != rm.DATASET] for f in (placebo, before))
+    # every planned placebo row of both curve variants, in the same order, with the failure and no value
+    assert len(lost) == 2 * 2 * 3 * P and list(lost["unit"]) == list(planned["unit"])
+    assert list(lost["method"]) == list(planned["method"]) and list(lost["curves"]) == list(planned["curves"])
+    assert set(lost["status"]) == {"failed: ValueError"} and set(lost["note"]) == {note}
+    assert set(lost["design_row"]) == {rm.FIRST} and list(lost["halves"]) == list(planned["halves"])
+    for column in ("estimate", "decision", "p_value", "truth_oriented", "theta_expected", "screened"):
+        assert column not in lost.columns or lost[column].isna().all(), column
+    for column in ("pair", "mechanism", "profile", "delay0", "window"):              # the columns of the pair stay
+        assert list(lost[column]) == list(planned[column]), column
+    data = placebo[placebo["method"] == rm.DATASET]
+    assert len(data) == 1 and data["status"].iloc[0] == "failed: ValueError" and data["note"].iloc[0] == note
+    assert data["extras"].iloc[0] == 1 and data["n_cells"].iloc[0] == N_CELLS
+    # the rows of the two modes, the rows of the rules among them, are those of the run without the error
+    kept, same = df[df["mode"] != dsg.TWO_GROUP], rows[rows["mode"] != dsg.TWO_GROUP]
+    names = [c for c in kept.columns if c in same.columns and not c.startswith("seconds")]
+    assert {c for c in same.columns if c not in kept.columns and same[c].notna().any()} == set()
+    assert kept[[c for c in kept.columns if c not in same.columns]].isna().all().all()   # 'note': the placebo's
+    pd.testing.assert_frame_equal(kept[names].reset_index(drop=True), same[names].reset_index(drop=True),
+                                  check_dtype=False)
+    pool = kept[(kept["method"] == "M7") & (kept["mode"] == dsg.GENE_SPLIT) & (kept["pool_delay0"] == 1)]
+    assert len(pool) > 0 and set(pool["status"]) == {store.DECIDED} and pool["not_covered"].notna().all()
+
+
+def test_a_data_error_of_the_pseudo_state_labels_gives_failure_rows_and_no_exception(ctx, monkeypatch):
+    def overlap(root, terminal):
+        raise ValueError("the root and the terminal mask have one shape and share no cell")
+
+    monkeypatch.setattr(pl, "state_labels", overlap)
+    df = frame(rm.analyse(ctx, 0))
+    note = "pseudo-states: the root and the terminal mask have one shape and share no cell"
+    assert set(df["status"]) == {"failed: ValueError"} and set(df["note"]) == {note}
+    assert set(df["method"]) == {"M7", "M6", "M3", rm.DATASET}                  # the planned rows: no M8, no M9
+    for mode in ctx.design.modes:                       # as after a failed full-data run: the columns of the pair
+        sub = df[(df["mode"] == mode) & (df["method"] != rm.DATASET)]
+        assert sorted(sub["method"].value_counts().items()) == [("M3", 3 * P), ("M6", 3 * P), ("M7", 3 * P)]
+        assert "screened" not in sub.dropna(axis=1, how="all").columns and sub["estimate"].isna().all()
+        assert set(sub.loc[sub["method"] == "M7", "design_row"]) == {rm.ALL} and sub["delay0"].sum() == 3 * 3 * 64
+    placebo = df[(df["mode"] == dsg.TWO_GROUP) & (df["method"] != rm.DATASET)]
+    assert len(placebo) == 2 * 2 * 3 * P and set(placebo["curves"]) == {"adjusted", "unadjusted"}
+    summary = df[df["method"] == rm.DATASET].set_index("unit")
+    assert sorted(summary.index) == sorted([*ctx.design.modes, dsg.TWO_GROUP]) and (summary["extras"] == 1).all()
+    assert summary.loc[dsg.GENE_SPLIT, "ordering_status"] == "ok"               # the ordering itself was made
+
+
 def test_the_landmark_pool_follows_the_estimated_class(ctx, rows, dataset):
     ds, X, ix, iy, _ = dataset
     fit = cv.Run(rank_time(ds.u_star, np.arange(ds.n)), ds.donor, dsg.H).fit(X)

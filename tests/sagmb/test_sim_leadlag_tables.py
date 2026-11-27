@@ -5,8 +5,11 @@ The records are written by hand in the three layouts (core and one-factor; mimic
 failed blocks, a pair that is not estimable and a dataset without a full-data run.  Every table value that a test
 reads is computed again from those frames with plain pandas, numpy and scipy: Clopper-Pearson limits from the Beta
 quantiles, the Korn-Graubard interval from ``intervals.korn_graubard``, a dataset bootstrap from an explicit loop
-over the stream of the cell.  The last two tests pass the rows of the replicate modules themselves through the
-tables: two tiny datasets (made-up inputs) of the core, of mimic_B_plasma and of one cell of the global test.
+over the stream of the cell.  The counts of the switch tables are formed in other terms than the module's (a
+failed run from the status of its ``dataset`` row and the pair layout, a test from ``truth_defined``).  A second
+store of mimic_B_plasma holds a failed gene-split run among the first 100 datasets and decided pool pairs without
+a truth.  The last two tests pass the rows of the replicate modules themselves through the tables: two tiny
+datasets (made-up inputs) of the core, of mimic_B_plasma and of one cell of the global test.
 """
 from __future__ import annotations
 
@@ -26,6 +29,7 @@ from sagmb.sim.leadlag import dgp, inputs, m10design
 from sagmb.sim.leadlag import replicate_core as rc
 from sagmb.sim.leadlag import replicate_m10 as r10
 from sagmb.sim.leadlag import replicate_mimic as rmm
+from sagmb.sim.leadlag import rules
 from sagmb.sim.leadlag import tables as T
 from sagmb.sim.store import Store
 
@@ -181,13 +185,21 @@ def core_rows(design: str, reps, modes, libraries=("lib_nondom",), seed: int = 1
 # ----------------------------------------------------------------------------
 
 
-def mimic_rows(design: str, reps, modes, extras: bool = True, seed: int = 2) -> list[dict]:
+def mimic_rows(design: str, reps, modes, extras: bool = True, seed: int = 2, no_run: int = NO_RUN,
+               no_truth=()) -> list[dict]:
+    """``no_run``: the dataset whose gene-split full-data run failed (among the first 100 datasets its planned M6
+    and M3 rows are lost too).  ``no_truth``: (replicate, mode, pair, window) of decided M7 and M8 rows without a
+    truth: ``truth_defined`` 0 and no coverage value."""
     g = np.random.default_rng(seed)
     rows: list[dict] = []
+    blank = {"truth_defined": 0.0, "truth": math.nan, "truth_oriented": math.nan, "not_covered": math.nan,
+             "covers": math.nan, "reject_truth_005": math.nan, "reject_truth_001": math.nan,
+             "sign_error": None, "sign_error_oriented": None,
+             **{f"not_covered_{ref}": math.nan for ref in rmm.COMPARATORS}}
     for r in reps:
         first = extras and r < 100
         for mode in modes:
-            failed = mode == SPLIT and r == NO_RUN
+            failed = mode == SPLIT and r == no_run
             data = {"replicate": r, "method": rmm.DATASET, "unit": mode, "design": design, "mode": mode,
                     "design_row": rmm.ALL, "status": rmm.NO_ORDERING if failed else "decided", "n_cells": 7900.0,
                     "seconds_total": 60.0 + r, "seconds_ordering": 2.0, "extras": float(first)}
@@ -202,9 +214,11 @@ def mimic_rows(design: str, reps, modes, extras: bool = True, seed: int = 2) -> 
                         "both_monotone_true": float(prof != "pulse")}
                 half = {**pair, "design_row": rmm.ALL, "halves": "donor"}
                 if failed:                              # the planned M7 rows, with the columns of the pair only
-                    rows += [{**half, "replicate": r, "method": "M7", "unit": f"{mode}.p{i:03d}.{dsg.window_token(w)}",
-                              "status": rmm.NO_ORDERING, "quantity": rmm.THETA_P, "window": w,
-                              "note": "ordering: too_few_hvg"} for w in W]
+                    planned = [(half, "M7")] + ([({**pair, "design_row": rmm.FIRST, "halves": ""}, m) for m in (
+                        "M6", "M3")] if first else [])
+                    rows += [{**cols, "replicate": r, "method": method, "status": rmm.NO_ORDERING,
+                              "unit": f"{mode}.p{i:03d}.{dsg.window_token(w)}", "quantity": rmm.THETA_P, "window": w,
+                              "note": "ordering: too_few_hvg"} for cols, method in planned for w in W]
                     continue
                 screened = float(i in (0, 3) or g.random() < 0.75)
                 landmark = float(prof == "pulse" and (i, r) != (4, 2))  # dataset 2: one pulse TF is not landmark
@@ -238,6 +252,8 @@ def mimic_rows(design: str, reps, modes, extras: bool = True, seed: int = 2) -> 
                     if (r, mode, i, w) == (2, SPLIT, 2, 0.2):               # no finite estimate on the full data
                         m7 = {**half, **run, "replicate": r, "method": "M7", "unit": unit, "status": rmm.NOT_FINITE,
                               "quantity": rmm.THETA_P, "window": w}
+                    elif (r, mode, i, w) in no_truth:                       # decided, and no truth to judge it by
+                        m7.update(blank)
                     rows.append(m7)
                     if landmark:
                         m8 = float(g.random() < 0.3)
@@ -245,6 +261,8 @@ def mimic_rows(design: str, reps, modes, extras: bool = True, seed: int = 2) -> 
                                      "status": "decided", "quantity": rmm.THETA_S, "window": w, "estimate": est / 2,
                                      "p_value": 0.2, "decision": 0.0, "estimable": 1.0, "not_covered": m8,
                                      "reject_truth_005": 0.0, "reject_truth_001": 0.0})
+                        if (r, mode, i, w) in no_truth:
+                            rows[-1].update({k: v for k, v in blank.items() if not k.startswith("not_covered_")})
                     if first:
                         extra = {**pair, **run, **tr, **sign, "replicate": r, "unit": unit, "status": "decided",
                                  "design_row": rmm.FIRST, "halves": "", "quantity": rmm.THETA_P, "window": w,
@@ -454,8 +472,10 @@ def test_every_table_has_its_columns_and_is_written_as_canonical_csv(world, tmp_
     filled = [n for n in T.TABLES if len(built[n])]
     assert T.TIER2 not in filled and set(filled) == set(T.TABLES) - {T.TIER2}
     paths = T.write_tables(world.root, built=built)             # a root that is not the default one
-    assert [p.name for p in paths] == [f"{n}.csv" for n in filled]
+    assert [p.name for p in paths] == [f"{n}.csv" for n in T.TABLES]
     assert all(p.parent == world.root / "tables" for p in paths)
+    # a table without a row is written with its header only
+    assert (world.root / "tables" / f"{T.TIER2}.csv").read_text() == ",".join(T.COLUMNS[T.TIER2]) + "\n"
     other = T.write_tables(world.root, tmp_path / "out", built=built)
     assert [p.read_bytes() for p in other] == [p.read_bytes() for p in paths]
     text = (world.root / "tables" / f"{T.SWITCH_PAIRED}.csv").read_text()
@@ -486,7 +506,21 @@ def test_an_empty_root_gives_empty_tables_and_lists_every_block(tmp_path):
     assert list(short.columns) == T.INCOMPLETE_COLUMNS
     assert short["label"].tolist() == [b.label for b in dsg.blocks(tier=1)]
     assert (short["stored"] == 0).all() and short["R"].tolist() == [b.R for b in dsg.blocks(tier=1)]
-    assert T.write_tables(root, built=built) == [] and not (root / "tables").exists()
+    # every table is written with its header only, so that a file of an earlier call never stays in place
+    folder = root / "tables"
+    folder.mkdir(parents=True)
+    for name in (T.TIER2, T.SWITCH_POOLED, T.SWITCH_PAIRED):
+        (folder / f"{name}.csv").write_text("a,b\n1,2\n")                  # tables of an earlier call
+    paths = T.write_tables(root, built=built)
+    assert [p.name for p in paths] == [f"{n}.csv" for n in T.TABLES]
+    for name, path in zip(T.TABLES, paths):
+        assert path.read_text() == ",".join(T.COLUMNS[name]) + "\n", name
+    found = rules.read_tables(folder)                               # the rules read them as tables without rows
+    assert set(found) == {T.SWITCH_INPUTS, T.SWITCH_POOLED, T.SWITCH_PAIRED}
+    assert all(len(t) == 0 for t in found.values())
+    outcome = rules.evaluate(found)
+    assert {k: (r.outcome, r.value) for k, r in outcome.items()} == {
+        4: ("unevaluable", 0.1), 5: ("unevaluable", "descriptive"), 6: ("unevaluable", "descriptive")}
 
 
 def test_incomplete_lists_planned_and_stored_counts(world):
@@ -984,7 +1018,9 @@ def test_mimic_non_coverage_per_cell_per_pool_and_per_reference(world):
     table, df = world.built[T.MIMIC], world.mimic
     m7 = mimic_where(df, method="M7", mode=SPLIT, window=0.1)
     cell = m7[(m7["mechanism"] == "M_aff") & (m7["profile"] == "pulse") & (m7["primary_set"] == 1)]
-    x, m, f = tallies(cell, "not_covered", ALL_REPS)
+    x, m, _ = tallies(cell, "not_covered", ALL_REPS)
+    f = np.array(cell_counts(df, 5, 0.1, ALL_REPS, "M_aff", "pulse")["n_failed"])    # a cell of entry 5: the failed
+    assert f.tolist() == [0, 0, 0, 0, 1]                                             # run by design membership
     row = pick(table, **M7_SPLIT, quantity=T.NON_COVERAGE, reference="kish", Lambda=0.1, pair_set=T.SCREENED,
                mechanism="M_aff", profile="pulse")
     same(row, pooled(x, m, f, "sim.leadlag.mimic_B_plasma.profile=pulse,mechanism=M_aff.mcboot.mimic")
@@ -992,12 +1028,15 @@ def test_mimic_non_coverage_per_cell_per_pool_and_per_reference(world):
             "kind": "non-coverage of the oriented truth", "estimand": "theta_P"})
     assert row["n_not_estimable"] == int((cell["estimable"] == 0).sum())
     pool = m7[m7["pool_delay0"] == 1]
-    x, m, f = tallies(pool, "not_covered", ALL_REPS)
+    x, m, _ = tallies(pool, "not_covered", ALL_REPS)
+    f = np.array(cell_counts(df, 5, 0.1, ALL_REPS)["n_failed"])
+    delay0 = sum(mech in dsg.DELAY0 for mech, _ in MIMIC_PAIRS)
     row = pick(table, **M7_SPLIT, quantity=T.NON_COVERAGE, reference="kish", Lambda=0.1, pair_set=T.SCREENED,
                pool="delay0")
     same(row, pooled(x, m, f, "sim.leadlag.mimic_B_plasma.pool=delay0.mcboot.mimic")
          | {"cell": dsg.POOL_DELAY0, "profile": dsg.POOLED, "mechanism": "", "class": "D"})
-    assert row["R"] == 5 and row["n_untestable"] == 1           # the dataset without a run has no judged row
+    # the dataset without a run: its delay-0 pairs are failed tests of the row, as in the switch table
+    assert (row["R"], row["n_untestable"], row["n_failed"], row["n_decided"]) == (5, 0, delay0, 4)
     assert row["n_not_estimable"] == 1 and row["label"] == summary.class_wording(
         summary.coverage_label(row["lo"], row["hi"], scale="non_coverage"), "D", 4)
     every = m7[m7["delay0"] == 1]
@@ -1005,6 +1044,8 @@ def test_mimic_non_coverage_per_cell_per_pool_and_per_reference(world):
                pool="delay0")
     same(row, pooled(*tallies(every[every["truth_defined"] == 1], "not_covered", ALL_REPS),
                      "sim.leadlag.mimic_B_plasma.pool=delay0.mcboot.mimic") | {"class": "X"})
+    assert (row["n_untestable"], row["n_failed"]) == (1, 0)     # no rule cell: the rows of the failed run have no
+                                                                # truth and are not read; the dataset has no test
     for ref in rmm.COMPARATORS:
         row = pick(table, **M7_SPLIT, quantity=T.NON_COVERAGE, reference=ref, Lambda=0.1, pair_set=T.SCREENED,
                    pool="delay0")
@@ -1019,7 +1060,8 @@ def test_mimic_non_coverage_per_cell_per_pool_and_per_reference(world):
     full = pick(table, design="fullmimic_B_plasma", method="M7", quantity=T.NON_COVERAGE, reference="kish",
                 Lambda=0.1, pair_set=T.SCREENED, pool="delay0")
     sub = mimic_where(world.full, method="M7", window=0.1, pool_delay0=1.0)
-    same(full, pooled(*tallies(sub, "not_covered", (0, 1, 2)),
+    x, m, _ = tallies(sub, "not_covered", (0, 1, 2))
+    same(full, pooled(x, m, np.array(cell_counts(world.full, 5, 0.1, (0, 1, 2))["n_failed"]),
                       "sim.leadlag.fullmimic_B_plasma.pool=delay0.mcboot.mimic") | {"class": "D"})
     cell = pick(table, design="fullmimic_B_plasma", method="M7", quantity=T.NON_COVERAGE, reference="kish",
                 Lambda=0.1, pair_set=T.SCREENED, mechanism="M_ident", profile="sigmoid")
@@ -1033,12 +1075,16 @@ def test_mimic_landmark_pool_rows_of_m8_and_the_monotone_truths_of_m9(world):
             "pair_set": T.SCREENED}
     pool = m8[m8["pool_landmark"] == 1]
     row = pick(table, **base, pool="landmark", profile=dsg.POOLED)
-    same(row, pooled(*tallies(pool, "not_covered", ALL_REPS), "sim.leadlag.mimic_B_plasma.pool=landmark.mcboot.mimic")
+    x, m, _ = tallies(pool, "not_covered", ALL_REPS)
+    f = np.array(cell_counts(df, 6, 0.2, ALL_REPS)["n_failed"])  # entry 6: the pulse pairs of the failed run
+    assert f.tolist() == [0, 0, 0, 0, sum(mech in dsg.DELAY0 and prof == "pulse" for mech, prof in MIMIC_PAIRS)]
+    same(row, pooled(x, m, f, "sim.leadlag.mimic_B_plasma.pool=landmark.mcboot.mimic")
          | {"cell": dsg.POOL_LANDMARK, "class": "D", "estimand": "theta_S", "reference": "kish"})
     assert not ((table["method"] == "M8") & (table["pool"] == "delay0")).any()
     assert len(table[(table["method"] == "M8") & (table["pool"] == "landmark") & (table["profile"] == "sigmoid")]) == 0
     veto = pick(table, **base, pool="", mechanism="M_ident", profile="pulse")
-    same(veto, pooled(*tallies(pool[pool["mechanism"] == "M_ident"], "not_covered", ALL_REPS),
+    x, m, _ = tallies(pool[pool["mechanism"] == "M_ident"], "not_covered", ALL_REPS)
+    same(veto, pooled(x, m, np.array(cell_counts(df, 6, 0.2, ALL_REPS, "M_ident", "pulse")["n_failed"]),
                       "sim.leadlag.mimic_B_plasma.profile=pulse,mechanism=M_ident.mcboot.mimic") | {"class": "D"})
     other = pick(table, **base, pool="", mechanism="M_del005", profile="pulse")
     assert other["class"] == "X"                        # not a delay-0 mechanism: no rule reads it
@@ -1266,22 +1312,30 @@ def test_switch_paired_holds_the_m10_decisions_of_the_gene_split_mode(world):
     assert [t[3] for t in got if t[0] == "H0_null" and t[2] == 0.1] == [1, 1, 1, 1, 0, 0]
 
 
-def cell_counts(df: pd.DataFrame, method: str, flag_column: str, window: float, reps, member) -> dict:
-    """x, m, n_not_estimable and n_failed per dataset of a pooled cell, by a plain loop over the records."""
-    out = {k: [] for k in ("x", "m", "n_not_estimable", "n_failed")}
-    here = df[(df["mode"] == SPLIT) & (df["window"] == window) & (df["delay0"] == 1) & member(df)]
+def cell_counts(df: pd.DataFrame, entry: int, window: float, reps, mech=None, prof=None) -> dict:
+    """x, m, n_not_estimable, n_failed and n_no_truth per dataset of a pooled cell of entry 5 or 6, by a plain loop
+    over the records and in other terms than the module's: a dataset whose gene-split run failed is known by the
+    status of its ``dataset`` row and gives the pairs of the cell by the pair layout (the delay-0 pairs; entry 6:
+    those with a pulse design TF); a test is a decided row of the pool whose truth is defined."""
+    method, flag_column = ("M7", "pool_delay0") if entry == 5 else ("M8", "pool_landmark")
+    layout = [i for i, (m, p) in enumerate(MIMIC_PAIRS) if m in dsg.DELAY0 and mech in (None, m) and prof in (None, p)]
+    by_design = [i for i in layout if entry == 5 or MIMIC_PAIRS[i][1] == "pulse"]
+    runs = df[(df["method"] == rmm.DATASET) & (df["mode"] == SPLIT)].set_index("replicate")["status"]
+    here = df[(df["method"] == method) & (df["mode"] == SPLIT) & (df["window"] == window)
+              & (df["curves"] == rmm.ADJUSTED) & df["pair"].isin(layout)]
+    out = {k: [] for k in ("x", "m", "n_not_estimable", "n_failed", "n_no_truth")}
     for r in reps:
-        g = here[here["replicate"] == r]
-        pool = g[(g["method"] == method) & (g[flag_column] == 1)]
-        ok = pool[pool["status"] == "decided"]
-        lost = g[(g["method"] == "M7") & (g["status"] != "decided") & g["pool_delay0"].isna()]
-        if flag_column == "pool_landmark":
-            lost = lost[lost["profile"] == "pulse"]
-        failed = int((pool["status"] != "decided").sum()) + len(lost)
-        out["x"].append(int((ok["not_covered"] == 1).sum()))
-        out["m"].append(len(ok) + failed)
-        out["n_not_estimable"].append(int((ok["estimable"] == 0).sum()))
-        out["n_failed"].append(failed)
+        if runs[r] != "decided":                        # no run: no screen outcome, every pair of the design fails
+            counts = (0, len(by_design), 0, len(by_design), 0)
+        else:
+            pool = here[(here["replicate"] == r) & (here[flag_column] == 1)]
+            decided = pool[pool["status"] == "decided"]
+            judged = decided[decided["truth_defined"] == 1]
+            failed = len(pool) - len(decided)
+            counts = (int((judged["not_covered"] == 1).sum()), len(judged) + failed,
+                      int((judged["estimable"] == 0).sum()), failed, len(decided) - len(judged))
+        for name, value in zip(out, counts):
+            out[name].append(value)
     return out
 
 
@@ -1301,16 +1355,11 @@ def test_switch_pooled_counts_of_every_cell_dataset_and_window(world):
     seen = 0
     for entry, cell, role, name, mech, prof in SWITCH_CELLS:
         df, reps = (world.mimic, MIMIC_REPS) if name == "mimic_B_plasma" else (world.full, (0, 1, 2))
-
-        def member(d, mech=mech, prof=prof):
-            return (d["mechanism"] == mech if mech else True) & (d["profile"] == prof if prof else True)
-
         rows = table[(table["entry"] == entry) & (table["cell_id"] == cell)]
         assert rows["replicate"].tolist() == [r for r in reps for _ in W] and rows["window"].tolist() == list(W) * len(
             reps)                                       # every dataset has a row, by replicate and window
         for w in W:
-            expected = cell_counts(df, "M7" if entry == 5 else "M8", "pool_delay0" if entry == 5 else "pool_landmark",
-                                   w, reps, member)
+            expected = cell_counts(df, entry, w, reps, mech, prof)
             got = rows[rows["window"] == w]
             for column, values in expected.items():
                 assert got[column].tolist() == values, (entry, cell, w, column)
@@ -1329,6 +1378,7 @@ def test_switch_pooled_counts_of_every_cell_dataset_and_window(world):
     assert landmark.loc[("landmark_sigmoid", NO_RUN), "m"] == 0 and (landmark.loc["landmark_sigmoid", "m"] == 0).all()
     assert landmark.loc[("M_hill02.pulse", 2), "m"] == 0        # its TF is not of landmark class in this dataset
     assert (table["x"] + table["n_failed"] <= table["m"]).all() and (table["n_not_estimable"] <= table["x"]).all()
+    assert (table["n_no_truth"] == 0).all()             # every decided pool pair of these stores has a truth
 
 
 def test_switch_inputs_sum_the_companion_tables(world):
@@ -1362,6 +1412,194 @@ def test_switch_inputs_sum_the_companion_tables(world):
     assert [T.switch_cell_id(r) for r in dsg.rule_rows(6)] == [c[1] for c in SWITCH_CELLS if c[0] == 6]
 
 
+def mirrored(table: pd.DataFrame, entry: int, name: str, mech, prof, window: float) -> pd.DataFrame:
+    """The rows of ``sim_leadlag_mimic`` that mirror a cell of entry 5 or 6 at a window (one, or none when the
+    cell has no judged pair): the non-coverage in the gene-split mode over the screened pairs under the reference
+    of the method."""
+    method, pool = ("M7", "delay0") if entry == 5 else ("M8", "landmark")
+    keep = ((table["design"] == name) & (table["mode"] == SPLIT) & (table["method"] == method)
+            & (table["curves"] == rmm.ADJUSTED) & (table["reference"] == "kish") & (table["Lambda"] == window)
+            & (table["quantity"] == T.NON_COVERAGE) & (table["pair_set"] == T.SCREENED))
+    if mech is None:                                    # a pool: both profiles, or its pairs with one profile
+        keep &= (table["pool"] == pool) & (table["profile"] == (prof or dsg.POOLED))
+    else:
+        keep &= (table["pool"] == "") & (table["mechanism"] == mech) & (table["profile"] == prof)
+    return table[keep.to_numpy()]
+
+
+def check_mirrored_rows(built: dict, records: dict) -> int:
+    """Every row of the mimic table that mirrors a rule cell against the switch tables and against counts formed
+    here: the failed and the untestable datasets of the switch table, the events, and the decided tests."""
+    table, inputs = built[T.MIMIC], built[T.SWITCH_INPUTS]
+    seen = 0
+    for entry, cell, role, name, mech, prof in SWITCH_CELLS:
+        if name not in records:
+            continue
+        df, reps = records[name]
+        for w in W:
+            c = {k: np.array(v) for k, v in cell_counts(df, entry, w, reps, mech, prof).items()}
+            switch = pick(inputs, entry=entry, cell_id=cell, role=role, window=w)
+            assert switch[["n_failed", "n_events", "n_tests", "n_untestable"]].tolist() == [
+                c["n_failed"].sum(), c["x"].sum(), c["m"].sum(), (c["m"] == 0).sum()]
+            rows = mirrored(table, entry, name, mech, prof, w)
+            if (c["m"] - c["n_failed"]).sum() == 0 and not len(rows):
+                continue                                # no decided test of the cell in any dataset: no table row
+            assert len(rows) == 1, (entry, cell, w)
+            row = rows.iloc[0]
+            assert row[["n_failed", "n_untestable", "n_events", "n_tests", "n_not_estimable", "R"]].tolist() == [
+                switch["n_failed"], switch["n_untestable"], switch["n_events"],
+                switch["n_tests"] - switch["n_failed"], c["n_not_estimable"].sum(), len(reps)], (entry, cell, w)
+            assert row["n_decided"] == ((c["m"] - c["n_failed"]) >= 1).sum()
+            assert row["class"] == ("X" if role == "reported" else "D")
+            seen += 1
+    return seen
+
+
+def test_the_rule_cells_of_the_mimic_table_count_failed_tests_as_the_switch_table(world):
+    seen = check_mirrored_rows(world.built, {"mimic_B_plasma": (world.mimic, MIMIC_REPS),
+                                             "fullmimic_B_plasma": (world.full, (0, 1, 2))})
+    assert seen >= 3 * 12                               # the pool, its cells, the full-size pool, the landmark pool
+    table = world.built[T.MIMIC]
+    pool = mirrored(table, 5, "mimic_B_plasma", None, None, 0.2).iloc[0]
+    delay0 = sum(m in dsg.DELAY0 for m, _ in MIMIC_PAIRS)
+    assert pool["n_failed"] == delay0 + 1               # the run without an ordering, and a row without an estimate
+    # T.rule_row names the cells: the reference of the method, screened pairs, the gene-split mode, adjusted curves
+    P = T._Pairs("mimic_B_plasma", np.array(MIMIC_REPS), pd.DataFrame({"replicate": np.zeros(0, dtype=np.int64),
+                                                                     "status": pd.Categorical([])}))
+    key = {"mode": SPLIT, "curves": rmm.ADJUSTED, "method": "M7", "pool": "delay0", "profile": dsg.POOLED,
+           "mechanism": "", "pair_set": T.SCREENED}
+    found = P.rule_row(key, T.NON_COVERAGE, "kish")
+    assert (found.entry, found.role, found.cell) == (5, "named", dsg.POOL_DELAY0)
+    pulse = dict(key, method="M8", pool="", profile="pulse", mechanism="M_aff")
+    assert (P.rule_row(pulse, T.NON_COVERAGE).entry, P.rule_row(pulse, T.NON_COVERAGE).role) == (6, "veto")
+    assert P.rule_row(dict(key, method="M8", pool="landmark", profile="sigmoid"), T.NON_COVERAGE).role == "reported"
+    for other in (dict(key, mode=ORACLE), dict(key, pair_set=T.ALL), dict(key, curves=rmm.UNADJUSTED),
+                  dict(key, method="M7c"), dict(key, pool="all"), dict(pulse, mechanism="M_del005"),
+                  dict(pulse, method="M7", profile="pulse", mechanism="M_del005")):
+        assert P.rule_row(other, T.NON_COVERAGE, "kish") is None
+    assert P.rule_row(key, T.REJECTION, "kish") is None and P.rule_row(key, T.NON_COVERAGE, "donors") is None
+
+
+SECOND_REPS = (0, 1, 2, 100)            # three datasets of the first-100 rule; the gene-split run of dataset 1 failed
+NO_TRUTH = ((0, SPLIT, 0, 0.1), (0, SPLIT, 3, 0.1), (2, SPLIT, 3, 0.1), (100, SPLIT, 3, 0.2))
+
+
+@pytest.fixture(scope="module")
+def second(tmp_path_factory) -> SimpleNamespace:
+    """mimic_B_plasma with a failed gene-split run among the first 100 datasets (its M7, M6 and M3 rows carry the
+    columns of the pair only) and four decided pool pairs without a truth (pair 0, and pair 3 with a pulse TF)."""
+    root = tmp_path_factory.mktemp("c2_second") / "sim" / "leadlag"
+    mimic = mimic_rows("mimic_B_plasma", SECOND_REPS, (ORACLE, SPLIT), seed=11, no_run=1, no_truth=NO_TRUTH)
+    put(root, "mimic_B_plasma", None, [((0, 1), of(mimic, (0, 1))), ((2, 100), of(mimic, (2, 100)))])
+    return SimpleNamespace(root=root, built=T.build(root, ["mimic_B_plasma"]), mimic=pd.DataFrame(mimic))
+
+
+def test_a_decided_pool_pair_without_a_truth_is_no_test_of_a_rule(second):
+    table, df = second.built[T.SWITCH_POOLED], second.mimic
+    assert list(table.columns)[-1] == "n_no_truth" and str(table["n_no_truth"].dtype) == "Int64"
+    blank = df[(df["method"].isin(["M7", "M8"])) & (df["status"] == "decided") & (df["truth_defined"] == 0)
+               & (df["mode"] == SPLIT)]
+    assert len(blank) == 4 + 3 and blank["not_covered"].isna().all()         # M7, and M8 of the pulse pair
+    for entry, cell, role, name, mech, prof in SWITCH_CELLS:
+        if name != "mimic_B_plasma":
+            continue
+        rows = table[(table["entry"] == entry) & (table["cell_id"] == cell)]
+        for w in W:
+            expected = cell_counts(df, entry, w, SECOND_REPS, mech, prof)
+            for column, values in expected.items():
+                assert rows.loc[rows["window"] == w, column].tolist() == values, (entry, cell, w, column)
+    pool = table[(table["entry"] == 5) & (table["cell_id"] == "pool")].set_index(["window", "replicate"])
+    assert pool.loc[0.1, "n_no_truth"].tolist() == [2, 0, 1, 0] and pool.loc[0.2, "n_no_truth"].tolist() == [0, 0, 0, 1]
+    assert pool.loc[0.05, "n_no_truth"].sum() == 0
+    landmark = table[(table["entry"] == 6) & (table["cell_id"] == "landmark_pool")].set_index(["window", "replicate"])
+    assert landmark.loc[0.1, "n_no_truth"].tolist() == [1, 0, 1, 0]
+    # such a pair is outside m: with it inside, and never inside x, the rule would count it as covered
+    m7 = df[(df["method"] == "M7") & (df["mode"] == SPLIT) & (df["window"] == 0.1) & (df["pool_delay0"] == 1)]
+    decided = [int(((m7["replicate"] == r) & (m7["status"] == "decided")).sum()) for r in SECOND_REPS]
+    got = pool.loc[0.1]
+    assert (got["m"] - got["n_failed"] + got["n_no_truth"]).tolist() == decided
+    assert (got["m"] - got["n_failed"]).tolist() == [decided[0] - 2, 0, decided[2] - 1, decided[3]]
+    assert (table["x"] + table["n_failed"] <= table["m"]).all()
+    # the sums of the input table and the row of the summary table follow; the rules read the table by column
+    # name: the added column changes nothing for them
+    assert check_mirrored_rows(second.built, {"mimic_B_plasma": (df, SECOND_REPS)}) >= 3 * 10
+    cell = rules.pooled_cell(table, 5, "pool", "named", 0.1)
+    assert cell.columns["n_tests"] == int(got["m"].sum())
+    assert cell.columns["x"] == int((got["x"] + got["n_failed"]).sum())
+    same_cell = rules.pooled_cell(table.drop(columns="n_no_truth"), 5, "pool", "named", 0.1)
+    assert same_cell.columns == cell.columns
+    found = rules.evaluate({T.SWITCH_POOLED: table, T.SWITCH_INPUTS: second.built[T.SWITCH_INPUTS]})
+    assert set(found) == {4, 5, 6} and found[5].detail is not None
+
+
+def test_a_failed_gene_split_run_among_the_first_100_datasets(second):
+    table, df = second.built[T.MIMIC], second.mimic
+    first = SECOND_REPS[:3]
+    gone = df[(df["replicate"] == 1) & (df["mode"] == SPLIT) & (df["method"] != rmm.DATASET)]
+    assert set(gone["method"]) == {"M7", "M6", "M3"} and set(gone["status"]) == {rmm.NO_ORDERING}
+    assert gone[["screened", "primary_set", "pool_delay0", "truth_defined", "estimate"]].isna().all().all()
+    label = "sim.leadlag.mimic_B_plasma.pool=delay0.mcboot.mimic"
+    delay0 = sum(m in dsg.DELAY0 for m, _ in MIMIC_PAIRS)
+    base = {"design": "mimic_B_plasma", "mode": SPLIT, "Lambda": 0.05, "pool": "delay0"}
+    for method in ("M3", "M6"):
+        sub = mimic_where(df, method=method, mode=SPLIT, window=0.05, delay0=1.0)
+        assert set(sub["replicate"]) == set(first)
+        # every pair: the planned rows of the failed run are failed tests of the rejection rate ...
+        row = pick(table, **base, method=method, quantity=T.REJECTION, pair_set=T.ALL)
+        same(row, pooled(*tallies(sub, "decision", first), label) | {"R": 3, "class": "X"})
+        assert (row["n_failed"], row["n_untestable"], row["n_decided"]) == (delay0, 0, 2)
+        # ... the screened pairs: they have no screen outcome, so the dataset has no test of the row
+        row = pick(table, **base, method=method, quantity=T.REJECTION, pair_set=T.SCREENED)
+        same(row, pooled(*tallies(sub[sub["primary_set"] == 1], "decision", first), label) | {"R": 3})
+        assert (row["n_failed"], row["n_untestable"], row["n_decided"]) == (0, 1, 2)
+    # a rate against a truth does not read the rows of the failed run, which carry none
+    sub = mimic_where(df, method="M6", mode=SPLIT, window=0.05, delay0=1.0)
+    row = pick(table, **base, method="M6", quantity=T.NON_COVERAGE, pair_set=T.ALL)
+    same(row, pooled(*tallies(sub[sub["truth_defined"] == 1], "not_covered", first), label) | {"R": 3})
+    assert (row["n_failed"], row["n_untestable"]) == (0, 1)
+    ratio = pick(table, **base, quantity=T.V_RATIO, pair_set=T.ALL)
+    assert (ratio["R"], ratio["n"]) == (3, 2)
+    # the M7 row of the rule cell counts the run by design membership, at every window
+    for w in W:
+        row = mirrored(table, 5, "mimic_B_plasma", None, None, w).iloc[0]
+        assert row["n_failed"] >= delay0 and row["n_untestable"] == 0 and row["R"] == 4
+    # the diagnostics: the failures by status, and R of the two-group rows is the datasets that have the placebo
+    diag = second.built[T.DIAGNOSTICS]
+    status = diag[(diag["quantity"] == "status") & (diag["mode"] == SPLIT)].set_index("item")
+    for method in ("M7", "M6", "M3"):
+        assert status.loc[f"{method}: {rmm.NO_ORDERING}", ["n", "x"]].tolist() == [1, len(MIMIC_PAIRS) * 3]
+    assert status.loc[f"dataset: {rmm.NO_ORDERING}", ["n", "x", "R"]].tolist() == [1, 1, 4]
+    placebo = diag[diag["mode"] == PLACEBO]
+    assert len(placebo) and set(placebo["R"]) == {3} and set(diag.loc[diag["mode"] != PLACEBO, "R"]) == {4}
+    same(pick(placebo, quantity="seconds", item="total"), {"R": 3, "n": 3, "total": 90.0})
+
+
+def test_rows_with_the_status_untestable_are_neither_tests_nor_failures(tmp_path):
+    root = tmp_path / "sim" / "leadlag"
+    rows = core_rows("ofat4", range(3), (ORACLE,), seed=13)
+    for row in rows:                                    # M12 without an interval: in two datasets, and for M_flat
+        if row["method"] == "M12" and (row["replicate"] != 1 or row["mechanism"] == "M_flat"):
+            row.update(status=rc.UNTESTABLE, lower=math.nan, upper=math.nan, decision=None, covers=None,
+                       note=rc.FEW_DONORS)
+    frame = core_frame(rows)
+    put(root, "ofat4", None, [((0, 1, 2), frame)])
+    built = T.build(root, ["ofat4"])
+    table = built[T.OFAT]
+    base = {"design": "ofat4", "mode": ORACLE, "method": "M12", "pair_set": T.ALL}
+    for quantity, event in (("rejection_m12_rres", "decision"), (T.NON_COVERAGE, "not_covered")):
+        row = pick(table, **base, quantity=quantity, mechanism="M_unrel", profile="pulse")
+        sub = core_where(frame, method="M12", mechanism="M_unrel", profile="pulse", replicate=1)
+        assert (row["R"], row["n_decided"], row["n_untestable"], row["n_failed"], row["n_tests"]) == (3, 1, 2, 0, 1)
+        assert row["n_events"] == int((sub["covers"] == 0).sum() if event == "not_covered" else sub["decision"].sum())
+        # a cell without any interval keeps its row: no test, no failure, no rate
+        row = pick(table, **base, quantity=quantity, mechanism="M_flat")
+        assert (row["R"], row["n_decided"], row["n_untestable"], row["n_failed"], row["n_tests"]) == (3, 0, 3, 0, 0)
+        assert pd.isna(row["rate"]) and pd.isna(row["lo"])
+    status = built[T.DIAGNOSTICS]
+    status = status[status["quantity"] == "status"].set_index("item")
+    assert status.loc["M12: untestable", ["n", "x"]].tolist() == [3, 2 * len(CORE_PAIRS) + 1]
+
+
 # ----------------------------------------------------------------------------
 # sim_leadlag_diagnostics and Tier 2
 # ----------------------------------------------------------------------------
@@ -1392,6 +1630,8 @@ def test_diagnostics_summarise_each_quantity_per_design_and_mode(world):
     same(pick(mimic, mode=SPLIT, quantity="gap_flag"), {"n": 4, "mean": 0.25})
     same(pick(mimic, mode=SPLIT, quantity="seconds", item="total"), {"n": 5, "total": 5 * 60.0 + 204})
     same(pick(mimic, mode=PLACEBO, quantity="seconds", item="total"), {"n": 3, "total": 90.0, "hours": 0.025})
+    # R of the rows of the two-group placebo: the datasets of the first-100 rule, which alone have it
+    assert set(mimic.loc[mimic["mode"] == PLACEBO, "R"]) == {3} and set(mimic.loc[mimic["mode"] != PLACEBO, "R"]) == {5}
     assert pick(mimic, mode=ORACLE, quantity="ordering_status", item="ok")[["n", "x"]].tolist() == [5, 5]
     assert pick(mimic, mode=SPLIT, quantity="ordering_status", item="ok")["x"] == 4
     lost = mimic[(mimic["quantity"] == "status") & (mimic["mode"] == SPLIT)].set_index("item")
@@ -1421,7 +1661,9 @@ def test_a_tier2_design_goes_to_its_own_table_when_it_is_named(world, tmp_path):
     row = pick(built[T.TIER2], **M3_SPLIT, mechanism="M_flat", Lambda=0.1, pair_set=T.ALL)
     same(row, pooled(*tallies(sub, "decision", range(2)), "sim.leadlag.core_n10000.mechanism=M_flat.mcboot.tier2"))
     assert T.incomplete(built)[["label", "stored", "R"]].values.tolist() == [["sim.leadlag.core_n10000", 2, 50]]
-    assert [p.name for p in T.write_tables(root, built=built)] == [f"{T.DIAGNOSTICS}.csv", f"{T.TIER2}.csv"]
+    paths = T.write_tables(root, built=built)
+    assert [p.name for p in paths] == [f"{n}.csv" for n in T.TABLES]
+    assert [p.name for p in paths if len(p.read_text().splitlines()) > 1] == [f"{T.DIAGNOSTICS}.csv", f"{T.TIER2}.csv"]
 
 
 def test_a_second_build_and_another_split_into_parts_give_the_same_tables(world, tmp_path):
@@ -1533,3 +1775,11 @@ def test_tables_of_the_rows_of_the_replicate_modules(joined):
     assert paired[["replicate", "window"]].values.tolist() == [[r, w] for r in (0, 1) for w in W]
     assert set(built[T.DIAGNOSTICS]["design"]) == {"core", "mimic_B_plasma", "m10"}
     assert (built[T.DIAGNOSTICS]["n"] > 0).all()
+    # the failed halves of each dataset (halves without an ordering or curves) are a quantity of the diagnostics
+    diag = built[T.DIAGNOSTICS]
+    halves = diag[(diag["design"] == "mimic_B_plasma") & (diag["quantity"] == "n_halves_failed_donor")]
+    assert sorted(halves["mode"]) == sorted([ORACLE, SPLIT, PLACEBO]) and (halves[["R", "n"]] == 2).all().all()
+    for mode in (ORACLE, SPLIT, PLACEBO):
+        stored = records.loc[(records["method"] == rmm.DATASET) & (records["mode"] == mode), "n_halves_failed_donor"]
+        row = pick(halves, mode=mode)
+        assert (row["max"], row["mean"]) == (stored.max(), stored.mean()) and stored.notna().all()

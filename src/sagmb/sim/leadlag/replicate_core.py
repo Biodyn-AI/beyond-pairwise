@@ -44,8 +44,10 @@ factors as columns, the screen outcome, the estimated classes, the orientation a
 Status.  ``decided``: the row has its values (for a test a decision, for an interval its limits).  ``not finite``:
 the procedure ran and the estimate, the p-value or a limit of the row is not finite.  ``failed: <error>``: the
 procedure, or one it rests on, raised for its data (the message is in ``note``); the planned rows are written
-with their factors and truths.  A failure of a method never stops the dataset; an exception that is not a failure
-of a method on its data is an error of the code and is raised.
+with their factors and truths.  ``untestable``: the method has no interval on this run by its definition (M12 on
+a run with fewer than two donors, where every donor resample is the data); the row keeps its estimate, has no
+limits, no decision and no coverage, and ``note`` gives the reason.  A failure of a method never stops the dataset;
+an exception that is not a failure of a method on its data is an error of the code and is raised.
 
 Decisions.  A test rejects at ``shared.alpha`` when p <= alpha.  An interval row (M6, M12) has ``decision`` = 1
 when the interval does not hold 0 and ``covers`` = 1 when it holds the truth of the row, which for theta is the
@@ -94,7 +96,9 @@ NO_WINDOW, NO_BANDWIDTH = "Lna", "hna"      # unit tokens of a row without a win
 POINT, TEST, INTERVAL = "point", "test", "interval"
 
 DECIDED = store.DECIDED
+UNTESTABLE = store.UNTESTABLE               # the method has no test or interval on this run by its definition
 NOT_FINITE = "not finite"
+FEW_DONORS = "M12: fewer than two donors"   # the note of an M12 row without an interval
 FAILED = "failed: "                         # status of a procedure that raised: FAILED + the error name
 STATISTICS = "statistics"                   # the block of the ordering, the curves and the pair statistics
 # a ValueError that a procedure raises for its own data; any other ValueError is an error of the code
@@ -437,12 +441,14 @@ class _Rows:
 
     def emit(self, an: _Analysis, block: str, method: str, quantity: str, kind: str, *, sel=None,
              lams: Sequence[float] = (), h: float = H, side: str = "", variant: str = "", B: int = 0,
-             curves: str = "", values: Callable[[], dict] | None = None) -> None:
+             curves: str = "", values: Callable[[], dict] | None = None, untestable: str = "") -> None:
         """The rows of one method and quantity: the pairs ``sel`` (all by default) at the windows ``lams`` (one
         row per pair without them), pair-major.  ``values()`` gives the columns of the result as arrays with the
         pairs of ``sel`` on axis 0, (pairs,) or (pairs, windows); it is not called when ``block`` failed, and
         the rows then carry the failure.  ``kind``: 'point' (decided with a finite estimate), 'test' (a p-value
-        and its decision) or 'interval' (limits, the decision that 0 is outside, coverage of the truth)."""
+        and its decision) or 'interval' (limits, the decision that 0 is outside, coverage of the truth).
+        ``untestable``: the reason why the method has no test or interval on this run by its definition; the rows
+        without one then have the status 'untestable' in place of 'not finite', and the reason as their note."""
         sel = np.arange(an.P) if sel is None else np.asarray(sel, dtype=np.int64)
         lams = tuple(float(x) for x in lams)
         W = max(len(lams), 1)
@@ -494,8 +500,9 @@ class _Rows:
             "unit": np.array([unit(an.mode, an.library, i, quantity, w, h, side)
                               for i, w in zip(level(an.pair), window)], dtype=object),
             "decision": decision, "p_value": p, "estimate": est, "se": se,
-            "status": failure[0] if failure else np.where(ok, DECIDED, NOT_FINITE).astype(object),
-            "note": failure[1] if failure else "",
+            "status": failure[0] if failure else np.where(ok, DECIDED, UNTESTABLE if untestable
+                                                          else NOT_FINITE).astype(object),
+            "note": failure[1] if failure else np.where(ok, "", untestable).astype(object),
             "mode": an.mode, "library": an.library, "mechanism": level(an.mechanism), "profile": level(an.profile),
             "cell": level(an.cell), "pair": level(an.pair), "slot": level(an.slot), "tf_set": level(an.tf_set),
             "quantity": quantity, "window": window, "bandwidth": h, "variant": variant, "side": side,
@@ -668,7 +675,9 @@ def _method(out: _Rows, an: _Analysis, m: dsg.Method, B: int, X, lib, t, names: 
                  values=lambda: _null_values(res.theta, lams))
     elif name == "M12":
         res = out.run(an, name, lambda: resid.m12(st.run, X, ix, iy, lib, an.rng(name), B=B, fit=st.fit), needs=need)
-        out.emit(an, name, name, R_RES, INTERVAL, side=TWO_SIDED, B=B, values=lambda: _interval_values(res))
+        few = res is not None and not resid.m12_has_interval(st.run)       # one donor: no donor-cluster bootstrap
+        out.emit(an, name, name, R_RES, INTERVAL, side=TWO_SIDED, B=B, values=lambda: _interval_values(res),
+                 untestable=FEW_DONORS if few else "")
     elif name == "M13":
         res = out.run(an, name, lambda: naive.m13(st.u, X, ix, iy, an.rng(name), B=B), needs=need)
         out.emit(an, name, name, LEAP, TEST, lams=lams, h=np.nan, side=ONE_SIDED, B=B, values=lambda: {

@@ -420,11 +420,41 @@ def test_curves_that_raise_and_an_empty_screen_give_failure_rows(inp, des, monke
     assert set(df.loc[df["method"] != "M10u", "status"]) <= {"decided", "no pair"}
 
 
+def test_a_window_without_a_pair_gives_m10u_no_centre_and_no_count(inp, des, monkeypatch):
+    contributions = m10.contributions
+
+    def none_at_one_window(m, found, lams, **more):     # every pair leaves the statistic at the window 0.1
+        con = contributions(m, found, lams, **more)
+        c = con[0.1]
+        con[0.1] = m10.from_asymmetry(c.layout, c.a, c.s, 0.1, pairs=np.zeros(c.layout.n_pairs, dtype=bool))
+        return con
+
+    monkeypatch.setattr(rm.m10, "contributions", none_at_one_window)
+    df = method_rows(rm.analyse("H0_late", 0, des, inp, n=N))
+    gone = df[df["window"] == 0.1]
+    assert len(gone) == 2 * len(rm.METHODS) and (gone["status"] == "no pair").all() and (gone["J"] == 0).all()
+    unmatched = gone[gone["method"] == "M10u"]          # no set has a value: neither a mean of the sets nor a count
+    assert len(unmatched) == 2
+    assert unmatched[["estimate", "p_value", "centre", "n_undefined_sets", "decision"]].isna().all().all()
+    kept = df[(df["window"] != 0.1) & (df["method"] == "M10u")]
+    assert (kept["status"] == "decided").all() and np.isfinite(kept[["centre", "n_undefined_sets"]]).all().all()
+    assert df.loc[df["method"] != "M10u", ["centre", "n_undefined_sets"]].isna().all().all()
+
+
 def test_status_of_a_result_without_a_value():
     empty = m10.Result(lam=0.1, statistic="T", unit="gene", stat=math.nan, p=math.nan, draws=0, exceed=0,
                        stopped=False, exact=False, null=np.zeros(0))
     assert rm.tested_columns(empty, 0)["status"] == "no pair"
     assert rm.tested_columns(empty, 5)["status"] == "not finite" and "decision" not in rm.tested_columns(empty, 5)
+    assert "centre" not in rm.tested_columns(empty, 0)              # a column of M10u only
+    cols = rm.tested_columns(m10._no_result(0.1, "S", "set"), 0)    # M10u without a pair: NaN, not 0
+    assert cols["status"] == "no pair" and math.isnan(cols["centre"]) and math.isnan(cols["n_undefined_sets"])
+    assert math.isnan(cols["estimate"]) and math.isnan(cols["p_value"]) and "decision" not in cols
+    sets = m10.Result(0.1, "S", "set", 0.2, 0.5, 200, 99, False, False, np.zeros(3), centre=0.01, n_undefined=4)
+    cols = rm.tested_columns(sets, 0)                               # whatever the result holds
+    assert math.isnan(cols["centre"]) and math.isnan(cols["n_undefined_sets"])
+    cols = rm.tested_columns(sets, 5)
+    assert (cols["status"], cols["centre"], cols["n_undefined_sets"]) == ("decided", 0.01, 4)
     fine = m10.Result(lam=0.1, statistic="T", unit="gene", stat=0.2, p=0.025, draws=800, exceed=20, stopped=True,
                       exact=False, null=np.zeros(3))
     cols = rm.tested_columns(fine, 5)

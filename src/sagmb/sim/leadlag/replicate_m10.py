@@ -241,12 +241,15 @@ def _finite(*values) -> bool:
 
 def tested_columns(res: m10.Result, n_pairs: int) -> dict:
     """The columns of a test at one window: the statistic and its p-value, the decisions at 0.05 and at 0.025
-    (p <= level), the draws read and the exceedances among them; ``status``."""
+    (p <= level), the draws read and the exceedances among them; ``status``.  M10u also has ``centre`` (the mean of
+    S over the sets) and ``n_undefined_sets``; both are NaN on a row without a pair, where no set has a value."""
     cols = {"estimate": res.stat, "p_value": res.p, "n_draws": res.draws, "exceed": res.exceed,
             "stopped": bool(res.stopped), "exact": bool(res.exact)}
     if res.statistic.startswith("S"):
         cols.update(centre=res.centre, n_undefined_sets=res.n_undefined)
     if n_pairs == 0:
+        if "centre" in cols:                            # no set was formed: neither a mean nor a count
+            cols.update(centre=math.nan, n_undefined_sets=math.nan)
         return {**cols, "status": NO_PAIR, "note": "no pair in the statistic at this window"}
     if not _finite(res.stat, res.p):
         return {**cols, "status": NOT_FINITE}

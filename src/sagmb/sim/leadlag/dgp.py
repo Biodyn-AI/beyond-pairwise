@@ -647,16 +647,20 @@ class Params:
 
     def report(self, tolerance: float = TOLERANCE) -> dict:
         """The record written beside the parameter file: the achieved errors against the tolerance and the counts
-        at a bound, per pool and in total over the pools calibrated under this design's law."""
-        pools = {name: pool.summary(tolerance) for name, pool in self.pools().items()}
+        at a bound, per pool and in total over the pools calibrated under this design's law.
+        ``outside_tolerance`` counts sets: a set that misses its detection target and its R2 target is one set
+        (``Pool.outside``); the two kinds of miss are counted apart in the summary of each pool."""
+        every = self.pools()
+        pools = {name: pool.summary(tolerance) for name, pool in every.items()}
         own = [s for s in pools.values() if s["calibrated"]]
+        outside = sum(int(pool.outside(tolerance).sum()) for pool in every.values() if pool.calibrated)
         return {"design": self.design, "sets": self.sets, "lineage": self.lineage, "n_sets": int(self.n_sets),
                 "tolerance": tolerance, "kappa": float(self.kappa),
                 "cramers_v": None if math.isnan(self.cramers_v) else float(self.cramers_v),
                 "cramers_v_target": dsg.design(self.design).cramers_v,
                 "calibrated_genes": int(sum(s["genes"] for s in own)),
                 "at_bound": int(sum(s["at_bound"] for s in own)),
-                "outside_tolerance": int(sum(s["outside_detection"] + s["outside_r2"] for s in own)),
+                "outside_tolerance": int(outside),
                 "pools": pools, "seconds": {k: round(float(v), 3) for k, v in self.seconds.items()}}
 
 

@@ -1,11 +1,11 @@
 """Summary tables of the C2 simulation study, from the stored replicate records.
 
 :func:`build` reads the record store of every selected design once (part by part, only the columns that a table
-needs) and returns the tables as frames; :func:`write_tables` writes them as plain CSV files; :func:`incomplete`
-lists the designs and cells whose replicates are not all stored.  A table is a function of the stored rows only:
-no dataset is generated here.  A design or a cell of the global-test design is summarised from the replicates
-r < R that its store holds, whatever their number (the column ``R`` of a row is the number of datasets it read);
-a design without a stored replicate has no row.
+needs) and returns the tables as frames; :func:`write_tables` writes them as plain CSV files (a table without a
+row with its header only); :func:`incomplete` lists the designs and cells whose replicates are not all stored.  A
+table is a function of the stored rows only: no dataset is generated here.  A design or a cell of the global-test
+design is summarised from the replicates r < R that its store holds, whatever their number (the column ``R`` of a
+row is the number of datasets it read); a design without a stored replicate has no row.
 
 Tables (long form: one row per cell and quantity; integer counts stand next to every rate):
 
@@ -35,7 +35,7 @@ Tables (long form: one row per cell and quantity; integer counts stand next to e
   wall time, in long form.
 * ``sim_leadlag_switch_inputs``, ``sim_leadlag_switch_pooled``, ``sim_leadlag_switch_paired``
   (``sim.leadlag_switch_inputs``): the counts that the rules of register entries 4 to 6 read.
-* ``sim_leadlag_tier2``: the rows of a Tier 2 design, written only when one is named.
+* ``sim_leadlag_tier2``: the rows of a Tier 2 design; it has rows only when one is named.
 
 Keys followed (``PRESPECIFIED`` of ``sagmb.common``): ``sim.leadlag_metrics`` (the metrics and the tables);
 ``sim.leadlag_mc_ci`` with ``shared.mc_interval`` (the dataset is the replicate; Clopper-Pearson for one test per
@@ -51,13 +51,29 @@ non-coverage and type-S rates); ``sim.leadlag_switch_inputs`` with entries 4 to 
 
 Readings, where the texts are silent:
 
-* Outside a switch table a failure (a status other than 'decided') is left out of the tests of a rate and
-  counted in ``n_failed``; ``n_decided`` counts the datasets with at least one decided test, ``n_untestable``
-  those without a test of the row, and the label wording 'at R = <R>' prints ``n_decided``.
+* Outside a switch table a failure (a status other than 'decided' and 'untestable') is left out of the tests of
+  a rate and counted in ``n_failed``; ``n_decided`` counts the datasets with at least one decided test,
+  ``n_untestable`` those with neither a test nor a failed test of the row, and the label wording 'at R = <R>'
+  prints ``n_decided``.  A row with the status 'untestable' (the method has no test or interval on the run by
+  its definition) is neither a test nor a failure: its dataset counts in ``n_untestable``.
+* A failed row is counted in ``n_failed`` of the table rows whose row filter it passes, and the filters differ.
+  The planned rows of a mode whose full-data run failed have no screen outcome and no ``reported`` flag (in a
+  mimic design also no truth columns), so they are failed tests of the rates over the pair set 'all' that need
+  neither (in the core layout every rate but those of theta_S and Delta_half; in a mimic design the rejection
+  of 0), and of no rate over the screened pair set, of theta_S or Delta_half or, in a mimic design, against a
+  truth: there the dataset counts in ``n_untestable``.  A failed block of one method in a run that has its
+  curves keeps these columns and is a failed test of every row of the method.  The diagnostics table counts
+  every row with a status other than 'decided' by method and status, whatever its columns.
 * In the switch tables a failed test is inside ``m`` and outside ``x``: a rule counts (x + n_failed) of m.  A
   dataset whose gene-split full-data run failed gives its delay-0 pairs, by design, as failed tests of the
   delay-0 pool (64, 8 per cell), and its delay-0 pairs with a pulse design TF as failed tests of the landmark
-  pool (32, 8 per pulse cell).
+  pool (32, 8 per pulse cell).  A decided pair of a pool without a truth to be judged against (its
+  ``not_covered`` is missing) is no test: it is outside ``m`` and counted in ``n_no_truth``.
+* The rows of ``sim_leadlag_mimic`` that mirror a cell of register entries 5 and 6 (the non-coverage in the
+  gene-split mode over the screened pairs, donor halves, donor-adjusted curves and the reference of the method,
+  of the pools and cells of ``sim_leadlag_switch_pooled``) count failed tests as the switch table does, the
+  tests of a failed run by design membership included: ``n_failed`` and ``n_untestable`` of such a row are those
+  of the switch table, while its rate stays the rate over the decided tests.
 * A Bradley label goes to the rejection rows of the null cells (M_ident, M_flat where its rates are sizes, the
   delay-0 links and M_unrel) for theta_P, theta_S, D and the statistic of M13; a coverage label, on the scale of
   the non-coverage, to the non-coverage rows.  Power, call rates, type-S rates and shares carry none.
@@ -176,12 +192,12 @@ COLUMNS = {
     SWITCH_INPUTS: ["entry", "cell_id", "role", "method", "window", "decision", "R", "n_decided", "n_untestable",
                     "n_failed", "n_events", "n_tests", "first_replicate", "last_replicate"],
     SWITCH_POOLED: ["entry", "cell_id", "role", "design", "window", "replicate", "x", "m", "n_not_estimable",
-                    "n_failed"],
+                    "n_failed", "n_no_truth"],
     SWITCH_PAIRED: ["cell", "replicate", "window", "decision", "failed"],
 }
 INTEGERS = ("R", "n_decided", "n_untestable", "n_failed", "n_events", "n_tests", "n_not_estimable", "n", "n_values",
-            "n_pred", "n_no_pred", "x", "m", "entry", "replicate", "decision", "failed", "first_replicate",
-            "last_replicate", "stored")
+            "n_pred", "n_no_pred", "x", "m", "n_no_truth", "entry", "replicate", "decision", "failed",
+            "first_replicate", "last_replicate", "stored")
 TEXT = ("design", "library", "profile", "mechanism", "mode", "method", "estimand", "side", "pair_set", "quantity",
         "kind", "class", "label", "cell", "pool", "curves", "halves", "reference", "claim", "item", "cell_id", "role")
 BOOLEANS = ("profile_dependent", "inside")
@@ -540,6 +556,9 @@ class _Pairs:
         self.size = len(f)
         self.rep = np.searchsorted(reps, f["replicate"].to_numpy())
         self.ok = (f["status"] == DECIDED).to_numpy() if self.size else np.zeros(0, dtype=bool)
+        # no test by the definition of the method: neither a test nor a failure
+        self.untestable = (f["status"] == UNTESTABLE).to_numpy() if self.size else np.zeros(0, dtype=bool)
+        self.failed = ~(self.ok | self.untestable)
         self.primary = self.num("primary_set") == 1
         self.first = self.eq("design_row", rmm.FIRST)
         self.methods = MIMIC_METHODS if self.mimic else dsg.CORE_METHODS
@@ -630,6 +649,30 @@ class _Pairs:
             cell = dsg.cell_id(mechanism, profile)
         return dsg.row_class(d, key["mode"], method, cell)
 
+    def rule_row(self, key: Mapping, quantity: str = "", reference: str = "") -> dsg.RuleRow | None:
+        """The cell of register entries 5 and 6 that a table row mirrors, None for any other row: the
+        non-coverage in the gene-split mode over the screened pairs, with donor-adjusted curves and the reference
+        of the method, of a named, veto or reported cell of the design (a cell of ``sim_leadlag_switch_pooled``:
+        the delay-0 pool and its 8 cells under M7; the landmark pool, its 4 pulse cells and its pairs with a
+        sigmoid design TF under M8)."""
+        if not (self.mimic and quantity == NON_COVERAGE and key["pair_set"] == SCREENED
+                and key["mode"] == dsg.GENE_SPLIT and reference in ("", rmm.REFERENCE)
+                and key["curves"] == rmm.ADJUSTED):
+            return None
+        pool, profile, mechanism, method = key["pool"], key["profile"], key["mechanism"], key["method"]
+        if pool == "all":
+            return None
+        if pool:
+            cell = cell_id(pool, profile, mechanism)
+        elif method == "M8" and profile == dsg.PROFILES[1] and mechanism in dsg.DELAY0:
+            cell = dsg.pool_id("landmark", profile, mechanism)
+        else:
+            cell = dsg.cell_id(mechanism, profile)
+        for row in dsg.rule_rows():
+            if row.entry != 4 and (row.design, row.method, row.cell) == (self.design.name, method, cell):
+                return row
+        return None
+
 
 def _groups(P: _Pairs, mask: np.ndarray, sets: Sequence[str] = PAIR_SETS,
             override: Mapping | None = None) -> Iterator[tuple[dict, np.ndarray]]:
@@ -703,29 +746,36 @@ def _rates(P: _Pairs, mask: np.ndarray, event, quantity: str, kind, *, level: fl
            reference: str | None = None, sets: Sequence[str] = PAIR_SETS, decided: bool = True,
            deciles: bool = False, blank: Sequence[str] = ()) -> list[dict]:
     """The rows of one rate: per group the events (``event`` = 1) among the tests (the decided rows with a 0/1
-    ``event``) of each dataset, pooled.  A row that is not decided is a failed test, left out and counted; with
-    ``decided=False`` the status is not read and a row is a test when it has an ``event``.  ``kind``: (text,
-    label kind) or a function of the key that gives them.  ``deciles``: the deciles of the p-values of the
-    tests, on the rows that carry a Bradley label.  In a core or one-factor design the rows of the two profiles
-    of a mechanism and their pooled row carry the profile rule of ``sim.leadlag_core``: the difference of the two
-    rates with its dataset-bootstrap interval, ``profile_dependent`` true when the interval leaves 0 out, and
-    then no label on the pooled row."""
+    ``event``) of each dataset, pooled.  A row that is neither decided nor 'untestable' is a failed test, left
+    out and counted; a row with the status 'untestable' is no test and no failure (a group of such rows alone
+    has a row without a rate); with ``decided=False`` the status is not read and a row is a test when it has an
+    ``event``.  A row that mirrors a cell of register entries 5 and 6 (``_Pairs.rule_row``) takes its failed
+    tests from :func:`pool_counts`, so that ``n_failed`` and ``n_untestable`` are those of the switch table (a
+    failed run counts by design membership).  ``kind``: (text, label kind) or a function of the key that gives
+    them.  ``deciles``: the deciles of the p-values of the tests, on the rows that carry a Bradley label.  In a
+    core or one-factor design the rows of the two profiles of a mechanism and their pooled row carry the profile
+    rule of ``sim.leadlag_core``: the difference of the two rates with its dataset-bootstrap interval,
+    ``profile_dependent`` true when the interval leaves 0 out, and then no label on the pooled row."""
     event = np.asarray(event, dtype=float)
     tested = np.isfinite(event) & (P.ok if decided else True)
-    failed = ~P.ok if decided else np.zeros(P.size, dtype=bool)
+    failed = P.failed if decided else np.zeros(P.size, dtype=bool)
+    idle = P.untestable if decided else np.zeros(P.size, dtype=bool)
     hit = tested & (event == 1)
     lost = tested & (P.num("estimable") == 0) if P.mimic else None
     p_value = P.num("p_value") if deciles else None
     rows: list[dict] = []
     tags: list[tuple] = []
     contrasts: dict[tuple, dict] = {}
-    for key, idx in _groups(P, mask & (tested | failed), sets):
+    for key, idx in _groups(P, mask & (tested | failed | idle), sets):
         n, r = P.datasets(idx), P.rep[idx]
         tags.append(_tag(*(key[k] for k in FACTORS), key["mechanism"], key["pair_set"]))
         x, m, f = _tally(r, n, hit[idx]), _tally(r, n, tested[idx]), _tally(r, n, failed[idx])
         text, label_kind = kind(P, key) if callable(kind) else kind
         row = P.ident(key, reference)
         row_class = P.row_class(key, quantity, row["reference"])
+        rule = P.rule_row(key, quantity, row["reference"])
+        if rule is not None:                            # a cell of entry 5 or 6: failures as the switch table
+            f = pool_counts(P, rule, key["Lambda"])["n_failed"]
         row |= {"quantity": quantity, "level": level, "kind": text, "class": row_class}
         row |= pooled_columns(x, m, f, P.mcboot(key))
         if lost is not None:
@@ -1255,13 +1305,16 @@ def _store_timing(base: Mapping, st: Store, reps: np.ndarray) -> list[dict]:
     return [row for row in rows if row["n"]]
 
 
-def diagnostics_rows(design, cell: str, R: int, records_: pd.DataFrame, other: pd.DataFrame) -> list[dict]:
+def diagnostics_rows(design, cell: str, R: int, records_: pd.DataFrame, other: pd.DataFrame,
+                     n_first: int | None = None) -> list[dict]:
     """The rows of ``sim_leadlag_diagnostics`` of a design (of a cell of the global-test design): per mode (and
     library) each per-dataset diagnostic summarised over datasets (``n`` with a value, mean, SD, minimum, median,
     maximum; a flag or share reads as its mean), the wall seconds of each block (``total``, ``hours``) and the
     failures by status.  ``records_``: the rows whose status is counted; ``other``: the rows that hold the
     diagnostics, in the layout of the design (core: one row per quantity, and ``timing`` rows; mimic: the
-    ``dataset`` rows; global test: the ``diagnostics`` and ``timing`` rows)."""
+    ``dataset`` rows; global test: the ``diagnostics`` and ``timing`` rows).  ``R`` is the number of datasets
+    read; ``n_first``: the datasets of the first-100 rule among them, which is the ``R`` of the rows of the
+    two-group placebo (only those datasets have it)."""
     d = dsg.design(design)
     base = {"design": d.name, "cell": cell}
     if not len(other) or "method" not in other.columns:
@@ -1292,6 +1345,10 @@ def diagnostics_rows(design, cell: str, R: int, records_: pd.DataFrame, other: p
         rows += _text_rows(base, other, "ordering_status", R)
     for frame_ in (records_, other):
         rows += _status_rows(base, frame_, R)
+    if n_first is not None:
+        for row in rows:
+            if row["mode"] == dsg.TWO_GROUP:
+                row["R"] = int(n_first)
     return rows
 
 
@@ -1323,11 +1380,13 @@ def switch_cell_id(row: dsg.RuleRow) -> str:
 def pool_counts(P: _Pairs, row: dsg.RuleRow, window: float) -> dict[str, np.ndarray]:
     """Per stored dataset of a mimic design the counts of a pooled cell of entry 5 or 6 at one window, in the
     gene-split mode on donor halves with the reference of the method: ``m`` the tests of the cell (the pairs of
-    the pool with a decision and the failed ones), ``x`` the events among those with a decision (the interval
-    does not hold the oriented truth; a pair that is not estimable counts), ``n_not_estimable`` and ``n_failed``.
-    The pool of entry 5: the screened delay-0 pairs (M7); of entry 6: those whose TF has an estimated
-    landmark-class curve (M8).  A dataset whose full-data run failed has no screen outcome: its delay-0 pairs
-    (entry 6: those with a pulse design TF) are failed tests of the cell."""
+    the pool with a decision and a truth, and the failed ones), ``x`` the events among those with a decision (the
+    interval does not hold the oriented truth; a pair that is not estimable counts), ``n_not_estimable``,
+    ``n_failed`` and ``n_no_truth``.  The pool of entry 5: the screened delay-0 pairs (M7); of entry 6: those
+    whose TF has an estimated landmark-class curve (M8).  A dataset whose full-data run failed has no screen
+    outcome: its delay-0 pairs (entry 6: those with a pulse design TF) are failed tests of the cell.  A decided
+    pair of the pool without a truth (its ``not_covered`` is missing, as where ``truth_defined`` is 0) cannot be
+    covered or not covered: it is no test, outside ``m``, and counted in ``n_no_truth``."""
     factors = dict(labels.parse_cell_id(row.cell))
     member = np.ones(P.size, dtype=bool)
     for name in ("mechanism", "profile"):
@@ -1340,17 +1399,19 @@ def pool_counts(P: _Pairs, row: dsg.RuleRow, window: float) -> dict[str, np.ndar
     no_run = here & P.eq("method", "M7") & ~P.ok & np.isnan(P.num("pool_delay0"))
     if row.entry == 6:
         no_run &= P.eq("profile", dsg.PROFILES[1])
-    ok, failed = in_pool & P.ok, (in_pool & ~P.ok) | no_run
+    judged = np.isfinite(P.num("not_covered"))
+    ok, failed = in_pool & P.ok & judged, (in_pool & ~P.ok) | no_run
     counts = {"x": ok & (P.num("not_covered") == 1), "m": ok | failed,
-              "n_not_estimable": ok & (P.num("estimable") == 0), "n_failed": failed}
+              "n_not_estimable": ok & (P.num("estimable") == 0), "n_failed": failed,
+              "n_no_truth": in_pool & P.ok & ~judged}
     return {name: _tally(P.rep, P.n, w).astype(np.int64) for name, w in counts.items()}
 
 
 def pooled_switch_rows(P: _Pairs) -> tuple[list[dict], list[dict]]:
     """The rows of ``sim_leadlag_switch_pooled`` and of ``sim_leadlag_switch_inputs`` that a mimic design gives
     (entries 5 and 6): per rule cell, stored dataset and window the counts of :func:`pool_counts` (every dataset
-    has a row), and per cell and window their sums with ``R`` datasets, ``n_decided`` those with m >= 1 and
-    ``n_untestable`` those with m = 0."""
+    has a row; ``n_no_truth`` is a column of the pooled table only), and per cell and window their sums with
+    ``R`` datasets, ``n_decided`` those with m >= 1 and ``n_untestable`` those with m = 0."""
     pooled, inputs = [], []
     for order, row in enumerate(dsg.rule_rows()):
         if row.entry == 4 or row.design != P.design.name or not P.n:
@@ -1481,7 +1542,7 @@ def build(root, designs=None) -> dict[str, pd.DataFrame]:
                 pooled, inputs = pooled_switch_rows(P)
                 rows[SWITCH_POOLED] += pooled
                 rows[SWITCH_INPUTS] += inputs
-            rows[DIAGNOSTICS] += diagnostics_rows(d, "", reps.size, P.f, other)
+            rows[DIAGNOSTICS] += diagnostics_rows(d, "", reps.size, P.f, other, P.n_first if P.mimic else None)
             rows[DIAGNOSTICS] += _store_timing({"design": d.name, "cell": ""}, st, reps)
             del P, pair, other
     _resamples.cache_clear()
@@ -1504,17 +1565,18 @@ def incomplete(built: Mapping[str, pd.DataFrame]) -> pd.DataFrame:
 
 
 def write_tables(root, out_dir=None, designs=None, *, built: Mapping[str, pd.DataFrame] | None = None) -> list[Path]:
-    """Write every table of :func:`build` that has a row as ``<name>.csv`` (canonical CSV) and return the paths
-    in the order of :data:`TABLES`.  The folder is ``out_dir``, else ``data/sagmb/tables`` for the default root
-    and ``<root>/tables`` for any other root (:func:`tables_dir`).  ``built``: the result of a :func:`build`
-    already made.  The frame ``incomplete`` is not a table and is not written; the outcomes of the rules are
-    written by ``sagmb.sim.leadlag.rules``."""
+    """Write every table of :func:`build` as ``<name>.csv`` (canonical CSV) and return the paths in the order of
+    :data:`TABLES`.  A table without a row is written with its header only, so that a file of an earlier call
+    never stays in place of a table that this call found empty.  The folder is ``out_dir``, else
+    ``data/sagmb/tables`` for the default root and ``<root>/tables`` for any other root (:func:`tables_dir`).
+    ``built``: the result of a :func:`build` already made.  The frame ``incomplete`` is not a table and is not
+    written; the outcomes of the rules are written by ``sagmb.sim.leadlag.rules``."""
     built = build(root, designs) if built is None else built
     folder = tables_dir(root, out_dir)
     written = []
     for name in TABLES:
         table = built.get(name)
-        if table is not None and len(table):
+        if table is not None:
             folder.mkdir(parents=True, exist_ok=True)
             written.append(folder / f"{name}.csv")
             table.to_csv(written[-1], index=False, lineterminator="\n")

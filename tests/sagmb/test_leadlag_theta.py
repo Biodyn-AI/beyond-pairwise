@@ -345,6 +345,39 @@ def test_peak_lag_tie_rule():
         th.peak_lag(np.zeros(11), 1.0, 0.10)
 
 
+def test_peak_lag_refuses_an_orientation_with_fewer_axes_than_the_correlations():
+    # 3 pairs x 3 draws: an orientation of shape (pairs,) would be paired with the draws by plain broadcasting
+    rho = rng("test.leadlag.theta.peak_axes").uniform(-1, 1, (11, 3, 3))
+    s = np.array([1.0, -1.0, -1.0])
+    with pytest.raises(ValueError, match="orientation"):
+        th.peak_lag(rho, s, 0.05)
+    with pytest.raises(ValueError, match="orientation"):
+        th.peak_lag(rho[:, :, :2], s, 0.05)                      # also where the numbers differ
+    with pytest.raises(ValueError, match="orientation"):
+        th.peak_lag(rho, np.ones((3, 2)), 0.05)                  # an axis of another length
+    with pytest.raises(ValueError, match="orientation"):
+        th.peak_lag(rho, np.ones((1, 3, 3)), 0.05)               # more axes than the correlations have
+    tau, edge = th.peak_lag(rho, s[:, None], 0.05)               # (pairs, 1): one orientation per pair
+    per_draw = th.peak_lag(rho, s[None, :], 0.05)[0]             # (1, draws): one per draw, what broadcasting took
+    for p in range(3):
+        for d in range(3):
+            one, flag = th.peak_lag(rho[:, p, d], s[p], 0.05)    # one value for a series of correlations
+            assert tau[p, d] == one and edge[p, d] == flag
+            assert per_draw[p, d] == th.peak_lag(rho[:, p, d], s[d], 0.05)[0]
+    assert not np.array_equal(per_draw, tau)                     # the two readings differ on these correlations
+    full = np.broadcast_to(s[:, None], (3, 3))
+    np.testing.assert_array_equal(th.peak_lag(rho, full, 0.05)[0], tau)
+    np.testing.assert_array_equal(th.peak_lag(rho, -1.0, 0.05)[0], th.peak_lag(-rho, 1.0, 0.05)[0])
+    # the caller of the module passes (pairs, draws): a batch of curves with one orientation per pair
+    m = smooth("test.leadlag.theta.peak_axes.curves", (4, 3))
+    ix, iy = np.array([0, 1, 2]), np.array([1, 2, 3])
+    given = {0.05: np.array([1.0, -1.0, -1.0])}
+    st = th.pair_statistics_windows(m, ix, iy, [0.05], s=given)[0.05]
+    for d in range(3):
+        one = th.pair_statistics_windows(m[:, :, d], ix, iy, [0.05], s=given)[0.05]
+        np.testing.assert_array_equal(st.peak_lag[:, d], one.peak_lag)
+
+
 # ----------------------------------------------------------------------------
 # Ties and the tie tolerance
 # ----------------------------------------------------------------------------

@@ -508,8 +508,10 @@ class Result:
 
 
 def _no_result(lam: float, statistic: str, unit: str) -> Result:
+    """The result of a test without a pair in its statistic.  For M10u (unit 'set') the centre is the mean of the
+    sets, which does not exist then: NaN, not the 0 of the permutations."""
     return Result(lam=lam, statistic=statistic, unit=unit, stat=float("nan"), p=float("nan"), draws=0, exceed=0,
-                  stopped=False, exact=False, null=np.zeros(0))
+                  stopped=False, exact=False, null=np.zeros(0), centre=float("nan") if unit == "set" else 0.0)
 
 
 def unit_table(con: Contributions, statistic: str = "T", unit: str = "gene") -> np.ndarray:

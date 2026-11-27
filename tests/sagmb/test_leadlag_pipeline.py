@@ -9,7 +9,8 @@
   a half's ordering against a direct call of the stage on the half's rows, unchanged when the other rows change;
 * the two-group ordering against the construction of the pseudotime stage with the same generator;
 * the statistics of a run against direct calls of ``curves`` and ``theta`` and against ``pseudotime.temporal_r2``;
-* the half-sample block against ``halfsample.infer`` on statistics computed by a loop written here;
+* the half-sample block against ``halfsample.infer`` on statistics computed by a loop written here; with an odd
+  number of donors (factors r_h other than 1) against V, the df and the interval written out here;
 * the reversal test of ``leadlag.direction_controls`` on fitted curves, unadjusted and donor-adjusted;
 * the design quantities against scipy and brute-force loops.
 
@@ -499,6 +500,80 @@ def test_m7_block_equals_halfsample_infer_on_a_loop(data):
     _check_inference(res_all.theta_s, hs.infer(full.stack("theta_s"), ts_all, np.ones(20), df))
     _same(res_all.theta_p.variance, res.theta_p.variance)
     assert res_all.theta_p.covers is None
+
+
+def test_m7_block_with_an_odd_number_of_donors_pairs_each_factor_with_its_half():
+    """``leadlag.m7``: 'for a donor half holding D_h of the D donors r_h = D_h/(D - D_h)'.  Seven donors of unequal
+    size, every balanced half (35 of three donors and their complements of four), and one gene expressed in one
+    donor only, so that a pair is undefined on the 35 halves without that donor.  V, the df and the interval are
+    written out here from the half estimates of a plain loop and the donors of each half."""
+    d = _dataset(n=420, n_donors=7, seed=5)
+    keep = (d["donor"] < 4) | (np.arange(420) % 2 == 0)                   # donors of 60 and of 30 cells
+    donor, tau = d["donor"][keep], d["tau"][keep]
+    X = pl.evaluation_expression(d["Y"][keep][:, N_O:], d["lib"][keep]).toarray().astype(float)
+    X[donor != 0, 9] = 0.0                                                # the target of pair 4: one donor only
+    assert np.bincount(donor).tolist() == [60] * 4 + [30] * 3 and (X[donor == 0, 9] > 0).any()
+    src = pl.OracleOrderings(tau)
+    full = pl.run_statistics(src.full(), donor, X, IX, IY)
+    halves = pl.donor_halves(donor, 100, np.random.default_rng(0))
+    assert len(halves) == 70 and hs.half_design_problems([h.donors for h in halves], range(7)) == []
+    # the factor of each half from its own donors: 3/4 for a half of three donors, 4/3 for its complement
+    r = np.array([len(h.donors) / (7 - len(h.donors)) for h in halves])
+    assert sorted(len(h.donors) for h in halves) == [3] * 35 + [4] * 35 and set(np.round(r, 9)) == {0.75, 1.333333333}
+    null_p = full.stack("theta_p") + np.where(np.arange(IX.size) % 2 == 0, 0.0, 10.0)[:, None]
+    res = pl.m7_block(X, donor, IX, IY, full, halves, src, null_theta_p=null_p)
+    _same(res.halves.r, r)
+    data7 = {"donor": donor, "X": X}
+    tp, ts, dh, _ = _loop(data7, halves, lambda h: _oracle_half(tau, h), full, full.landmark)
+    _same(res.halves.theta_p, tp)
+    with_donor = np.array([0 in h.donors for h in halves])
+    assert with_donor.sum() == 35 and sorted(np.round(r[with_donor], 9)) == [0.75] * 15 + [1.333333333] * 20
+    assert np.isnan(tp[~with_donor, 4]).all() and np.isfinite(tp[with_donor, 4]).all()   # pair 4: S' = 35 of 70
+    assert np.isfinite(np.delete(tp, 4, axis=1)).all()
+
+    def variance(theta_half, factors):                  # V = (1/S') sum_h r_h (theta_h - theta_bar)^2, pair by pair
+        out = np.full(theta_half.shape[1:], np.nan)
+        for index in np.ndindex(*out.shape):
+            values = theta_half[(slice(None),) + index]
+            finite = np.flatnonzero(np.isfinite(values))
+            if finite.size:
+                mean = values[finite].mean()
+                out[index] = sum(factors[k] * (values[k] - mean) ** 2 for k in finite) / finite.size
+        return out
+
+    counts = np.bincount(donor)
+    df = counts.sum() ** 2 / (counts ** 2).sum() - 1                      # D_Kish - 1 = 5.37, not D - 1 = 6
+    assert res.df["kish"] == pytest.approx(df, rel=1e-12) and 5.3 < df < 5.4 and res.df["donors"] == 6
+    crit = stats.t.ppf(0.975, df)
+    for inference, estimate, theta_half in ((res.theta_p, full.stack("theta_p"), tp),
+                                            (res.theta_s, np.where(full.landmark[:, None], full.stack("theta_s"),
+                                                                   np.nan), ts),
+                                            (res.delta_half, np.where(full.both_monotone, full.delta_half, np.nan),
+                                             dh)):
+        V = variance(theta_half, r)
+        got = np.asarray(inference.variance)
+        has = np.isfinite(V) & np.isfinite(estimate)
+        np.testing.assert_allclose(got[has], V[has], rtol=1e-11, atol=1e-18)
+        _same(inference.n_finite, np.isfinite(theta_half).sum(axis=0))
+        ok = has & np.asarray(inference.estimable)
+        ref = inference.ref()
+        np.testing.assert_allclose(ref.lower[ok], (estimate - crit * np.sqrt(V))[ok], rtol=1e-9, atol=1e-12)
+        np.testing.assert_allclose(ref.upper[ok], (estimate + crit * np.sqrt(V))[ok], rtol=1e-9, atol=1e-12)
+        np.testing.assert_allclose(ref.p[ok], 2 * stats.t.sf(np.abs(estimate[ok]) / np.sqrt(V[ok]), df), rtol=1e-8,
+                                   atol=1e-300)
+    V = variance(tp, r)
+    # a block that dropped the factors, or gave each half the factor of its complement, has another V
+    for wrong in (np.ones(70), r.reshape(35, 2)[:, ::-1].ravel()):
+        assert np.abs(variance(tp, wrong) / V - 1).min() > 1e-3
+    # the pair that is undefined on the halves without donor 0: S' = 35 < 0.9 S, not estimable, not covered
+    assert res.theta_p.n_finite[4].tolist() == [35] * 3 and not res.theta_p.estimable[4].any()
+    estimable = np.delete(np.arange(IX.size), 4)
+    assert res.theta_p.estimable[estimable].all() and (res.theta_p.n_finite[estimable] == 70).all()
+    ref = res.theta_p.ref()
+    assert np.isnan(ref.lower[4]).all() and not ref.covers[4].any() and np.isfinite(res.theta_p.variance[4]).all()
+    _same(ref.covers[estimable], np.repeat((np.arange(IX.size) % 2 == 0)[estimable, None], 3, axis=1))
+    _check_inference(res.theta_p, hs.infer(full.stack("theta_p"), tp, r, pl.reference_df(donor, full.u), null=null_p))
+    assert (res.n_halves, res.n_used, res.n_failed) == (70, 70, 0)
 
 
 def test_m7c_on_cell_halves_and_state_flags(data):

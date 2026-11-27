@@ -51,7 +51,10 @@ that intervals and the test of the truth are judged against (s_hat A*).  A flag 
 does not apply.  Status: ``decided`` for a row with a finite full-data estimate (also for a pair that is not
 estimable), ``not finite`` for a row without one, and ``failed: ordering`` or ``failed: <ErrorName>`` for every
 planned row of a run whose full-data ordering or curves failed, with the reason in ``note``.  A half whose own
-ordering fails stays among the S halves as an undefined half and nothing is raised for it.
+ordering fails stays among the S halves as an undefined half and nothing is raised for it.  The pseudo-state
+labels of a mode, and on the placebo also its orderings and its truths, are under the same guard: when one of them
+raises for the data, the planned rows of that mode (of the placebo: of both curve variants) carry the failure and
+the rows of the other modes are kept.
 
 Cost on two threads is dominated by the DPT of the halves (``sagmb.leadlag.pipeline``): 0.5 to 0.7 s per half of
 a dataset of 7,900 cells and 2.5 to 3.2 s per half at 31,779 cells; everything else is a few seconds.
@@ -701,7 +704,10 @@ def analyse_mode(out: _Rows, ctx: Context, data: Data, base: Sequence[Mapping], 
     planned += [("M6", "", FIRST), ("M3", "", FIRST)] if extras else []
     with out.timed(f"{mode}.ordering"):
         order, full, failure = full_run(source, data)
-    if full is None:
+    labels = None
+    if full is not None:                                # the labels of the half compositions: a data error there
+        labels, failure = _attempt("pseudo-states", lambda: pl.state_labels(data.root, data.terminal))
+    if labels is None:                                  # ... is a failure of the mode, as a failed run is
         rows = run_columns(base, mode, ADJUSTED, None)
         for method, kind, design_row in planned:
             out.lost(method, mode, rows, {"design_row": design_row, "halves": kind, "quantity": THETA_P}, windows,
@@ -713,7 +719,7 @@ def analyse_mode(out: _Rows, ctx: Context, data: Data, base: Sequence[Mapping], 
     rows = run_columns(base, mode, ADJUSTED, full)
     s_hat = full.stack("s")
     truth_p, truth_s, truth_d = theta_truth(data, s_hat, THETA_P), theta_truth(data, s_hat, THETA_S), delta_truth(data)
-    state, states = pl.state_labels(data.root, data.terminal)
+    state, states = labels
     k = data.truth.bandwidth_index(dsg.H)
     blocks: dict[str, pl.M7Result] = {}
     for kind, hv in halves.items():
@@ -790,26 +796,44 @@ def analyse_placebo(out: _Rows, ctx: Context, data: Data, base: Sequence[Mapping
                     halves: Mapping[str, Sequence[pl.Half]]) -> dict:
     """The two-group placebo of a dataset: one placebo ordering, the order within each group drawn again in
     every half, M3 and M7 (M7c on cell halves) with donor-adjusted and with unadjusted curves, each judged
-    against the truth of the placebo and against theta_expected.  Returns the columns of its dataset row."""
+    against the truth of the placebo and against theta_expected.  Returns the columns of its dataset row.
+
+    What every placebo row rests on (the pseudo-state labels, the placebo orderings of the dataset and of its
+    halves, the truth and theta_expected) is made first, each step under the failure guard of the rows: when one
+    raises for the data, every planned placebo row of both curve variants is written with the failure, the
+    dataset row of the placebo carries it, and the rows of the other modes are untouched."""
     st = data.streams
     windows = dsg.WINDOWS
     mode = dsg.TWO_GROUP
-    source = pl.TwoGroupOrderings(data.root)
-    state, states = pl.state_labels(data.root, data.terminal)
-    with out.timed(f"{mode}.orderings"):
-        order = source.full(common.rng(st.two_group()))
-        kept_full = _Kept(order)
-        kept = {kind: pl.half_orderings(source, hv, lambda kd, h: common.rng(st.two_group(kd, h)))
-                for kind, hv in halves.items()}
-    with out.timed(f"{mode}.truth"):
-        expected, observed = placebo_truths(ctx, data)
-    zero = np.zeros((len(base), len(windows)))
+    fixed = {"design_row": FIRST, "quantity": THETA_P}
+    planned = [(pl.METHOD_OF_KIND[kind], kind) for kind in halves] + [("M3", "")]
     cols_row = {"design": ctx.design.name, "design_row": FIRST, "mode": mode, "n_cells": float(data.n),
                 "n_reorder": float(ctx.n_reorder), "status": DECIDED}
+
+    def orderings():
+        source = pl.TwoGroupOrderings(data.root)
+        order = source.full(common.rng(st.two_group()))
+        return _Kept(order), {kind: pl.half_orderings(source, hv, lambda kd, h: common.rng(st.two_group(kd, h)))
+                              for kind, hv in halves.items()}
+
+    labels, failure = _attempt("pseudo-states", lambda: pl.state_labels(data.root, data.terminal))
+    made = truths = None
+    if failure is None:
+        with out.timed(f"{mode}.orderings"):
+            made, failure = _attempt("placebo orderings", orderings)
+    if failure is None:
+        with out.timed(f"{mode}.truth"):
+            truths, failure = _attempt("placebo truth", lambda: placebo_truths(ctx, data))
+    if failure is not None:
+        for curves in (ADJUSTED, UNADJUSTED):
+            rows = run_columns(base, mode, curves, None)
+            for method, kind in planned:
+                out.lost(method, f"{mode}.{curves}", rows, dict(fixed, halves=kind), windows, failure)
+        return dict(cols_row, status=failure[0], note=failure[1])
+    (state, states), (kept_full, kept), (expected, observed) = labels, made, truths
+    zero = np.zeros((len(base), len(windows)))
     for curves, adjust in ((ADJUSTED, True), (UNADJUSTED, False)):
         prefix = f"{mode}.{curves}"
-        fixed = {"design_row": FIRST, "quantity": THETA_P}
-        planned = [(pl.METHOD_OF_KIND[kind], kind) for kind in halves] + [("M3", "")]
         with out.timed(f"{mode}.full"):
             _, full, failure = full_run(kept_full, data, adjust=adjust)
         if full is None:

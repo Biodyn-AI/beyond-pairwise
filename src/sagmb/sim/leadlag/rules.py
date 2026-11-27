@@ -62,7 +62,9 @@ empty when failed) and ``failed`` (0 or 1), gene-split mode.  A row without a de
 ``sim_leadlag_switch_pooled`` (:data:`POOLED_COLUMNS`): one row per ``entry`` (5 or 6), ``cell_id``, ``role``,
 ``design``, ``window`` and ``replicate`` with ``x`` (the pairs with a decision that are not covered, a pair that
 is not estimable counted), ``m`` (the tests: pairs with a decision plus failed pairs), ``n_not_estimable`` and
-``n_failed``; a dataset without a test has a row with m = 0.
+``n_failed``; a dataset without a test has a row with m = 0.  The table also holds ``n_no_truth``, the decided
+pairs of the pool without a truth to be judged against: they are no tests, they are outside ``m``, and no rule
+reads the column.
 
 =====  ==========================================================  ========  ==================
 entry  cell_id                                                     role      design

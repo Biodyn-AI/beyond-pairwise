@@ -8,11 +8,12 @@
   second entry (asymmetries and orientations as arrays; the DiD truth with the dataset's orientations);
 * the gene-level permutation: E T* = 0 by enumeration of every assignment, the enumerated T* against the
   vectorised draws, the p-value against a brute-force count, the pair-level replacement;
-* the stopping rule against a direct transcription, each window on the same draws;
+* the stopping rule against a direct transcription, each window on the same draws; its level on a few hundred
+  exchangeable inputs made here, with a loose bound;
 * the sign flip of T under time reversal, exactly (``leadlag.direction_controls``);
 * the pigeonhole and target-only weights against an explicit resampling loop, the redraw of an empty resample,
   the pooled T and its interval;
-* M10u against a loop over sets and pairs; Holm against a hand computation;
+* M10u against a loop over sets and pairs, and without a pair in its statistic; Holm against a hand computation;
 * pairs without a control or a decoy, and pairs with an undefined value, leave the statistic and are counted;
 * a matching made by ``sagmb.leadlag.matching.match``, the column map and determinism given the generators.
 
@@ -419,6 +420,44 @@ def test_stopping_rule_against_a_direct_transcription():
     assert exact.exact and exact.draws == 384 and not exact.stopped and exact.p == exact.exceed / 384
 
 
+def test_the_stopping_test_holds_its_level_on_exchangeable_input():
+    """600 inputs in which a target and its controls are exchangeable: the oriented value of (TF, gene) is an
+    effect of the gene, shared by the pairs of a target, plus noise, and that of (decoy, gene) is noise.  The
+    gene-level permutation with Besag-Clifford stopping (M10 as the simulation runs it) rejects at about its
+    level; a permutation that replaces the members pair by pair, which these inputs do not support, does not."""
+    n_tf, n_target, n_inputs = 6, 12, 600
+    match = make_matching(tfs=list(range(n_tf)),
+                          decoys=[[10 + 3 * a + j for j in range(2 + a % 2)] for a in range(n_tf)],
+                          targets=[30 + g for g in range(n_target)],
+                          controls=[[50 + 3 * g + j for j in range(3)] for g in range(n_target)],
+                          pairs=[(a % n_tf, g) for g in range(n_target) for a in range(g, g + 1 + g % 3)])
+    lay = m10.layout(match)
+    assert lay.n_pairs == 24 and np.bincount(lay.pair_target).tolist() == [1, 2, 3] * 4      # in-degrees 1 to 3
+    assert np.prod(lay.target_sizes.astype(float)) > 1999                # too many assignments to enumerate
+    own = lay.combo[:, 0, :]
+    own = own[own >= 0]                                                  # the combinations (TF, member)
+    p_gene, p_pair, stopped = np.empty(n_inputs), np.empty(n_inputs), 0
+    for i in range(n_inputs):
+        g = rng(f"test.leadlag.m10.level.input{i:03d}")
+        effect = g.normal(0.0, 0.3, 100)                                 # one value per gene
+        a = g.normal(0.0, 0.1, lay.ix.size)
+        a[own] += effect[lay.iy[own]]
+        con = m10.from_asymmetry(lay, a, np.ones(lay.ix.size), 0.1)
+        res = m10.permutation_test(con, rng(f"test.leadlag.m10.level.perm{i:03d}"), ("T",), B=1999,
+                                   h=m10.H_STOP)[0.1]["T"]
+        assert not res.exact and res.draws <= 1999 and (res.exceed == m10.H_STOP) == res.stopped
+        assert res.p == (m10.H_STOP / res.draws if res.stopped else (1 + res.exceed) / 2000)
+        p_gene[i], stopped = res.p, stopped + res.stopped
+        p_pair[i] = m10.permutation_test(con, rng(f"test.leadlag.m10.level.pair{i:03d}"), ("T",), unit="pair",
+                                         B=1999, h=m10.H_STOP)[0.1]["T"].p
+    # level 0.05: Monte Carlo SE 0.009 at 600 inputs; the bounds are about 3.4 SE wide
+    assert 0.02 <= np.mean(p_gene <= 0.05) <= 0.08
+    assert 0.005 <= np.mean(p_gene <= 0.025) <= 0.05                     # the Holm level of the power rows
+    assert 0.45 <= p_gene.mean() <= 0.55 and stopped >= 0.95 * n_inputs  # near uniform; a null test stops early
+    assert np.abs(np.quantile(p_gene, [0.25, 0.5, 0.75]) - [0.25, 0.5, 0.75]).max() < 0.06
+    assert np.mean(p_pair <= 0.05) > 0.10                                # the inputs tell the two units apart
+
+
 # ----------------------------------------------------------------------------
 # M10u
 # ----------------------------------------------------------------------------
@@ -456,6 +495,24 @@ def test_m10u_against_a_loop_over_sets_and_pairs(decoy_term):
             assert r.stat == pytest.approx(con[lam].theta[:, 0].mean(), abs=1e-14)
     with pytest.raises(ValueError):
         m10.m10u(m, con, np.zeros(0, dtype=int), rng("test.m10.m10u"))
+
+
+def test_m10u_without_a_pair_has_no_centre():
+    match = fixture_matching()
+    m = smooth("test.m10.curves", N_GENES + 8)
+    pool = np.arange(N_GENES, N_GENES + 8)
+    con = m10.contributions(m, match, LAMS)
+    lay = con[0.1].layout
+    none = np.zeros(lay.n_pairs, dtype=bool)                             # a window that keeps no pair
+    empty = {0.1: m10.from_asymmetry(lay, con[0.1].a, con[0.1].s, 0.1, pairs=none), 0.2: con[0.2]}
+    res = m10.m10u(m, empty, pool, rng("test.m10.m10u"), 9)
+    gone, kept = res[0.1], res[0.2]
+    assert np.isnan(gone.stat) and np.isnan(gone.p) and gone.draws == 0 and gone.null.size == 0
+    assert np.isnan(gone.centre)                         # the mean of the sets does not exist: not the 0 of a test
+    assert np.isfinite(kept.centre) and kept.centre == pytest.approx(kept.null.mean())
+    # a permutation without a pair keeps the centre 0 that its deviations are taken from
+    perm = m10.permutation_test(empty, rng("test.m10.perm"), B=50)
+    assert np.isnan(perm[0.1]["T"].stat) and perm[0.1]["T"].centre == 0.0 and perm[0.2]["T"].centre == 0.0
 
 
 # ----------------------------------------------------------------------------

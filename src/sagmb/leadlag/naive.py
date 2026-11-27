@@ -31,9 +31,10 @@ is given the full data; a mapping ``{window: array (pairs,)}`` passes it in.
 * **M4** (:func:`m4`): circular shift of the target's lattice curve on the 2,000-point period by
   k ~ U{Lambda + 0.01, ..., 1 - Lambda - 0.01} in lattice steps; each window has its own draws.
 * **M5** (:func:`m5`): IAAFT surrogates of the target's lattice curve on the 2,000-point period (:func:`iaaft`):
-  from a random shuffle, 10 iterations of the spectrum step and the rank step; the rank step is last, so a
-  surrogate holds the values of the curve exactly.  It is the costly method: about 10 s for 88 pairs and
-  B = 200, against about 1 s for each of the others; ``max_iter`` trades time for the fit of the spectrum.
+  from a random shuffle, at most 100 iterations (``IAAFT_MAX_ITER``) of the spectrum step and the rank step; the
+  rank step is last, so a surrogate holds the values of the curve exactly.  It is the costly method: about 52 s
+  for 88 pairs and B = 200, against about 1 s for each of the others; ``max_iter`` trades time for the fit of the
+  spectrum.
 * **M5z** (:func:`m5z`): the zero-cross-phase surrogate of the two lattice curves (:func:`zero_phase_surrogates`).
 * **M6** (:func:`m6`): Poisson(1) cell weights with the ordering fixed; the percentile interval and the variance
   of theta_P (V_M6), and the same for theta_S and Delta_half.

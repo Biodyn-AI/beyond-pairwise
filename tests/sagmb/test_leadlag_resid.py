@@ -170,6 +170,25 @@ def test_m12_against_a_loop_over_donor_resamples():
     assert not np.allclose(rs.m12(run, X, IX, IY, lib, np.random.default_rng(13), B=B).draws, res.draws)
 
 
+def test_m12_with_fewer_than_two_donors_has_no_interval():
+    u, donor, lib, X = _data()
+    one = cv.Run(u, np.full(u.size, 7))                                        # every cell of one donor
+    assert one.donor_levels.size == 1 and not rs.m12_has_interval(one) and rs.M12_MIN_DONORS == 2
+    g = np.random.default_rng(12)
+    res = rs.m12(one, X, IX, IY, lib, g, B=30)
+    # the estimate is r_res of the data; a resample of one donor is the data, so there is no interval
+    assert np.allclose(res.estimate, rs.r_res(one, X, IX, IY, lib), atol=1e-13) and np.isfinite(res.estimate).all()
+    for name in ("lower", "upper", "variance"):
+        assert getattr(res, name).shape == (IX.size,) and np.isnan(getattr(res, name)).all(), name
+    assert res.n_draws.tolist() == [0] * IX.size and res.draws.shape == (IX.size, 30) and np.isnan(res.draws).all()
+    assert g.bit_generator.state == np.random.default_rng(12).bit_generator.state        # no draw was taken
+    # two donors are enough for an interval of positive width
+    two = cv.Run(u, np.where(donor < 10, 3, 20))
+    res = rs.m12(two, X, IX, IY, lib, np.random.default_rng(12), B=30)
+    assert rs.m12_has_interval(two) and np.isfinite(res.lower).all() and np.all(res.upper - res.lower > 0)
+    assert res.n_draws.tolist() == [30] * IX.size
+
+
 def test_strata_and_permutation_within_strata():
     u, donor, _, X = _data()
     run = cv.Run(u, donor)

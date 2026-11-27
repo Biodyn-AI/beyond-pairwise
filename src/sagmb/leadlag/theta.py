@@ -746,18 +746,27 @@ def orientation(rho0) -> np.ndarray:
 def peak_lag(rho_p: np.ndarray, s, lam: float) -> tuple[np.ndarray, np.ndarray]:
     """E3: tau_hat = argmax over T of s rho_P(tau), ties to the smallest |tau| and then to tau > 0.
 
-    ``rho_p`` (n_lags, ...) over the lags of ``window(lam)``; ``s`` broadcasts against the trailing axes.
+    ``rho_p`` (n_lags, ...) over the lags of ``window(lam)``; ``s``: one value, or an array with one axis for
+    each axis of ``rho_p`` after the lags, of the same length or of length 1 (for ``rho_p`` of shape (n_lags,
+    pairs, draws): (pairs, draws), or (pairs, 1) for one orientation per pair).  An array with fewer axes is
+    refused: numpy would pair an orientation of shape (pairs,) with the last axis, the draws, and give wrong
+    lags without an error whenever the two numbers are equal.
     Returns ``(tau_hat, at_boundary)``: the lag (NaN when any s rho_P(tau) is NaN) and whether |tau_hat| = Lambda.
     """
     win = window(lam)
     rho_p = np.asarray(rho_p, dtype=np.float64)
     if rho_p.shape[0] != win.n_lags:
         raise ValueError(f"rho_p has {rho_p.shape[0]} lags, the window {lam} has {win.n_lags}")
+    s = np.asarray(s, dtype=np.float64)
+    trailing = rho_p.shape[1:]
+    if s.ndim and (s.ndim != len(trailing) or any(k not in (1, n) for k, n in zip(s.shape, trailing))):
+        raise ValueError(f"the orientation needs one value or one axis per axis of rho_p after the lags (shape "
+                         f"{trailing}, an axis may have length 1), not the shape {s.shape}")
     order = np.empty(win.n_lags, dtype=np.int64)               # lag 0, +1, -1, +2, -2, ...
     order[0] = win.n_half
     order[1::2] = win.n_half + np.arange(1, win.n_half + 1)
     order[2::2] = win.n_half - np.arange(1, win.n_half + 1)
-    w = rho_p[order] * np.asarray(s, dtype=np.float64)
+    w = rho_p[order] * s
     bad = np.isnan(w).any(axis=0)
     step = win.lag_steps[order[np.argmax(w, axis=0)]]
     tau = np.where(bad, np.nan, step / 100.0)

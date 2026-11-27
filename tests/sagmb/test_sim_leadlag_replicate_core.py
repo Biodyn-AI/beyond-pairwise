@@ -624,6 +624,36 @@ def test_a_failure_of_a_method_gives_a_status_and_not_an_exception(core, core_ro
     pd.testing.assert_frame_equal(rest, before.loc[rest.index])                              # nothing else moved
 
 
+def test_m12_on_a_run_with_one_donor_is_untestable(core, core_rows, monkeypatch):
+    m12 = core_rows[core_rows["method"] == "M12"]                            # eight donors: an interval per pair
+    assert set(m12["status"]) == {rc.DECIDED} and set(m12["note"]) == {""} and (m12["n_draws"] == B).all()
+    dataset = rc.Context.dataset
+
+    def one_donor(self, r, timing=False):               # the same dataset with every cell in one donor
+        ds = dataset(self, r, timing)
+        return dataclasses.replace(ds, donor=np.zeros_like(ds.donor), donors=1)
+
+    monkeypatch.setattr(rc.Context, "dataset", one_donor)
+    rows = rc.analyse(core, 0, B=B, iaaft_iter=ITER)
+    assert list(rows.loc[rows["method"] != rc.TIMING, "unit"]) == list(
+        core_rows.loc[core_rows["method"] != rc.TIMING, "unit"])                         # the planned rows
+    m12 = rows[rows["method"] == "M12"]
+    # no donor-cluster bootstrap with one donor: the estimate, no interval, the status 'untestable' with its reason
+    assert len(m12) == 2 * 88 and set(m12["status"]) == {rc.UNTESTABLE} == {store.UNTESTABLE}
+    assert set(m12["note"]) == {rc.FEW_DONORS} and np.isfinite(m12["estimate"]).all() and (m12["n_draws"] == 0).all()
+    assert m12[["lower", "upper", "variance", "se"]].isna().all().all()
+    assert m12["decision"].isna().all() and m12["covers"].isna().all()
+    assert np.isfinite(m12["truth"]).all() and (m12["B"] == B).all()         # the truth and the factors stay
+    estimate = rows[(rows["method"] == rc.ESTIMATE) & (rows["quantity"] == rc.R_RES)]
+    key = ["mode", "pair"]
+    same(m12.sort_values(key)["estimate"], estimate.sort_values(key)["estimate"])       # r_res of the data
+    # no other row is untestable, and the other methods have their results on one donor
+    rest = rows[rows["method"] != "M12"]
+    assert not (rest["status"] == rc.UNTESTABLE).any() and not rest["note"].eq(rc.FEW_DONORS).any()
+    for name in ("M3", "M6", "M11"):
+        assert set(rest.loc[rest["method"] == name, "status"]) == {rc.DECIDED}, name
+
+
 def test_a_failed_ordering_a_gene_without_counts_and_an_error_of_the_code(ofat3, monkeypatch):
     base = rc.analyse(ofat3, 0, B=B)
     check_layout(base, ofat3.design, 0)

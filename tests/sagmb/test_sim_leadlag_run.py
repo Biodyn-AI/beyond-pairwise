@@ -12,9 +12,13 @@ the real modules.
   the machine is looked at before every dataset; the progress lines hold the store, the index and seconds only;
 * the restart of a long process: the decision as a function of the replicates run and of the peak memory, the end
   of ``run`` between two part files, and the replacement of the process by the command line;
-* ``calibrate``: the files in the order of their dependencies, an existing file kept, the line of a design;
+* ``calibrate``: the files in the order of their dependencies, an existing file kept, the line of a design, the
+  in-degree report of the global test beside its parameter file;
 * ``status`` and ``timing`` on hand-made stores; ``inputs --check`` on equal and on changed tables; ``tables`` and
-  ``rules`` with and without ``--partial``; the exit status of each command.
+  ``rules`` with and without ``--partial``: the outcomes of the rules wait for the designs that the rules read and
+  for nothing else; a selection of designs needs a folder of its own and writes no outcome (with stand-ins, and
+  with the real tables and rules modules on hand-made stores in a folder that already holds the tables and the
+  outcomes of all designs); the exit status of each command.
 
 Run: ``cd repo && python -m pytest -q tests/sagmb/test_sim_leadlag_run.py``
 """
@@ -39,6 +43,9 @@ from sagmb.sim.leadlag import design as D
 from sagmb.sim.leadlag import inputs as INP
 from sagmb.sim.leadlag import m10design, replicate_core, replicate_m10, replicate_mimic
 from sagmb.sim.leadlag import run as X
+from sagmb.sim.leadlag import tables as real_tables
+
+import test_sim_leadlag_tables as records  # noqa: E402  (tests/sagmb is on sys.path under pytest): hand-made records
 
 SYN = INP.synthetic()
 TIER1 = ("m10", "ofat1", "ofat2", "ofat3", "ofat4", "ofat5", "ofat6", "ofat7", "ofat8", "ofat9", "core",
@@ -379,9 +386,19 @@ def test_calibrate_builds_the_missing_files_once_and_keeps_an_existing_one(root,
         assert d.params == d.name or X.has_params(where, d.params)          # the file of its sets is there
         built.append(d.name)
         plant(where, d.name, seconds=1.5 * len(built))
+    reports: list = []
+
+    def write_indegree(where, inp):
+        assert inp is SYN and X.has_params(where, "m10")                    # after the parameter file
+        reports.append(Path(where))
+        X.indegree_file(where).write_text(f"report {len(reports)}\n")
+        return X.indegree_file(where)
+
     monkeypatch.setattr(X, "build_parameters", build)
+    monkeypatch.setattr(X, "write_indegree", write_indegree)
     assert cli(root, "calibrate", "--design", "ofat2", "fullmimic_B_plasma") == 0
     assert built == ["core", "ofat2", "mimic_B_plasma", "fullmimic_B_plasma"] and scratch.threads == 1
+    assert reports == []                                            # the global test is not among the designs
     said = capsys.readouterr().out.splitlines()
     assert said[0] == ("core: calibrated in 1.5 s; 40 sets calibrated under its law, 3 at a bound, 1 outside the "
                        "tolerance 0.002; 8 sets taken unchanged from core; largest error of detection 0.0200, of R2 "
@@ -397,6 +414,19 @@ def test_calibrate_builds_the_missing_files_once_and_keeps_an_existing_one(root,
     # Tier 1 without a name, Tier 2 only when named; the STOP file ends the command before the next file
     assert cli(root, "calibrate") == 0
     assert built[4:] == [n for n in D.TIER1 if n not in ("core", "ofat2", "mimic_B_plasma", "fullmimic_B_plasma")]
+    # the in-degree report of the global test: written once its parameter file is built, beside that file ...
+    report = root / "params" / "m10.indegree.csv"
+    assert X.indegree_file(root) == report and reports == [root] and report.read_text() == "report 1\n"
+    assert f"written: {report}" in capsys.readouterr().out.splitlines()
+    assert cli(root, "calibrate") == 0 and cli(root, "calibrate", "--design", "m10") == 0
+    assert len(reports) == 1 and len(built) == 14                   # ... kept while it exists ...
+    report.unlink()
+    assert cli(root, "calibrate", "--design", "core", "m10") == 0   # ... and written again when it is missing,
+    assert len(reports) == 2 and len(built) == 14 and report.read_text() == "report 2\n"       # the file kept
+    said = capsys.readouterr().out.splitlines()
+    assert said[-2:] == [f"written: {report}", "0 parameter files built"]
+    report.unlink()
+    assert cli(root, "calibrate", "--design", "core") == 0 and len(reports) == 2 and not report.exists()
     (root / X.STOP_FILE).touch()
     assert cli(root, "calibrate", "--tier", "2") == M.STOPPED and len(built) == 14
     (root / X.STOP_FILE).unlink()
@@ -419,8 +449,20 @@ def test_a_tiny_run_through_the_real_modules(root, capsys):
     summary = X.calibration_summary(record)
     assert summary["reused"] == SYN["B_plasma"].n_O and summary["calibrated"] == 12 + 80 + 20 + 3 * 12
     assert sorted(p.name for p in (root / "params").iterdir()) == [
-        f"{name}.{kind}" for name in ("core", "m10", "ofat3") for kind in ("json", "npz")]
+        "core.json", "core.npz", "m10.indegree.csv", "m10.json", "m10.npz", "ofat3.json", "ofat3.npz"]
+    # the in-degree report: the table of the design module for the graph of the parameter file, as plain CSV
+    assert said[3] == f"written: {X.indegree_file(root)}"
+    expected = m10design.in_degree_table(m10design.load(root).graph, SYN["B_plasma"])
+    report = pd.read_csv(X.indegree_file(root))
+    pd.testing.assert_frame_equal(report, expected, check_dtype=False)
+    assert report["n_graph"].sum() == SIZES.targets and report["n_reference"].sum() == SYN["B_plasma"].n_target
+    first = X.indegree_file(root).read_bytes()
     assert X.calibrate(root, designs, n_sets=2, sizes=SIZES).designs == []
+    assert X.indegree_file(root).read_bytes() == first
+    X.indegree_file(root).unlink()                                  # the parameter file exists, the report does not
+    assert X.calibrate(root, designs, n_sets=2, sizes=SIZES).designs == []
+    assert X.indegree_file(root).read_bytes() == first
+    assert X.copy_indegree(root, root / "tables", say=lambda _: None).read_bytes() == first
     ran = X.run(root, designs, limit=1)
     assert ran == X.Ran({**{f"sim.leadlag.m10.{c}": 1 for c in CELLS}, "sim.leadlag.ofat3": 1}, False, False)
     one_factor = X.records(root, block("ofat3")).read(columns=["replicate", "method", "design", "mode"])
@@ -601,38 +643,56 @@ def stand_ins(monkeypatch, lacking=()):
     return T, R
 
 
+REPORT = "sim_leadlag_m10_indegree.csv"
+RULE_BLOCKS = [b for b in D.blocks(1) if b.design in ("m10", "mimic_B_plasma", "fullmimic_B_plasma")]
+
+
+def plant_report(root) -> Path:
+    """An in-degree report written by hand beside the parameter file of the global test."""
+    path = X.indegree_file(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("in_degree,n_graph,share_graph,n_reference,share_reference\n1,2,1.0,5,0.5\n")
+    return path
+
+
 def test_tables_writes_the_tables_and_then_the_outcomes_of_the_rules_of_a_complete_run(root, tmp_path, monkeypatch,
                                                                                          capsys):
     T, R = stand_ins(monkeypatch)
     for b in D.blocks(1):
         stored(root, b, range(b.R), wall=None if b.design == "ofat9" else 1.0)
+    report = plant_report(root)
     out = tmp_path / "out"
     lines: list[str] = []
     made = X.tables(root, None, out, say=lines.append)
     assert T.seen == [("build", root, None), ("write", root, out, None, False)]    # the tables first: no outcomes yet
-    assert made.tables == [out / "sim_leadlag_core.csv"] and len(made.missing) == 0
+    assert made.tables == [out / "sim_leadlag_core.csv", out / REPORT] and len(made.missing) == 0
+    assert (out / REPORT).read_bytes() == report.read_bytes()       # the in-degree report, copied byte for byte
     assert sorted(made.outcomes) == [4, 5, 6]
     assert R.written == [(out / OUTCOMES, None)]
-    assert lines == [f"written: {out / 'sim_leadlag_core.csv'}",
+    assert lines == [f"written: {out / 'sim_leadlag_core.csv'}", f"written: {out / REPORT}",
                      "entry 4 (leadlag.lambda_rule): app.leadlag_lambda = 0.1 (unevaluable)",
                      "entry 5 (leadlag.m7_calls_rule): app.leadlag_m7_calls = descriptive (evaluated)",
                      "entry 6 (leadlag.theta_s_rule): tested (evaluated)", f"written: {out / OUTCOMES}"]
     # the timing file of every complete store, beside its records
     assert pd.read_csv(root / "core.timing.csv")["wall_seconds"].tolist() == [1.0] * 100
     assert len(pd.read_csv(root / "m10" / "H1_002.timing.csv")) == 200 and (root / "ofat9.timing.csv").exists()
-    assert cli(root, "tables", "--out-dir", str(out), "--design", "core", "m10") == 0
-    assert T.seen[-2:] == [("build", root, ["core", "m10"]), ("write", root, out, ["core", "m10"], True)]
-    assert "1 tables written; 0 designs or cells incomplete" in capsys.readouterr().out
+    # the Tier 1 designs, named by their tier or one by one, are no selection: the same call
+    assert cli(root, "tables", "--out-dir", str(out), "--tier", "1") == 0
+    assert cli(root, "tables", "--out-dir", str(out), "--design", *TIER1) == 0
+    assert T.seen[2:] == [("build", root, None), ("write", root, out, None, True)] * 2 and len(R.written) == 3
+    assert "2 tables written; 0 designs or cells incomplete" in capsys.readouterr().out
     # the rules alone read the stores; a root other than the default one gets its own tables folder
-    assert cli(root, "rules", "--out-dir", str(out)) == 0 and len(T.seen) == 4 and len(R.written) == 3
+    assert cli(root, "rules", "--out-dir", str(out)) == 0 and len(T.seen) == 6 and len(R.written) == 4
     assert cli(root, "tables") == 0 and T.seen[-1] == ("write", root, root / "tables", None, False)
-    assert sorted(p.name for p in (root / "tables").iterdir()) == ["sim_leadlag_core.csv", OUTCOMES]
+    assert sorted(p.name for p in (root / "tables").iterdir()) == ["sim_leadlag_core.csv", REPORT, OUTCOMES]
     assert f"written: {root / 'tables' / OUTCOMES}" in capsys.readouterr().out
 
 
-def test_an_incomplete_run_gets_its_tables_and_no_outcomes_of_the_rules_unless_partial(root, tmp_path, monkeypatch,
-                                                                                         capsys):
+def test_the_outcomes_of_the_rules_wait_for_the_designs_that_the_rules_read(root, tmp_path, monkeypatch, capsys):
+    assert [d.name for d in X.rule_designs()] == [n for n in D.DESIGNS if n in {b.design for b in RULE_BLOCKS}]
+    assert len(RULE_BLOCKS) == 8                                    # six cells of the global test and two designs
     lacking = [("mimic_B_plasma", "", "sim.leadlag.mimic_B_plasma", 249, 250),
+               ("ofat3", "", "sim.leadlag.ofat3", 99, 100),
                ("m10", "H1_002", "sim.leadlag.m10.H1_002", 0, 200)]
     T, R = stand_ins(monkeypatch, lacking)
     out = tmp_path / "out"
@@ -642,34 +702,183 @@ def test_an_incomplete_run_gets_its_tables_and_no_outcomes_of_the_rules_unless_p
     assert made.tables == [out / "sim_leadlag_core.csv"] and made.tables[0].exists()        # the tables are written
     assert made.missing["label"].tolist() == [row[2] for row in lacking]
     assert lines == ["incomplete: sim.leadlag.mimic_B_plasma (249 of 250 replicates stored)",
+                     "incomplete: sim.leadlag.ofat3 (99 of 100 replicates stored)",
                      "incomplete: sim.leadlag.m10.H1_002 (0 of 200 replicates stored)",
+                     f"not written: {out / REPORT} (no {X.indegree_file(root)}: the command 'calibrate' writes it)",
                      f"written: {out / 'sim_leadlag_core.csv'}",
-                     f"not written: {out / OUTCOMES} (2 designs or cells are short of their replicates; --partial "
-                     "writes it with a note in every row)"]
+                     f"not written: {out / OUTCOMES} (2 designs or cells that the rules read are short of their "
+                     "replicates; --partial writes it with a note in every row)"]
     assert cli(root, "tables", "--out-dir", str(out)) == M.INCOMPLETE == 4
     said = capsys.readouterr().out
-    assert "1 tables written; 2 designs or cells incomplete" in said and "entry 4" not in said
-    # --partial: the outcomes are written with a note for every row, and the command ends with 0
-    note = "written from an incomplete run: 2 designs or cells short of their replicates"
+    assert "1 tables written; 3 designs or cells incomplete" in said and "entry 4" not in said
+    # --partial: the outcomes are written with a note for every row, which counts the designs that the rules read
+    note = "written from an incomplete run: 2 designs or cells that the rules read are short of their replicates"
     assert cli(root, "tables", "--out-dir", str(out), "--partial") == 0 and R.written == [(out / OUTCOMES, note)]
     said = capsys.readouterr().out
     assert f"written: {out / OUTCOMES} ({note})" in said and "entry 6 (leadlag.theta_s_rule)" in said
     kept = (out / OUTCOMES).read_text()
     assert cli(root, "tables", "--out-dir", str(out)) == M.INCOMPLETE and (out / OUTCOMES).read_text() == kept
-    # the rules alone list the stores short of their R themselves: here every store of Tier 1, then of one design
-    assert X.short(root)["label"].tolist() == [b.label for b in D.blocks(1)]
+    # a design that no rule reads does not hold the outcomes back: they are written without a note, and the
+    # command still lists the design and ends with 4 unless --partial
+    T.lacking = [lacking[1]]
     capsys.readouterr()
-    assert cli(root, "rules", "--out-dir", str(out)) == M.INCOMPLETE and len(R.written) == 1
-    assert capsys.readouterr().out.count("incomplete: ") == 19
+    assert cli(root, "tables", "--out-dir", str(out)) == M.INCOMPLETE and R.written[-1] == (out / OUTCOMES, None)
+    said = capsys.readouterr().out
+    assert "incomplete: sim.leadlag.ofat3 (99 of 100 replicates stored)" in said and "not written" not in said.replace(
+        f"not written: {out / REPORT}", "")
+    assert f"written: {out / OUTCOMES}\n" in said and "1 tables written; 1 designs or cells incomplete" in said
+    assert cli(root, "tables", "--out-dir", str(out), "--partial") == 0 and R.written[-1] == (out / OUTCOMES, None)
+    # one cell of the global test short, everything else complete: no outcome
+    T.lacking = [lacking[2]]
+    n = len(R.written)
+    capsys.readouterr()
+    assert cli(root, "tables", "--out-dir", str(out)) == M.INCOMPLETE and len(R.written) == n
+    assert "(1 designs or cells that the rules read are short of their replicates;" in capsys.readouterr().out
+
+
+def test_the_rules_alone_judge_the_stores_of_the_designs_that_they_read(root, tmp_path, monkeypatch, capsys):
+    T, R = stand_ins(monkeypatch)
+    out = tmp_path / "out"
+    out.mkdir()
+    # nothing stored: every store of Tier 1 is listed, the eight that the rules read hold the outcomes back
+    assert X.short(root)["label"].tolist() == [b.label for b in D.blocks(1)]
+    assert cli(root, "rules", "--out-dir", str(out)) == M.INCOMPLETE and R.written == []
+    said = capsys.readouterr().out
+    assert said.count("incomplete: ") == 19 and "(8 designs or cells that the rules read are short" in said
     stored(root, block("ofat4"), range(99))
     assert X.short(root, ["ofat4", "core"]).values.tolist() == [["ofat4", "", "sim.leadlag.ofat4", 99, 100],
                                                                  ["core", "", "sim.leadlag.core", 0, 100]]
-    assert cli(root, "rules", "--out-dir", str(out), "--design", "ofat4", "--partial") == 0
-    assert R.written[1] == (out / OUTCOMES, "written from an incomplete run: 1 designs or cells short of their "
-                                            "replicates")
-    stored(root, block("ofat4"), [99])
-    assert cli(root, "rules", "--out-dir", str(out), "--design", "ofat4") == 0
-    assert R.written[2] == (out / OUTCOMES, None)
+    # the designs that the rules read complete but for one replicate of one cell: --partial, with the note
+    last = block("m10", "H1_010")
+    for b in RULE_BLOCKS:
+        stored(root, b, range(b.R - 1 if b.label == last.label else b.R))
+    assert cli(root, "rules", "--out-dir", str(out)) == M.INCOMPLETE and R.written == []
+    assert cli(root, "rules", "--out-dir", str(out), "--partial") == 0
+    assert R.written == [(out / OUTCOMES, "written from an incomplete run: 1 designs or cells that the rules read "
+                                          "are short of their replicates")]
+    # ... and complete: the outcomes are written without a note whatever else is stored; the other designs are
+    # still listed and still give the exit status 4 unless --partial
+    stored(root, last, [last.R - 1])
+    capsys.readouterr()
+    assert cli(root, "rules", "--out-dir", str(out)) == M.INCOMPLETE and R.written[-1] == (out / OUTCOMES, None)
+    said = capsys.readouterr().out
+    assert said.count("incomplete: ") == 11 and "incomplete: sim.leadlag.ofat4 (99 of 100" in said
+    assert "not written" not in said and f"written: {out / OUTCOMES}\n" in said
+    assert cli(root, "rules", "--out-dir", str(out), "--partial") == 0 and R.written[-1] == (out / OUTCOMES, None)
+    for b in D.blocks(1):
+        if b not in RULE_BLOCKS:
+            stored(root, b, range(99 if b.design == "ofat4" else 0, b.R))
+    assert cli(root, "rules", "--out-dir", str(out)) == 0 and len(R.written) == 4 and T.seen == []
+
+
+def test_a_selection_of_designs_needs_a_folder_of_its_own_and_writes_no_outcome(root, tmp_path, monkeypatch, capsys):
+    T, R = stand_ins(monkeypatch)
+    for b in D.blocks(1):
+        stored(root, b, range(b.R))
+    plant_report(root)
+    core, m10 = D.design("core"), D.design("m10")
+    # what a selection is: designs other than exactly the Tier 1 designs
+    assert X.is_selection([core]) and X.is_selection(D.designs(2)) and X.is_selection(D.designs())
+    assert X.is_selection(D.designs(1)[1:]) and X.is_selection(["core_n10000"])
+    assert not X.is_selection(None) and not X.is_selection(D.designs(1)) and not X.is_selection(list(D.TIER1)[::-1])
+    out, shared = tmp_path / "out", root / "tables"
+    # the tables of a selection never go to the tables folder of the root, nor to the committed tables folder
+    for folder in (None, shared, shared / ".." / "tables", common.TABLES):
+        with pytest.raises(ValueError, match="need a folder of their own"):
+            X.tables(root, [core], folder, say=lambda _: None)
+        with pytest.raises(ValueError, match="need a folder of their own"):
+            X.check_selection("tables", root, [core], folder)
+    with pytest.raises(ValueError, match="without a selection of designs"):
+        X.rules(root, [m10], out, say=lambda _: None)
+    X.check_selection("tables", root, None), X.check_selection("rules", root, D.designs(1))      # no selection
+    X.check_selection("tables", root, [core], out)
+    for args in (["tables", "--design", "core"], ["tables", "--tier", "2"], ["tables", "--design", "m10", "--partial"],
+                 ["tables", "--design", "core", "--out-dir", str(shared)],
+                 ["rules", "--design", "m10", "--out-dir", str(out)], ["rules", "--tier", "2", "--partial"]):
+        with pytest.raises(SystemExit) as stop:
+            M.main([args[0], "--root", str(root), *args[1:]])
+        assert stop.value.code == 2, args
+    err = capsys.readouterr().err
+    assert err.count("need a folder of their own (--out-dir)") == 4
+    assert err.count("written from a call without a selection of designs") == 2
+    assert T.seen == [] and R.written == [] and not shared.exists() and not out.exists()        # nothing was done
+    # in a folder of its own: the tables of the selection, the in-degree report with the global test, no outcome;
+    # an outcomes file that lies in the folder is left as it is
+    out.mkdir()
+    (out / OUTCOMES).write_text("kept\n")
+    lines: list[str] = []
+    made = X.tables(root, [m10, core], out, partial=True, say=lines.append)
+    assert T.seen == [("build", root, ["m10", "core"]), ("write", root, out, ["m10", "core"], True)]
+    assert made.outcomes is None and R.written == [] and (out / OUTCOMES).read_text() == "kept\n"
+    assert made.tables == [out / "sim_leadlag_core.csv", out / REPORT]
+    assert lines[-1] == "no outcome of a rule is written from a selection of designs (2 designs)"
+    assert cli(root, "tables", "--design", "core", "--out-dir", str(out)) == 0
+    assert T.seen[-1] == ("write", root, out, ["core"], True) and R.written == []
+    assert "1 tables written; 0 designs or cells incomplete" in capsys.readouterr().out      # no report without m10
+    # a selection short of its replicates: the exit status 4, 0 with --partial, and never an outcome
+    T.lacking = [("core_n10000", "", "sim.leadlag.core_n10000", 0, 50)]
+    assert cli(root, "tables", "--tier", "2", "--out-dir", str(out)) == M.INCOMPLETE
+    assert cli(root, "tables", "--tier", "2", "--out-dir", str(out), "--partial") == 0
+    assert R.written == [] and (out / OUTCOMES).read_text() == "kept\n"
+
+
+def test_a_selection_leaves_the_tables_and_the_outcomes_of_all_designs_as_they_are(root, tmp_path, capsys):
+    """The real tables and rules modules on hand-made stores: a folder that holds the tables and the outcomes of
+    all designs, then calls with a selection."""
+    mimic = records.mimic_rows("mimic_B_plasma", records.MIMIC_REPS, (D.ORACLE, D.GENE_SPLIT))
+    records.put(root, "mimic_B_plasma", None, [(records.MIMIC_REPS, mimic)])
+    full = [row for row in records.mimic_rows("fullmimic_B_plasma", (0, 1, 2), (D.GENE_SPLIT,), extras=False, seed=7)
+            if row["method"] in ("M7", replicate_mimic.DATASET)]
+    records.put(root, "fullmimic_B_plasma", None, [((0, 1, 2), full)])
+    for name, n, seed in (("H0_null", 6, 3), ("H1_0.02", 4, 4)):
+        records.put(root, "m10", name, [(tuple(range(n)), records.m10_rows(D.m10_cell(name), range(n), seed))])
+    mono = [{"replicate": r, "method": replicate_mimic.DATASET, "unit": D.ORACLE, "status": "decided",
+             "mode": D.ORACLE, "design": "mimic_mono_macro", "n_cells": 4700.0} for r in range(50)]
+    records.put(root, "mimic_mono_macro", None, [(tuple(range(50)), mono)])      # a design that no rule reads
+    plant_report(root)
+    shared, names = root / "tables", [f"{n}.csv" for n in real_tables.TABLES]
+    assert cli(root, "tables", "--partial") == 0
+    before = {p.name: p.read_bytes() for p in shared.iterdir()}
+    assert sorted(before) == sorted(names + [REPORT, OUTCOMES])
+    outcomes = pd.read_csv(shared / OUTCOMES)
+    note = "written from an incomplete run: 8 designs or cells that the rules read are short of their replicates"
+    assert len(outcomes) > 20 and outcomes["note"].str.endswith(note).all()
+    assert set(outcomes.loc[outcomes["entry"] == 5, "outcome"]) == {"evaluated"}
+    diagnostics = pd.read_csv(shared / f"{real_tables.DIAGNOSTICS}.csv")
+    assert set(diagnostics["design"]) == {"mimic_B_plasma", "fullmimic_B_plasma", "mimic_mono_macro", "m10"}
+    pooled = pd.read_csv(shared / f"{real_tables.SWITCH_POOLED}.csv")
+    assert set(pooled["design"]) == {"mimic_B_plasma", "fullmimic_B_plasma"}
+    capsys.readouterr()
+    # with a selection and no folder of its own, and for the rules with a selection: exit 2, and nothing changes
+    own = tmp_path / "own"
+    for args in (("tables", "--design", "mimic_mono_macro"), ("tables", "--design", "mimic_B_plasma", "--partial"),
+                 ("tables", "--design", "mimic_mono_macro", "--out-dir", str(shared)), ("tables", "--tier", "2"),
+                 ("rules", "--design", "mimic_mono_macro"), ("rules", "--design", "m10", "--partial"),
+                 ("rules", "--design", "mimic_mono_macro", "--out-dir", str(own))):
+        with pytest.raises(SystemExit) as stop:
+            cli(root, *args)
+        assert stop.value.code == 2, args
+    assert {p.name: p.read_bytes() for p in shared.iterdir()} == before and not own.exists()
+    capsys.readouterr()
+    # in a folder of its own: the rows of the selection, every other table with its header only, no outcome, and
+    # the folder of all designs as it was (the selection is complete: exit 0)
+    assert cli(root, "tables", "--design", "mimic_mono_macro", "--out-dir", str(own)) == 0
+    said = capsys.readouterr().out
+    assert "no outcome of a rule is written from a selection of designs (1 designs)" in said and "entry 4" not in said
+    assert sorted(p.name for p in own.iterdir()) == sorted(names)                # no outcomes, no in-degree report
+    assert set(pd.read_csv(own / f"{real_tables.DIAGNOSTICS}.csv")["design"]) == {"mimic_mono_macro"}
+    for name in (real_tables.SWITCH_INPUTS, real_tables.SWITCH_POOLED, real_tables.SWITCH_PAIRED, real_tables.MIMIC):
+        assert (own / f"{name}.csv").read_text() == ",".join(real_tables.COLUMNS[name]) + "\n"
+    assert {p.name: p.read_bytes() for p in shared.iterdir()} == before
+    assert cli(root, "tables", "--design", "m10", "mimic_B_plasma", "--out-dir", str(own), "--partial") == 0
+    assert sorted(p.name for p in own.iterdir()) == sorted(names + [REPORT])     # still no outcome
+    assert set(pd.read_csv(own / f"{real_tables.SWITCH_POOLED}.csv")["design"]) == {"mimic_B_plasma"}
+    assert {p.name: p.read_bytes() for p in shared.iterdir()} == before
+    # the rules alone: judged on the stores of the designs that they read, here short of their replicates
+    assert cli(root, "rules") == M.INCOMPLETE and {p.name: p.read_bytes() for p in shared.iterdir()} == before
+    assert "(8 designs or cells that the rules read are short of their replicates;" in capsys.readouterr().out
+    assert cli(root, "rules", "--partial") == 0
+    assert (shared / OUTCOMES).read_bytes() == before[OUTCOMES]                  # the same tables, the same outcomes
 
 
 # ----------------------------------------------------------------------------- arguments, exit status
