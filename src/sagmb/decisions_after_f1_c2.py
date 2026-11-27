@@ -1252,8 +1252,8 @@ DEVIATIONS = [
      "read before a design is complete rests on the order in which the commands are given, while the outcomes of the "
      "rules are held back by the commands; wall times of replicates are seen before a design is complete, and the "
      "manuscript states that enforcement by code stopped at F1; clause (vi) holds, no command running a replicate "
-     "index at or above R; the limit of shared.max_heavy_processes is kept by the operator, who starts two processes "
-     "at most; written before the C2 simulation run started"),
+     "index at or above R; the number of processes of the run is stated in row dev_c2_run_platforms; written before "
+     "the C2 simulation run started"),
     ("dev_c2_switch_outcomes", "module_design",
      "sim.switch_register (input_tables, companion_tables, r_check, outputs) with sim.switch_rules (v), "
      "sim.leadlag_switch_inputs, sim.leadlag_mc_ci, leadlag.lambda_rule, leadlag.m7_calls_rule and "
@@ -1373,6 +1373,28 @@ DEVIATIONS = [
      "a test and its tolerance: no estimate, simulated number or table changes; written before the C2 simulation run "
      "started"),
 ]
+
+# One row written after the run: where and with how many processes the designs ran
+AFTER_RUN = [
+    ("dev_c2_run_platforms", "module_design",
+     "sim.leadlag_compute, 'one heavy process (shared.max_heavy_processes, shared.threads_per_process)', and "
+     "shared.max_heavy_processes: the C2 run of 2026-11-27 used two machines. The six cells of the global test (3,855 "
+     "datasets) and the nine one-factor designs (900) ran on the development machine (macOS, arm64) in two processes "
+     "of two threads; the core (100), mimic_mono_macro (50), mimic_B_plasma (250) and fullmimic_B_plasma (100) ran on "
+     "a rented Linux machine (x86-64, 16 virtual cores) in seven processes of two threads, without the machine-load "
+     "guard, which reads macOS memory statistics. Both machines ran the code of one commit with Python 3.10 and the "
+     "same versions of numpy, scipy, pandas, pyarrow, numba, scanpy, anndata and scikit-learn; the parameter files "
+     "were calibrated once on the development machine and copied, the pinned inputs passed the hash check of their "
+     "reader on both, and the C2 tests passed on both before the run. No design is split between the machines. The "
+     "records of the rented machine (its environment, package list, logs and the hashes of the parameter files) are "
+     "kept with the simulation outputs.",
+     "where a design ran: every dataset is generated and analysed on one machine, and no statistic or rule is "
+     "changed; a dataset regenerated on another platform need not be bit-identical, because the numerical libraries "
+     "differ, so the tables of the core and of the three mimic designs are reproduced exactly only on a platform of "
+     "the kind they ran on; the rules read the global test from one machine and the mimic designs from the other; "
+     "written after the C2 simulation run"),
+]
+DEVIATIONS = DEVIATIONS + AFTER_RUN
 
 
 def rows() -> list[dict]:

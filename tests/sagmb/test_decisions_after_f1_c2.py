@@ -22,6 +22,8 @@ from test_decisions_after_f1_c3 import WORKING_PATTERNS as C3_WORKING_PATTERNS  
 
 ROWS = c2.rows()
 BEFORE = "written before the C2 simulation run started"
+AFTER = "written after the C2 simulation run"
+AFTER_RUN = {"dev_c2_run_platforms"}                    # the one row written after the run
 # Working ids, roles and file names of the build of the code, which stay out of a public row: those of C3 and the
 # entry ids of the working notes of C2
 WORKING_PATTERNS = C3_WORKING_PATTERNS + [r"\b(?:HS|RL|LR)-\d+\b", r"\bSW-R\d+", r"\bbuild spec\b", r"\bdigest\b",
@@ -63,7 +65,7 @@ def test_rows_validate_and_are_dated_before_the_run():
     assert c2.DATE == "2026-11-27"
     assert set(df["date"]) == {c2.DATE} and set(df["status"]) == {"module_design"}
     for r in ROWS:
-        assert r["note"].endswith(BEFORE), r["id"]
+        assert r["note"].endswith(AFTER if r["id"] in AFTER_RUN else BEFORE), r["id"]
         assert r["item"] == r["item"].strip() and r["note"] == r["note"].strip() and "  " not in _text(r), r["id"]
 
 

@@ -84,6 +84,21 @@ src/sagmb/
   sim/motifs/replicate.py, tables.py   the method list of each arm on one replicate; the summary tables
   sim/motifs/rules.py  the three C3 switching rules and the coverage flag as functions of the simulation tables
   sim/motifs/run.py, __main__.py   command line of the C3 simulation
+  leadlag/streams.py   C2: labels of the application draws
+  leadlag/curves.py    C2: gene curves on the lattice with donor effects, R2_t, class, half-rise position, screen
+  leadlag/theta.py     C2: grid and lags of each window, theta_P, theta_S, orientation, peak lag, Delta_half
+  leadlag/halfsample.py   C2: half-sample inference M7, M7c, M8, M9 as pure functions; BH calls
+  leadlag/matching.py, m10.py   C2: matched controls and decoys; the global test with its comparators and intervals
+  leadlag/naive.py, resid.py   C2: M1 to M6 and M13; the residual correlation with M12 and the surrogate M11
+  leadlag/size_formula.py   C2: size-distortion formula of the shuffle test
+  leadlag/pipeline.py  C2: orderings, donor and cell halves, pair statistics and the half-sample block of one run
+  sim/leadlag/design.py, inputs.py   the designs of the C2 simulation; its inputs and derived scalars
+  sim/leadlag/shapes.py, expect.py   gene shapes and mechanisms; exact expectations and calibration
+  sim/leadlag/dgp.py, truth.py   cells, libraries, parameter pools and counts; truths of genes and pairs
+  sim/leadlag/m10design.py   the design of the global test: graph, pools, cells
+  sim/leadlag/replicate_core.py, replicate_mimic.py, replicate_m10.py   the analysis of one dataset as record rows
+  sim/leadlag/tables.py, rules.py   summary and switch tables; the three C2 switching rules
+  sim/leadlag/run.py, __main__.py   command line of the C2 simulation
   sim/intervals.py     Monte Carlo intervals of shared.mc_interval, its count tables, half-up decimal rounding
   sim/c4_model.py      C4 operating-characteristic model shared by register entries 10-13 of sim.switch_register
   sim/design_thresholds.py design-threshold checks of sim.replicate_policy (D)
@@ -981,6 +996,30 @@ The stored tables come from the complete run (1,490 Tier 1 and 450 Tier 2 datase
 `sim_motifs_diagnostics.csv`. The outcomes of the three C3 switching rules and of the coverage flag are in
 `sim_motifs_switch_outcomes.csv`, with their inputs in `sim_motifs_switch_inputs.csv`,
 `sim_motifs_switch_a4_labels.csv` and `sim_motifs_switch_vs.csv`.
+
+The C2 simulation (keys `sim.leadlag_*`; outputs under `../outputs/sagmb/sim/leadlag/`, summary tables
+`data/sagmb/tables/sim_leadlag_*.csv`). The decision rows whose ids begin `int_c2_` and `dev_c2_` state how the
+code reads the keys and where it departs from them (the plasmode spike-ins and the count-split designs are not
+part of this round). Every command can be given again after an interruption.
+
+```bash
+cd repo && export PYTHONPATH=src
+python -m sagmb.sim.leadlag inputs               # the table of derived design scalars (inputs --check compares)
+python -m sagmb.sim.leadlag calibrate            # parameter files of every Tier 1 design, once, before the shards
+python -m sagmb.sim.leadlag run --shard 0/2      # first process (--design NAME ... selects designs)
+python -m sagmb.sim.leadlag run --shard 1/2      # second process
+python -m sagmb.sim.leadlag status               # at any time
+python -m sagmb.sim.leadlag timing               # recorded cost per design against the plan's figure
+python -m sagmb.sim.leadlag tables               # tables, then the three rules (exit status 4 while incomplete)
+python -m sagmb.sim.leadlag rules                # the rules alone, from the switch tables
+```
+
+`run --limit N` stores only the first N replicates of each selected design, and `--root <folder>/sim/leadlag`
+keeps a trial run with its parameter files and tables in a folder of its own. `tables` with a selection of
+designs needs `--out-dir` and writes no rule outcome; the outcomes wait for the designs that the rules read (the
+six cells of the global test and the two B cell to plasma mimic designs). A file `STOP` in the root ends `run`
+after the replicate in hand. A long process replaces itself with a fresh one from time to time to bound its
+memory. Tests of the C2 code (part of the default run): `python -m pytest -q tests/sagmb -k "leadlag"`.
 
 The reference values of the stage-2 tests come from the R package clubSandwich
 (`tests/sagmb/fixtures/cond_stage2/make_fixtures.R` writes `clubsandwich_cr2.json`; the tests read the JSON and
