@@ -1,0 +1,14 @@
+quantity,candidate,cell,n,x,value,lo,hi,label,status
+orth_rate,,"arm=A,rho=0.2,rel_x=0.25,rel_y=0.25,omega=0",1000,16,0.016,0.00917231926922208,0.02585324908137346,,complete
+claim_band_eq_rate,0.1,,3000,14,0.004666666666666667,0.0025535874692573994,0.007817489561738432,conservative,complete
+claim_band_eq_rate,0.15,,3000,14,0.004666666666666667,0.0025535874692573994,0.007817489561738432,conservative,complete
+claim_band_eq_rate,0.25,,3000,14,0.004666666666666667,0.0025535874692573994,0.007817489561738432,conservative,complete
+claim_band_eq_rate,0.5,,1189,5,0.004205214465937763,0.0013653978793490987,0.009791546051217948,conservative,complete
+claim_band_eq_rate,0.8,,149,1,0.006711409395973154,0.0001699037391158298,0.03682493437088446,not resolved at R = 149,complete
+bias_max_hi,0.1,"arm=A,rho=0,rel_x=0.1,rel_y=0.1,omega=0.3",60,,0.12666727535285047,,,,complete
+bias_max_hi,0.15,"arm=A,rho=0.5,rel_x=0.15,rel_y=0.15,omega=0",247,,0.04946643723898943,,,,complete
+bias_max_hi,0.25,"arm=A,rho=0,rel_x=0.25,rel_y=0.25,omega=0.3",272,,0.0420600922399576,,,,complete
+bias_max_hi,0.5,"arm=F,rho=0,rel_x=0.5,rel_y=0.5",122,,0.020261985803717898,,,,complete
+bias_max_hi,0.8,"arm=A,rho=0.5,rel_x=0.8,rel_y=0.8,omega=0",151,,0.012130109399418417,,,,complete
+shared_rel_diff,,,6,,0.18141701683555234,0.18070102757147422,0.18213300609963046,,complete
+shared_rho_diff,,,2,,-0.09738250300113885,-0.10096162727476916,-0.09380337872750853,,complete

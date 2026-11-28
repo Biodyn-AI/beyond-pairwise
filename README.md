@@ -1021,6 +1021,41 @@ six cells of the global test and the two B cell to plasma mimic designs). A file
 after the replicate in hand. A long process replaces itself with a fresh one from time to time to bound its
 memory. Tests of the C2 code (part of the default run): `python -m pytest -q tests/sagmb -k "leadlag"`.
 
+The C4 simulation (keys `sim.assoc_*` and the four rule keys `assoc.reliability_floor_rule`,
+`assoc.m_latent_rule`, `assoc.kappa_se_rule`, `assoc.partial_rule`; estimators in `src/sagmb/assoc/`, simulator
+in `src/sagmb/sim/assoc/`; outputs under `../outputs/sagmb/sim/assoc/`, summary tables
+`data/sagmb/tables/sim_assoc_*.csv`). It is built on the edge set E4 of the stored one-gene lists (9,399 edges at
+the donor threshold of the first component) with the 20 analysis donors and their 50 donor-half splits; the
+decision rows whose ids begin `int_c4_` and `dev_c4_` state how the code reads the keys and where it departs from
+them (the application-stage parts of the keys are not part of this round). Every command can be given again after
+an interruption.
+
+```bash
+cd repo && export PYTHONPATH=src
+python -m sagmb.sim.assoc inputs                 # sim_assoc_structure.csv from the design files (--check compares)
+python -m sagmb.sim.assoc calibrate              # error scales of every cell and the arm-H constants, once
+python -m sagmb.sim.assoc run --shard 0/2        # first process (--arm A ... or --cell <cell id> ... selects)
+python -m sagmb.sim.assoc run --shard 1/2        # second process
+python -m sagmb.sim.assoc status                 # at any time: replicates and rows by status word
+python -m sagmb.sim.assoc timing                 # recorded cost per arm
+python -m sagmb.sim.assoc tables                 # tables, then rules 10 to 13 (exit status 4 while incomplete)
+python -m sagmb.sim.assoc rules                  # the rules alone, from the companion table
+```
+
+`run --limit N` stores only the first N replicates of each selected cell, and `--root <folder>/sim/assoc` keeps a
+trial run with its calibration and tables in a folder of its own. `tables` with a selection of cells needs
+`--out-dir` and writes no rule outcome; the rules refuse a companion table that misses a replicate of a cell. A
+file `STOP` in the root ends `run` after the replicate in hand. Tests of the C4 code (part of the default run):
+`python -m pytest -q tests/sagmb -k "assoc"`.
+
+The stored tables come from the complete run (81,300 replicates in 129 cells, 10.45 process-hours; 31 rows without
+a finite estimate, all of the method-of-moments comparator at reliability 0.10): `sim_assoc_metrics.csv` (bias,
+error, coverage, claim rates, assessability by floor candidate, pilot quantities, bootstrap widths and
+reliabilities, power), `sim_assoc_summary.csv` (the quantities the paper reads), `sim_assoc_calibration.csv` (the
+calibrated error scales and the arm-H constants), `sim_assoc_structure.csv` (the design scalars of the structure).
+The outcomes of rules 10 to 13 are in `sim_assoc_switch_outcomes.csv`, with their inputs in
+`sim_assoc_switch_inputs.csv` and the companion table `sim_assoc_replicates.csv`.
+
 The reference values of the stage-2 tests come from the R package clubSandwich
 (`tests/sagmb/fixtures/cond_stage2/make_fixtures.R` writes `clubsandwich_cr2.json`; the tests read the JSON and
 need no R).
