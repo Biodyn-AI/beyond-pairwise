@@ -1,0 +1,917 @@
+quantity,J,subset,index,value,derivation
+j_star,,,,5,J_min outcome of the first component's simulation (entry 1 of sim_cond_switch_outcomes.csv)
+J_main,,,,5,"J of the main structure: J*, or 5 when |E4(J*)| < 500"
+n_eref_pairs,,,,17110,E_ref pairs of the stored membership list
+n_e1_pairs,5,,,12638,E_ref pairs with at least 2 states in which at least J donors have a passing label block
+n_e1_tfs,5,,,380,distinct TFs of E1
+n_e1_targets,5,,,2829,distinct targets of E1
+n_e1_pairs,8,,,12597,E_ref pairs with at least 2 states in which at least J donors have a passing label block
+n_e1_tfs,8,,,379,distinct TFs of E1
+n_e1_targets,8,,,2820,distinct targets of E1
+n_e1_pairs,12,,,11290,E_ref pairs with at least 2 states in which at least J donors have a passing label block
+n_e1_tfs,12,,,354,distinct TFs of E1
+n_e1_targets,12,,,2591,distinct targets of E1
+n_e1_pairs,16,,,6222,E_ref pairs with at least 2 states in which at least J donors have a passing label block
+n_e1_tfs,16,,,240,distinct TFs of E1
+n_e1_targets,16,,,1639,distinct targets of E1
+screen_n_tf_detected,,B_plasma,,598,listed TFs among the evaluation genes of the lineage with n_nonzero x 10 >= n_cells
+screen_n_tf_kept,,B_plasma,,405,... of them with R2_t >= 0.01
+screen_n_gene_detected,,B_plasma,,5115,evaluation genes of the lineage with n_nonzero x 10 >= n_cells
+screen_n_gene_kept,,B_plasma,,3871,... of them with R2_t >= 0.01
+n_e2_pairs,,B_plasma,,6156,E_ref pairs whose two genes pass the screen of the lineage (its E2); any_lineage: of at least one primary lineage; both_lineages: of both
+n_e2_tfs,,B_plasma,,234,distinct TFs of the E2 of the lineage
+n_e2_targets,,B_plasma,,1709,distinct targets of the E2 of the lineage
+screen_n_tf_detected,,mono_macro,,622,listed TFs among the evaluation genes of the lineage with n_nonzero x 10 >= n_cells
+screen_n_tf_kept,,mono_macro,,422,... of them with R2_t >= 0.01
+screen_n_gene_detected,,mono_macro,,5594,evaluation genes of the lineage with n_nonzero x 10 >= n_cells
+screen_n_gene_kept,,mono_macro,,4146,... of them with R2_t >= 0.01
+n_e2_pairs,,mono_macro,,8018,E_ref pairs whose two genes pass the screen of the lineage (its E2); any_lineage: of at least one primary lineage; both_lineages: of both
+n_e2_tfs,,mono_macro,,260,distinct TFs of the E2 of the lineage
+n_e2_targets,,mono_macro,,1819,distinct targets of the E2 of the lineage
+n_e2_pairs,,any_lineage,,10266,E_ref pairs whose two genes pass the screen of the lineage (its E2); any_lineage: of at least one primary lineage; both_lineages: of both
+n_e2_pairs,,both_lineages,,3908,E_ref pairs whose two genes pass the screen of the lineage (its E2); any_lineage: of at least one primary lineage; both_lineages: of both
+n_e4_pairs,5,,,9399,|E4(J)| = E1(J) pairs in the E2 of a primary lineage
+n_e4_pairs,8,,,9390,|E4(J)| = E1(J) pairs in the E2 of a primary lineage
+n_e4_pairs,12,,,8655,|E4(J)| = E1(J) pairs in the E2 of a primary lineage
+n_e4_pairs,16,,,5119,|E4(J)| = E1(J) pairs in the E2 of a primary lineage
+n_edges,5,all,,9399,edges of E4(J) in the lineage-set class
+n_tfs,5,all,,311,distinct TFs of those edges
+n_targets,5,all,,2253,distinct targets of those edges
+P_T,5,all,,1466024,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,5,all,,134388,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,5,all,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,all,q25,3.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,all,median,10.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,all,q75,31.5,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,all,q90,63.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,all,max,585.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,all,mean,30.221864951768488,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,5,all,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,all,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,all,median,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,all,q75,4.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,all,q90,9.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,all,max,114.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,all,mean,4.171770972037284,edges per target among those edges (quantiles linear between order statistics)
+n_edges,5,one_lineage,,5499,edges of E4(J) in the lineage-set class
+n_tfs,5,one_lineage,,288,distinct TFs of those edges
+n_targets,5,one_lineage,,1731,distinct targets of those edges
+P_T,5,one_lineage,,479606,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,5,one_lineage,,50868,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,5,one_lineage,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,one_lineage,q25,2.75,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,one_lineage,median,7.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,one_lineage,q75,21.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,one_lineage,q90,44.900000000000034,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,one_lineage,max,379.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,one_lineage,mean,19.09375,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,5,one_lineage,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,one_lineage,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,one_lineage,median,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,one_lineage,q75,3.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,one_lineage,q90,7.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,one_lineage,max,56.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,one_lineage,mean,3.1767764298093586,edges per target among those edges (quantiles linear between order statistics)
+n_edges,5,both_lineages,,3900,edges of E4(J) in the lineage-set class
+n_tfs,5,both_lineages,,165,distinct TFs of those edges
+n_targets,5,both_lineages,,1098,distinct targets of those edges
+P_T,5,both_lineages,,408416,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,5,both_lineages,,38924,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,5,both_lineages,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,both_lineages,q25,3.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,both_lineages,median,9.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,both_lineages,q75,23.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,both_lineages,q90,58.39999999999995,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,both_lineages,max,324.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,both_lineages,mean,23.636363636363637,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,5,both_lineages,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,both_lineages,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,both_lineages,median,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,both_lineages,q75,4.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,both_lineages,q90,8.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,both_lineages,max,69.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,both_lineages,mean,3.551912568306011,edges per target among those edges (quantiles linear between order statistics)
+n_edges,5,B_plasma_only,,1891,edges of E4(J) in the lineage-set class
+n_tfs,5,B_plasma_only,,178,distinct TFs of those edges
+n_targets,5,B_plasma_only,,919,distinct targets of those edges
+P_T,5,B_plasma_only,,194610,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,5,B_plasma_only,,9730,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,5,B_plasma_only,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,B_plasma_only,q25,1.25,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,B_plasma_only,median,3.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,B_plasma_only,q75,8.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,B_plasma_only,q90,21.600000000000023,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,B_plasma_only,max,379.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,B_plasma_only,mean,10.623595505617978,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,5,B_plasma_only,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,B_plasma_only,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,B_plasma_only,median,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,B_plasma_only,q75,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,B_plasma_only,q90,4.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,B_plasma_only,max,47.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,B_plasma_only,mean,2.057671381936888,edges per target among those edges (quantiles linear between order statistics)
+n_edges,5,mono_macro_only,,3608,edges of E4(J) in the lineage-set class
+n_tfs,5,mono_macro_only,,224,distinct TFs of those edges
+n_targets,5,mono_macro_only,,1073,distinct targets of those edges
+P_T,5,mono_macro_only,,192764,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,5,mono_macro_only,,35458,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,5,mono_macro_only,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,mono_macro_only,q25,2.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,mono_macro_only,median,6.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,mono_macro_only,q75,18.25,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,mono_macro_only,q90,44.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,mono_macro_only,max,175.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,5,mono_macro_only,mean,16.107142857142858,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,5,mono_macro_only,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,mono_macro_only,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,mono_macro_only,median,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,mono_macro_only,q75,4.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,mono_macro_only,q90,7.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,mono_macro_only,max,56.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,5,mono_macro_only,mean,3.362534948741845,edges per target among those edges (quantiles linear between order statistics)
+deff,5,"shares=0.2,0.1",,7.382044898393446,"1 + (P_T / n) s_T^2 + (P_G / n) s_G^2 at the variance shares (s_T, s_G) of the subset column"
+n_eff,5,"shares=0.2,0.1",,1273.2244424638359,n / deff
+deff,5,"shares=0.4,0.2",,26.528179593573785,"1 + (P_T / n) s_T^2 + (P_G / n) s_G^2 at the variance shares (s_T, s_G) of the subset column"
+n_eff,5,"shares=0.4,0.2",,354.30248678943747,n / deff
+n_edges_K,5,,2,1467,edges of E4(J) with K eligible states at J
+n_edges_K,5,,3,898,edges of E4(J) with K eligible states at J
+n_edges_K,5,,4,496,edges of E4(J) with K eligible states at J
+n_edges_K,5,,5,855,edges of E4(J) with K eligible states at J
+n_edges_K,5,,6,544,edges of E4(J) with K eligible states at J
+n_edges_K,5,,7,463,edges of E4(J) with K eligible states at J
+n_edges_K,5,,8,1328,edges of E4(J) with K eligible states at J
+n_edges_K,5,,9,1525,edges of E4(J) with K eligible states at J
+n_edges_K,5,,10,1823,edges of E4(J) with K eligible states at J
+n_edge_states,5,,,60971,eligible edge-states of E4(J): sum of K over the edges
+n_edge_state_donors,5,,,826105,"(edge, state, donor) triples of E4(J): donors with an eligible unit of an eligible state"
+n_edges,8,all,,9390,edges of E4(J) in the lineage-set class
+n_tfs,8,all,,311,distinct TFs of those edges
+n_targets,8,all,,2250,distinct targets of those edges
+P_T,8,all,,1463770,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,8,all,,134310,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,8,all,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,all,q25,3.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,all,median,10.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,all,q75,31.5,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,all,q90,63.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,all,max,585.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,all,mean,30.192926045016076,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,8,all,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,all,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,all,median,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,all,q75,4.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,all,q90,9.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,all,max,114.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,all,mean,4.173333333333333,edges per target among those edges (quantiles linear between order statistics)
+n_edges,8,one_lineage,,5490,edges of E4(J) in the lineage-set class
+n_tfs,8,one_lineage,,288,distinct TFs of those edges
+n_targets,8,one_lineage,,1728,distinct targets of those edges
+P_T,8,one_lineage,,478578,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,8,one_lineage,,50790,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,8,one_lineage,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,one_lineage,q25,2.75,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,one_lineage,median,6.5,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,one_lineage,q75,21.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,one_lineage,q90,44.900000000000034,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,one_lineage,max,379.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,one_lineage,mean,19.0625,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,8,one_lineage,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,one_lineage,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,one_lineage,median,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,one_lineage,q75,3.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,one_lineage,q90,7.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,one_lineage,max,56.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,one_lineage,mean,3.1770833333333335,edges per target among those edges (quantiles linear between order statistics)
+n_edges,8,both_lineages,,3900,edges of E4(J) in the lineage-set class
+n_tfs,8,both_lineages,,165,distinct TFs of those edges
+n_targets,8,both_lineages,,1098,distinct targets of those edges
+P_T,8,both_lineages,,408416,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,8,both_lineages,,38924,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,8,both_lineages,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,both_lineages,q25,3.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,both_lineages,median,9.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,both_lineages,q75,23.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,both_lineages,q90,58.39999999999995,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,both_lineages,max,324.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,both_lineages,mean,23.636363636363637,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,8,both_lineages,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,both_lineages,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,both_lineages,median,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,both_lineages,q75,4.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,both_lineages,q90,8.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,both_lineages,max,69.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,both_lineages,mean,3.551912568306011,edges per target among those edges (quantiles linear between order statistics)
+n_edges,8,B_plasma_only,,1888,edges of E4(J) in the lineage-set class
+n_tfs,8,B_plasma_only,,178,distinct TFs of those edges
+n_targets,8,B_plasma_only,,917,distinct targets of those edges
+P_T,8,B_plasma_only,,194406,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,8,B_plasma_only,,9690,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,8,B_plasma_only,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,B_plasma_only,q25,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,B_plasma_only,median,3.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,B_plasma_only,q75,8.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,B_plasma_only,q90,21.600000000000023,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,B_plasma_only,max,379.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,B_plasma_only,mean,10.606741573033707,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,8,B_plasma_only,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,B_plasma_only,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,B_plasma_only,median,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,B_plasma_only,q75,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,B_plasma_only,q90,4.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,B_plasma_only,max,47.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,B_plasma_only,mean,2.058887677208288,edges per target among those edges (quantiles linear between order statistics)
+n_edges,8,mono_macro_only,,3602,edges of E4(J) in the lineage-set class
+n_tfs,8,mono_macro_only,,224,distinct TFs of those edges
+n_targets,8,mono_macro_only,,1072,distinct targets of those edges
+P_T,8,mono_macro_only,,192278,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,8,mono_macro_only,,35420,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,8,mono_macro_only,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,mono_macro_only,q25,2.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,mono_macro_only,median,6.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,mono_macro_only,q75,18.25,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,mono_macro_only,q90,44.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,mono_macro_only,max,175.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,8,mono_macro_only,mean,16.080357142857142,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,8,mono_macro_only,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,mono_macro_only,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,mono_macro_only,median,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,mono_macro_only,q75,4.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,mono_macro_only,q90,7.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,mono_macro_only,max,56.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,8,mono_macro_only,mean,3.360074626865672,edges per target among those edges (quantiles linear between order statistics)
+deff,8,"shares=0.2,0.1",,7.378477103301385,"1 + (P_T / n) s_T^2 + (P_G / n) s_G^2 at the variance shares (s_T, s_G) of the subset column"
+n_eff,8,"shares=0.2,0.1",,1272.6203345943284,n / deff
+deff,8,"shares=0.4,0.2",,26.51390841320554,"1 + (P_T / n) s_T^2 + (P_G / n) s_G^2 at the variance shares (s_T, s_G) of the subset column"
+n_eff,8,"shares=0.4,0.2",,354.15374654169085,n / deff
+n_edges_K,8,,2,1475,edges of E4(J) with K eligible states at J
+n_edges_K,8,,3,904,edges of E4(J) with K eligible states at J
+n_edges_K,8,,4,475,edges of E4(J) with K eligible states at J
+n_edges_K,8,,5,879,edges of E4(J) with K eligible states at J
+n_edges_K,8,,6,524,edges of E4(J) with K eligible states at J
+n_edges_K,8,,7,459,edges of E4(J) with K eligible states at J
+n_edges_K,8,,8,1329,edges of E4(J) with K eligible states at J
+n_edges_K,8,,9,1528,edges of E4(J) with K eligible states at J
+n_edges_K,8,,10,1817,edges of E4(J) with K eligible states at J
+n_edge_states,8,,,60868,eligible edge-states of E4(J): sum of K over the edges
+n_edge_state_donors,8,,,825345,"(edge, state, donor) triples of E4(J): donors with an eligible unit of an eligible state"
+n_edges,12,all,,8655,edges of E4(J) in the lineage-set class
+n_tfs,12,all,,297,distinct TFs of those edges
+n_targets,12,all,,2136,distinct targets of those edges
+P_T,12,all,,1275842,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,12,all,,115468,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,12,all,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,all,q25,3.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,all,median,10.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,all,q75,31.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,all,q90,62.400000000000034,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,all,max,558.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,all,mean,29.141414141414142,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,12,all,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,all,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,all,median,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,all,q75,4.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,all,q90,9.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,all,max,109.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,all,mean,4.051966292134831,edges per target among those edges (quantiles linear between order statistics)
+n_edges,12,one_lineage,,4784,edges of E4(J) in the lineage-set class
+n_tfs,12,one_lineage,,272,distinct TFs of those edges
+n_targets,12,one_lineage,,1609,distinct targets of those edges
+P_T,12,one_lineage,,393130,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,12,one_lineage,,36998,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,12,one_lineage,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,one_lineage,q25,2.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,one_lineage,median,6.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,one_lineage,q75,19.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,one_lineage,q90,44.60000000000002,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,one_lineage,max,372.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,one_lineage,mean,17.58823529411765,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,12,one_lineage,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,one_lineage,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,one_lineage,median,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,one_lineage,q75,3.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,one_lineage,q90,6.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,one_lineage,max,49.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,one_lineage,mean,2.9732753262896208,edges per target among those edges (quantiles linear between order statistics)
+n_edges,12,both_lineages,,3871,edges of E4(J) in the lineage-set class
+n_tfs,12,both_lineages,,165,distinct TFs of those edges
+n_targets,12,both_lineages,,1090,distinct targets of those edges
+P_T,12,both_lineages,,400758,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,12,both_lineages,,38594,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,12,both_lineages,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,both_lineages,q25,2.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,both_lineages,median,9.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,both_lineages,q75,23.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,both_lineages,q90,58.39999999999995,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,both_lineages,max,324.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,both_lineages,mean,23.46060606060606,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,12,both_lineages,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,both_lineages,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,both_lineages,median,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,both_lineages,q75,4.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,both_lineages,q90,8.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,both_lineages,max,69.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,both_lineages,mean,3.5513761467889906,edges per target among those edges (quantiles linear between order statistics)
+n_edges,12,B_plasma_only,,1750,edges of E4(J) in the lineage-set class
+n_tfs,12,B_plasma_only,,171,distinct TFs of those edges
+n_targets,12,B_plasma_only,,880,distinct targets of those edges
+P_T,12,B_plasma_only,,182032,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,12,B_plasma_only,,8608,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,12,B_plasma_only,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,B_plasma_only,q25,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,B_plasma_only,median,3.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,B_plasma_only,q75,7.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,B_plasma_only,q90,21.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,B_plasma_only,max,372.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,B_plasma_only,mean,10.23391812865497,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,12,B_plasma_only,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,B_plasma_only,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,B_plasma_only,median,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,B_plasma_only,q75,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,B_plasma_only,q90,4.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,B_plasma_only,max,46.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,B_plasma_only,mean,1.9886363636363635,edges per target among those edges (quantiles linear between order statistics)
+n_edges,12,mono_macro_only,,3034,edges of E4(J) in the lineage-set class
+n_tfs,12,mono_macro_only,,213,distinct TFs of those edges
+n_targets,12,mono_macro_only,,982,distinct targets of those edges
+P_T,12,mono_macro_only,,144872,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,12,mono_macro_only,,23780,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,12,mono_macro_only,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,mono_macro_only,q25,2.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,mono_macro_only,median,5.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,mono_macro_only,q75,17.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,mono_macro_only,q90,38.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,mono_macro_only,max,163.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,12,mono_macro_only,mean,14.244131455399062,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,12,mono_macro_only,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,mono_macro_only,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,mono_macro_only,median,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,mono_macro_only,q75,3.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,mono_macro_only,q90,6.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,mono_macro_only,max,49.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,12,mono_macro_only,mean,3.089613034623218,edges per target among those edges (quantiles linear between order statistics)
+deff,12,"shares=0.2,0.1",,7.029850953206241,"1 + (P_T / n) s_T^2 + (P_G / n) s_G^2 at the variance shares (s_T, s_G) of the subset column"
+n_eff,12,"shares=0.2,0.1",,1231.178307706872,n / deff
+deff,12,"shares=0.4,0.2",,25.119403812824963,"1 + (P_T / n) s_T^2 + (P_G / n) s_G^2 at the variance shares (s_T, s_G) of the subset column"
+n_eff,12,"shares=0.4,0.2",,344.5543558474546,n / deff
+n_edges_K,12,,2,1578,edges of E4(J) with K eligible states at J
+n_edges_K,12,,3,780,edges of E4(J) with K eligible states at J
+n_edges_K,12,,4,932,edges of E4(J) with K eligible states at J
+n_edges_K,12,,5,627,edges of E4(J) with K eligible states at J
+n_edges_K,12,,6,736,edges of E4(J) with K eligible states at J
+n_edges_K,12,,7,1097,edges of E4(J) with K eligible states at J
+n_edges_K,12,,8,1510,edges of E4(J) with K eligible states at J
+n_edges_K,12,,9,1395,edges of E4(J) with K eligible states at J
+n_edge_states,12,,,49089,eligible edge-states of E4(J): sum of K over the edges
+n_edge_state_donors,12,,,699862,"(edge, state, donor) triples of E4(J): donors with an eligible unit of an eligible state"
+n_edges,16,all,,5119,edges of E4(J) in the lineage-set class
+n_tfs,16,all,,218,distinct TFs of those edges
+n_targets,16,all,,1438,distinct targets of those edges
+P_T,16,all,,528588,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,16,all,,54550,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,16,all,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,all,q25,3.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,all,median,10.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,all,q75,24.75,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,all,q90,53.60000000000002,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,all,max,398.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,all,mean,23.48165137614679,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,16,all,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,all,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,all,median,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,all,q75,4.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,all,q90,8.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,all,max,89.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,all,mean,3.5598052851182196,edges per target among those edges (quantiles linear between order statistics)
+n_edges,16,one_lineage,,2406,edges of E4(J) in the lineage-set class
+n_tfs,16,one_lineage,,189,distinct TFs of those edges
+n_targets,16,one_lineage,,1014,distinct targets of those edges
+P_T,16,one_lineage,,163624,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,16,one_lineage,,12546,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,16,one_lineage,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,one_lineage,q25,2.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,one_lineage,median,6.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,one_lineage,q75,15.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,one_lineage,q90,29.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,one_lineage,max,307.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,one_lineage,mean,12.73015873015873,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,16,one_lineage,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,one_lineage,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,one_lineage,median,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,one_lineage,q75,3.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,one_lineage,q90,4.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,one_lineage,max,40.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,one_lineage,mean,2.3727810650887573,edges per target among those edges (quantiles linear between order statistics)
+n_edges,16,both_lineages,,2713,edges of E4(J) in the lineage-set class
+n_tfs,16,both_lineages,,137,distinct TFs of those edges
+n_targets,16,both_lineages,,846,distinct targets of those edges
+P_T,16,both_lineages,,211702,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,16,both_lineages,,21900,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,16,both_lineages,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,both_lineages,q25,2.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,both_lineages,median,8.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,both_lineages,q75,20.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,both_lineages,q90,48.60000000000002,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,both_lineages,max,284.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,both_lineages,mean,19.802919708029197,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,16,both_lineages,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,both_lineages,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,both_lineages,median,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,both_lineages,q75,3.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,both_lineages,q90,7.5,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,both_lineages,max,59.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,both_lineages,mean,3.206855791962175,edges per target among those edges (quantiles linear between order statistics)
+n_edges,16,B_plasma_only,,1042,edges of E4(J) in the lineage-set class
+n_tfs,16,B_plasma_only,,119,distinct TFs of those edges
+n_targets,16,B_plasma_only,,596,distinct targets of those edges
+P_T,16,B_plasma_only,,109440,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,16,B_plasma_only,,4546,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,16,B_plasma_only,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,B_plasma_only,q25,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,B_plasma_only,median,3.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,B_plasma_only,q75,7.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,B_plasma_only,q90,15.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,B_plasma_only,max,307.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,B_plasma_only,mean,8.756302521008404,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,16,B_plasma_only,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,B_plasma_only,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,B_plasma_only,median,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,B_plasma_only,q75,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,B_plasma_only,q90,3.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,B_plasma_only,max,40.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,B_plasma_only,mean,1.7483221476510067,edges per target among those edges (quantiles linear between order statistics)
+n_edges,16,mono_macro_only,,1364,edges of E4(J) in the lineage-set class
+n_tfs,16,mono_macro_only,,143,distinct TFs of those edges
+n_targets,16,mono_macro_only,,599,distinct targets of those edges
+P_T,16,mono_macro_only,,40762,"sum over the TFs of n_a (n_a - 1), n_a the edges of the TF among those edges"
+P_G,16,mono_macro_only,,5814,"sum over the targets of n_c (n_c - 1), n_c the edges of the target among those edges"
+tf_out_degree,16,mono_macro_only,min,1.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,mono_macro_only,q25,2.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,mono_macro_only,median,4.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,mono_macro_only,q75,12.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,mono_macro_only,q90,24.599999999999994,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,mono_macro_only,max,118.0,edges per TF among those edges (quantiles linear between order statistics)
+tf_out_degree,16,mono_macro_only,mean,9.538461538461538,edges per TF among those edges (quantiles linear between order statistics)
+target_in_degree,16,mono_macro_only,min,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,mono_macro_only,q25,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,mono_macro_only,median,1.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,mono_macro_only,q75,2.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,mono_macro_only,q90,5.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,mono_macro_only,max,20.0,edges per target among those edges (quantiles linear between order statistics)
+target_in_degree,16,mono_macro_only,mean,2.2771285475792986,edges per target among those edges (quantiles linear between order statistics)
+deff,16,"shares=0.2,0.1",,5.236964250830241,"1 + (P_T / n) s_T^2 + (P_G / n) s_G^2 at the variance shares (s_T, s_G) of the subset column"
+n_eff,16,"shares=0.2,0.1",,977.4746885446965,n / deff
+deff,16,"shares=0.4,0.2",,17.947857003320966,"1 + (P_T / n) s_T^2 + (P_G / n) s_G^2 at the variance shares (s_T, s_G) of the subset column"
+n_eff,16,"shares=0.4,0.2",,285.2151094725577,n / deff
+n_edges_K,16,,2,5119,edges of E4(J) with K eligible states at J
+n_edge_states,16,,,10238,eligible edge-states of E4(J): sum of K over the edges
+n_edge_state_donors,16,,,186307,"(edge, state, donor) triples of E4(J): donors with an eligible unit of an eligible state"
+n_donors,,,,20,"donors with an eligible, regime-eligible 10x 3' block (design_blocks.csv)"
+donor_cells,,,TSP1,6677,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP10,5721,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP14,27639,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP15,259,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP17,1453,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP19,2287,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP2,23048,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP20,2231,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP21,20998,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP25,24924,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP26,2356,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP27,18185,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP28,137,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP30,277,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP4,2978,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP5,119,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP6,3735,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP7,13530,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP8,2146,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_cells,,,TSP9,1390,"in-cap cells of the donor's eligible, regime-eligible 10x 3' blocks"
+donor_weight,,,TSP1,0.04170778936848023,donor_cells over their total
+donor_weight,,,TSP10,0.03573614841651571,donor_cells over their total
+donor_weight,,,TSP14,0.17264663626709975,donor_cells over their total
+donor_weight,,,TSP15,0.0016178399650196764,donor_cells over their total
+donor_weight,,,TSP17,0.009076144668623899,donor_cells over their total
+donor_weight,,,TSP19,0.014285714285714285,donor_cells over their total
+donor_weight,,,TSP2,0.1439690174276969,donor_cells over their total
+donor_weight,,,TSP20,0.013935911050034356,donor_cells over their total
+donor_weight,,,TSP21,0.13116372040727092,donor_cells over their total
+donor_weight,,,TSP25,0.15568742582297457,donor_cells over their total
+donor_weight,,,TSP26,0.014716721843962772,donor_cells over their total
+donor_weight,,,TSP27,0.11359235430070586,donor_cells over their total
+donor_weight,,,TSP28,0.0008557686301455431,donor_cells over their total
+donor_weight,,,TSP30,0.0017302767193453682,donor_cells over their total
+donor_weight,,,TSP4,0.018602036354550565,donor_cells over their total
+donor_weight,,,TSP5,0.0007433318758198513,donor_cells over their total
+donor_weight,,,TSP6,0.023330626522581048,donor_cells over their total
+donor_weight,,,TSP7,0.08451496033481166,donor_cells over their total
+donor_weight,,,TSP8,0.013404959710163034,donor_cells over their total
+donor_weight,,,TSP9,0.008682616028483978,donor_cells over their total
+kish_donors,,,,8.555152106128716,1 / sum of the squared donor weights
+max_donor_weight,,,,0.17264663626709975,largest donor weight
+state_cells,,,TSP1|analysis|B cell,700,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP1|analysis|CD4-positive, alpha-beta T cell",1281,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP1|analysis|CD8-positive, alpha-beta T cell",1382,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP1|analysis|classical monocyte,517,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP1|analysis|macrophage,1067,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP1|analysis|mast cell,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP1|analysis|mature NK T cell,77,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP1|analysis|natural killer cell,185,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP1|analysis|neutrophil,468,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP1|analysis|plasma cell,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP1|B_plasma|B cell,700,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP1|B_plasma|plasma cell,538,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP1|mono_macro|classical monocyte,517,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP1|mono_macro|intermediate monocyte,248,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP1|mono_macro|macrophage,503,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP10|analysis|B cell,573,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP10|analysis|CD4-positive, alpha-beta T cell",866,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP10|analysis|CD8-positive, alpha-beta T cell",1278,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP10|analysis|classical monocyte,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP10|analysis|macrophage,1110,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP10|analysis|mast cell,556,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP10|analysis|mature NK T cell,93,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP10|analysis|natural killer cell,508,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP10|analysis|neutrophil,237,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP10|B_plasma|B cell,573,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP10|B_plasma|plasma cell,47,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP10|mono_macro|classical monocyte,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP10|mono_macro|intermediate monocyte,2,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP10|mono_macro|macrophage,110,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP14|analysis|B cell,2591,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP14|analysis|CD4-positive, alpha-beta T cell",6168,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP14|analysis|CD8-positive, alpha-beta T cell",5825,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP14|analysis|classical monocyte,1206,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP14|analysis|macrophage,4608,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP14|analysis|mast cell,294,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP14|analysis|mature NK T cell,110,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP14|analysis|natural killer cell,1051,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP14|analysis|neutrophil,2959,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP14|analysis|plasma cell,2827,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP14|B_plasma|B cell,2656,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP14|B_plasma|plasma cell,2868,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP14|mono_macro|classical monocyte,1254,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP14|mono_macro|intermediate monocyte,726,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP14|mono_macro|macrophage,1589,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP15|analysis|CD4-positive, alpha-beta T cell",55,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP15|analysis|CD8-positive, alpha-beta T cell",118,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP15|analysis|macrophage,86,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP15|B_plasma|B cell,44,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP15|B_plasma|plasma cell,40,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP17|analysis|CD8-positive, alpha-beta T cell",131,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP17|analysis|macrophage,336,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP17|analysis|mature NK T cell,422,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP17|analysis|natural killer cell,95,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP17|analysis|neutrophil,163,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP17|analysis|plasma cell,306,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP17|B_plasma|B cell,48,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP17|B_plasma|plasma cell,306,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP17|mono_macro|classical monocyte,38,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP17|mono_macro|intermediate monocyte,26,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP17|mono_macro|macrophage,336,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP19|analysis|B cell,84,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP19|analysis|CD4-positive, alpha-beta T cell",157,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP19|analysis|CD8-positive, alpha-beta T cell",500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP19|analysis|classical monocyte,173,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP19|analysis|macrophage,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP19|analysis|mature NK T cell,199,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP19|analysis|natural killer cell,200,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP19|analysis|neutrophil,77,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP19|analysis|plasma cell,397,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP19|B_plasma|B cell,84,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP19|B_plasma|plasma cell,397,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP19|mono_macro|classical monocyte,173,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP19|mono_macro|intermediate monocyte,178,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP19|mono_macro|macrophage,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP2|analysis|B cell,3095,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP2|analysis|CD4-positive, alpha-beta T cell",4743,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP2|analysis|CD8-positive, alpha-beta T cell",5588,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP2|analysis|classical monocyte,1631,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP2|analysis|macrophage,3372,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP2|analysis|mast cell,439,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP2|analysis|mature NK T cell,358,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP2|analysis|natural killer cell,2439,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP2|analysis|neutrophil,119,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP2|analysis|plasma cell,1264,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP2|B_plasma|B cell,2743,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP2|B_plasma|plasma cell,1299,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP2|mono_macro|classical monocyte,1677,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP2|mono_macro|intermediate monocyte,786,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP2|mono_macro|macrophage,1389,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP20|analysis|B cell,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP20|analysis|CD4-positive, alpha-beta T cell",500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP20|analysis|CD8-positive, alpha-beta T cell",500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP20|analysis|macrophage,156,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP20|analysis|natural killer cell,75,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP20|analysis|plasma cell,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP20|B_plasma|B cell,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP20|B_plasma|plasma cell,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP21|analysis|B cell,2745,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP21|analysis|CD4-positive, alpha-beta T cell",3893,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP21|analysis|CD8-positive, alpha-beta T cell",4384,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP21|analysis|classical monocyte,1104,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP21|analysis|macrophage,3258,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP21|analysis|mast cell,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP21|analysis|mature NK T cell,328,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP21|analysis|natural killer cell,963,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP21|analysis|neutrophil,2578,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP21|analysis|plasma cell,1245,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP21|B_plasma|B cell,2767,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP21|B_plasma|plasma cell,1244,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP21|mono_macro|classical monocyte,1148,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP21|mono_macro|intermediate monocyte,641,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP21|mono_macro|macrophage,1212,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP25|analysis|B cell,3868,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP25|analysis|CD4-positive, alpha-beta T cell",4379,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP25|analysis|CD8-positive, alpha-beta T cell",5079,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP25|analysis|classical monocyte,218,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP25|analysis|macrophage,3675,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP25|analysis|mast cell,763,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP25|analysis|mature NK T cell,794,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP25|analysis|natural killer cell,1380,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP25|analysis|neutrophil,3579,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP25|analysis|plasma cell,1189,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP25|B_plasma|B cell,3889,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP25|B_plasma|plasma cell,1314,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP25|mono_macro|classical monocyte,317,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP25|mono_macro|intermediate monocyte,340,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP25|mono_macro|macrophage,766,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP26|analysis|B cell,66,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP26|analysis|CD4-positive, alpha-beta T cell",496,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP26|analysis|CD8-positive, alpha-beta T cell",1194,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP26|analysis|mast cell,100,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP26|analysis|plasma cell,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP26|B_plasma|B cell,73,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP26|B_plasma|plasma cell,542,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP27|analysis|B cell,2214,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP27|analysis|CD4-positive, alpha-beta T cell",3466,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP27|analysis|CD8-positive, alpha-beta T cell",3473,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP27|analysis|classical monocyte,446,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP27|analysis|macrophage,3243,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP27|analysis|mast cell,397,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP27|analysis|mature NK T cell,304,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP27|analysis|natural killer cell,834,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP27|analysis|neutrophil,1428,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP27|analysis|plasma cell,2380,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP27|B_plasma|B cell,2243,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP27|B_plasma|plasma cell,2363,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP27|mono_macro|classical monocyte,464,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP27|mono_macro|intermediate monocyte,33,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP27|mono_macro|macrophage,488,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP28|analysis|CD8-positive, alpha-beta T cell",51,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP28|analysis|macrophage,86,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP30|analysis|macrophage,277,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP4|analysis|CD4-positive, alpha-beta T cell",792,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP4|analysis|CD8-positive, alpha-beta T cell",1000,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP4|analysis|macrophage,760,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP4|analysis|mature NK T cell,137,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP4|analysis|neutrophil,93,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP4|analysis|plasma cell,196,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP5|analysis|CD4-positive, alpha-beta T cell",52,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP5|analysis|CD8-positive, alpha-beta T cell",67,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP5|B_plasma|B cell,42,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP5|B_plasma|plasma cell,2,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP6|analysis|B cell,485,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP6|analysis|CD4-positive, alpha-beta T cell",140,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP6|analysis|CD8-positive, alpha-beta T cell",673,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP6|analysis|classical monocyte,104,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP6|analysis|macrophage,1000,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP6|analysis|mast cell,72,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP6|analysis|mature NK T cell,155,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP6|analysis|natural killer cell,355,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP6|analysis|neutrophil,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP6|analysis|plasma cell,251,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP6|B_plasma|B cell,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP6|B_plasma|plasma cell,264,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP6|mono_macro|classical monocyte,104,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP6|mono_macro|intermediate monocyte,314,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP6|mono_macro|macrophage,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP7|analysis|B cell,2000,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP7|analysis|CD4-positive, alpha-beta T cell",3218,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP7|analysis|CD8-positive, alpha-beta T cell",2475,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP7|analysis|classical monocyte,820,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP7|analysis|macrophage,976,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP7|analysis|mast cell,117,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP7|analysis|mature NK T cell,711,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP7|analysis|natural killer cell,1097,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP7|analysis|neutrophil,1087,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP7|analysis|plasma cell,1029,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP7|B_plasma|B cell,2026,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP7|B_plasma|plasma cell,1082,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP7|mono_macro|classical monocyte,820,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP7|mono_macro|intermediate monocyte,71,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP7|mono_macro|macrophage,624,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP8|analysis|B cell,75,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP8|analysis|CD8-positive, alpha-beta T cell",500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP8|analysis|classical monocyte,236,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP8|analysis|macrophage,389,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP8|analysis|mature NK T cell,446,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP8|analysis|neutrophil,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP8|B_plasma|B cell,75,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP8|B_plasma|plasma cell,10,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP8|mono_macro|classical monocyte,236,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP8|mono_macro|intermediate monocyte,1,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP8|mono_macro|macrophage,10,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,"TSP9|analysis|CD8-positive, alpha-beta T cell",500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP9|analysis|classical monocyte,390,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+state_cells,,,TSP9|analysis|macrophage,500,"count of the donor in a state term of the split rule: in-cap cells of an analysis state, lineage cells of a lineage state (zero counts are not listed)"
+n_splits_with_tie,,,,0,application splits in which an exact tie of the imbalance placed a donor other than the first of the order
+split_order,,,r00,TSP1;TSP27;TSP15;TSP14;TSP17;TSP26;TSP19;TSP5;TSP10;TSP2;TSP20;TSP9;TSP7;TSP8;TSP28;TSP21;TSP25;TSP30;TSP6;TSP4,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r00,12112221122211222111,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r00.h1,0.4702604784808545,share of the in-cap analysis cells in the half's donors
+half_weight,,,r00.h2,0.5297395215191455,share of the in-cap analysis cells in the half's donors
+split_order,,,r01,TSP15;TSP28;TSP6;TSP25;TSP20;TSP17;TSP8;TSP19;TSP9;TSP10;TSP14;TSP2;TSP27;TSP21;TSP7;TSP5;TSP30;TSP26;TSP1;TSP4,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r01,12212212211121122121,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r01.h1,0.5848210381660316,share of the in-cap analysis cells in the half's donors
+half_weight,,,r01.h2,0.4151789618339684,share of the in-cap analysis cells in the half's donors
+split_order,,,r02,TSP2;TSP17;TSP5;TSP26;TSP15;TSP21;TSP9;TSP30;TSP4;TSP1;TSP10;TSP6;TSP20;TSP14;TSP7;TSP28;TSP27;TSP8;TSP25;TSP19,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r02,12122111212121122212,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r02.h1,0.689562121306765,share of the in-cap analysis cells in the half's donors
+half_weight,,,r02.h2,0.3104378786932351,share of the in-cap analysis cells in the half's donors
+split_order,,,r03,TSP7;TSP20;TSP2;TSP26;TSP4;TSP9;TSP8;TSP14;TSP15;TSP6;TSP21;TSP17;TSP30;TSP28;TSP1;TSP5;TSP19;TSP25;TSP27;TSP10,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r03,12121222211211122121,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r03.h1,0.5082203760384784,share of the in-cap analysis cells in the half's donors
+half_weight,,,r03.h2,0.49177962396152164,share of the in-cap analysis cells in the half's donors
+split_order,,,r04,TSP28;TSP7;TSP10;TSP20;TSP15;TSP14;TSP17;TSP27;TSP26;TSP21;TSP9;TSP19;TSP8;TSP5;TSP30;TSP6;TSP4;TSP1;TSP25;TSP2,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r04,21112121222211212211,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r04.h1,0.26363920294834153,share of the in-cap analysis cells in the half's donors
+half_weight,,,r04.h2,0.7363607970516585,share of the in-cap analysis cells in the half's donors
+split_order,,,r05,TSP5;TSP4;TSP9;TSP2;TSP25;TSP26;TSP1;TSP19;TSP10;TSP20;TSP14;TSP27;TSP28;TSP15;TSP7;TSP21;TSP8;TSP30;TSP6;TSP17,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r05,21212211221112212121,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r05.h1,0.4183646698731963,share of the in-cap analysis cells in the half's donors
+half_weight,,,r05.h2,0.5816353301268037,share of the in-cap analysis cells in the half's donors
+split_order,,,r06,TSP26;TSP28;TSP5;TSP2;TSP27;TSP6;TSP25;TSP1;TSP15;TSP10;TSP4;TSP17;TSP30;TSP9;TSP20;TSP14;TSP19;TSP21;TSP7;TSP8,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r06,11211221221122121221,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r06.h1,0.2809981885189581,share of the in-cap analysis cells in the half's donors
+half_weight,,,r06.h2,0.7190018114810419,share of the in-cap analysis cells in the half's donors
+split_order,,,r07,TSP10;TSP9;TSP7;TSP4;TSP8;TSP21;TSP17;TSP2;TSP19;TSP6;TSP5;TSP27;TSP1;TSP15;TSP25;TSP28;TSP20;TSP30;TSP26;TSP14,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r07,21222121121122111212,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r07.h1,0.37951152476731836,share of the in-cap analysis cells in the half's donors
+half_weight,,,r07.h2,0.6204884752326816,share of the in-cap analysis cells in the half's donors
+split_order,,,r08,TSP5;TSP2;TSP15;TSP4;TSP6;TSP30;TSP10;TSP1;TSP21;TSP19;TSP8;TSP17;TSP14;TSP26;TSP27;TSP20;TSP25;TSP9;TSP7;TSP28,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r08,11212222121121111222,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r08.h1,0.38294084577425197,share of the in-cap analysis cells in the half's donors
+half_weight,,,r08.h2,0.617059154225748,share of the in-cap analysis cells in the half's donors
+split_order,,,r09,TSP8;TSP19;TSP5;TSP28;TSP30;TSP7;TSP10;TSP20;TSP17;TSP25;TSP14;TSP1;TSP27;TSP2;TSP9;TSP15;TSP26;TSP6;TSP21;TSP4,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r09,22112212221211112112,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r09.h1,0.45280154912861514,share of the in-cap analysis cells in the half's donors
+half_weight,,,r09.h2,0.5471984508713849,share of the in-cap analysis cells in the half's donors
+split_order,,,r10,TSP30;TSP14;TSP21;TSP20;TSP19;TSP2;TSP17;TSP7;TSP1;TSP8;TSP27;TSP5;TSP25;TSP26;TSP10;TSP4;TSP28;TSP9;TSP15;TSP6,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r10,11221121122121122122,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r10.h1,0.46434505590605285,share of the in-cap analysis cells in the half's donors
+half_weight,,,r10.h2,0.5356549440939472,share of the in-cap analysis cells in the half's donors
+split_order,,,r11,TSP15;TSP25;TSP19;TSP4;TSP20;TSP26;TSP17;TSP9;TSP8;TSP10;TSP21;TSP30;TSP1;TSP14;TSP28;TSP6;TSP2;TSP7;TSP5;TSP27,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r11,21211121121222122211,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r11.h1,0.2612218127303392,share of the in-cap analysis cells in the half's donors
+half_weight,,,r11.h2,0.7387781872696608,share of the in-cap analysis cells in the half's donors
+split_order,,,r12,TSP15;TSP9;TSP7;TSP10;TSP25;TSP27;TSP4;TSP19;TSP17;TSP8;TSP2;TSP30;TSP5;TSP21;TSP28;TSP1;TSP14;TSP6;TSP26;TSP20,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r12,12211211221112221122,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r12.h1,0.447317134112062,share of the in-cap analysis cells in the half's donors
+half_weight,,,r12.h2,0.552682865887938,share of the in-cap analysis cells in the half's donors
+split_order,,,r13,TSP27;TSP17;TSP28;TSP20;TSP14;TSP8;TSP26;TSP30;TSP1;TSP2;TSP25;TSP6;TSP19;TSP21;TSP9;TSP4;TSP10;TSP7;TSP5;TSP15,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r13,11222212221121121211,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r13.h1,0.41547254669248546,share of the in-cap analysis cells in the half's donors
+half_weight,,,r13.h2,0.5845274533075145,share of the in-cap analysis cells in the half's donors
+split_order,,,r14,TSP17;TSP14;TSP1;TSP25;TSP4;TSP21;TSP15;TSP7;TSP9;TSP28;TSP19;TSP30;TSP10;TSP20;TSP8;TSP26;TSP5;TSP6;TSP2;TSP27,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r14,12211121212211222121,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r14.h1,0.3320944468736336,share of the in-cap analysis cells in the half's donors
+half_weight,,,r14.h2,0.6679055531263665,share of the in-cap analysis cells in the half's donors
+split_order,,,r15,TSP27;TSP6;TSP30;TSP21;TSP9;TSP19;TSP25;TSP20;TSP1;TSP7;TSP2;TSP28;TSP15;TSP10;TSP4;TSP26;TSP8;TSP17;TSP14;TSP5,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r15,22121112211122212211,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r15.h1,0.646804922231245,share of the in-cap analysis cells in the half's donors
+half_weight,,,r15.h2,0.3531950777687551,share of the in-cap analysis cells in the half's donors
+split_order,,,r16,TSP7;TSP25;TSP21;TSP8;TSP5;TSP9;TSP20;TSP4;TSP27;TSP1;TSP17;TSP30;TSP6;TSP19;TSP28;TSP26;TSP2;TSP14;TSP15;TSP10,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r16,12211212121211122122,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r16.h1,0.44795427571990754,share of the in-cap analysis cells in the half's donors
+half_weight,,,r16.h2,0.5520457242800925,share of the in-cap analysis cells in the half's donors
+split_order,,,r17,TSP8;TSP26;TSP30;TSP28;TSP7;TSP4;TSP19;TSP10;TSP1;TSP17;TSP6;TSP9;TSP21;TSP25;TSP2;TSP5;TSP27;TSP14;TSP15;TSP20,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r17,11112111122222122212,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r17.h1,0.5870697732525454,share of the in-cap analysis cells in the half's donors
+half_weight,,,r17.h2,0.41293022674745455,share of the in-cap analysis cells in the half's donors
+split_order,,,r18,TSP27;TSP2;TSP8;TSP4;TSP21;TSP10;TSP30;TSP6;TSP15;TSP1;TSP26;TSP9;TSP14;TSP19;TSP5;TSP20;TSP17;TSP25;TSP7;TSP28,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r18,12222121112112212112,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r18.h1,0.5698919357861203,share of the in-cap analysis cells in the half's donors
+half_weight,,,r18.h2,0.4301080642138797,share of the in-cap analysis cells in the half's donors
+split_order,,,r19,TSP30;TSP1;TSP20;TSP15;TSP28;TSP26;TSP9;TSP2;TSP25;TSP5;TSP8;TSP6;TSP19;TSP27;TSP4;TSP7;TSP21;TSP14;TSP10;TSP17,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r19,22212111221211122211,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r19.h1,0.2318008620151165,share of the in-cap analysis cells in the half's donors
+half_weight,,,r19.h2,0.7681991379848835,share of the in-cap analysis cells in the half's donors
+split_order,,,r20,TSP6;TSP21;TSP20;TSP14;TSP9;TSP27;TSP7;TSP4;TSP25;TSP30;TSP8;TSP15;TSP17;TSP19;TSP10;TSP2;TSP1;TSP26;TSP5;TSP28,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r20,21111211222221221112,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r20.h1,0.49996252108189143,share of the in-cap analysis cells in the half's donors
+half_weight,,,r20.h2,0.5000374789181086,share of the in-cap analysis cells in the half's donors
+split_order,,,r21,TSP19;TSP25;TSP20;TSP10;TSP1;TSP6;TSP28;TSP26;TSP8;TSP4;TSP14;TSP9;TSP17;TSP7;TSP2;TSP27;TSP30;TSP15;TSP21;TSP5,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r21,11221121222222121111,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r21.h1,0.2632769067399588,share of the in-cap analysis cells in the half's donors
+half_weight,,,r21.h2,0.7367230932600413,share of the in-cap analysis cells in the half's donors
+split_order,,,r22,TSP26;TSP25;TSP20;TSP21;TSP27;TSP9;TSP5;TSP1;TSP10;TSP19;TSP6;TSP2;TSP15;TSP17;TSP28;TSP7;TSP8;TSP14;TSP30;TSP4,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r22,11211121121222211222,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r22.h1,0.28631394840402274,share of the in-cap analysis cells in the half's donors
+half_weight,,,r22.h2,0.7136860515959773,share of the in-cap analysis cells in the half's donors
+split_order,,,r23,TSP21;TSP26;TSP6;TSP28;TSP4;TSP27;TSP7;TSP2;TSP8;TSP30;TSP20;TSP10;TSP17;TSP25;TSP9;TSP14;TSP5;TSP15;TSP1;TSP19,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r23,21211221112221212112,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r23.h1,0.447610718970579,share of the in-cap analysis cells in the half's donors
+half_weight,,,r23.h2,0.552389281029421,share of the in-cap analysis cells in the half's donors
+split_order,,,r24,TSP8;TSP9;TSP25;TSP19;TSP27;TSP5;TSP15;TSP7;TSP4;TSP6;TSP17;TSP2;TSP10;TSP26;TSP21;TSP28;TSP14;TSP1;TSP20;TSP30,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r24,21212122121112212112,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r24.h1,0.4106315197701293,share of the in-cap analysis cells in the half's donors
+half_weight,,,r24.h2,0.5893684802298707,share of the in-cap analysis cells in the half's donors
+split_order,,,r25,TSP21;TSP14;TSP8;TSP17;TSP15;TSP6;TSP25;TSP28;TSP30;TSP4;TSP20;TSP19;TSP7;TSP26;TSP27;TSP10;TSP9;TSP5;TSP1;TSP2,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r25,12211212111122222211,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r25.h1,0.6336185895433818,share of the in-cap analysis cells in the half's donors
+half_weight,,,r25.h2,0.36638141045661815,share of the in-cap analysis cells in the half's donors
+split_order,,,r26,TSP5;TSP2;TSP10;TSP27;TSP25;TSP1;TSP8;TSP26;TSP30;TSP4;TSP17;TSP9;TSP6;TSP21;TSP20;TSP14;TSP28;TSP19;TSP15;TSP7,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r26,11221222222121111211,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r26.h1,0.26660628396526953,share of the in-cap analysis cells in the half's donors
+half_weight,,,r26.h2,0.7333937160347305,share of the in-cap analysis cells in the half's donors
+split_order,,,r27,TSP20;TSP1;TSP17;TSP30;TSP25;TSP8;TSP7;TSP26;TSP27;TSP2;TSP21;TSP6;TSP4;TSP19;TSP9;TSP15;TSP5;TSP28;TSP10;TSP14,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r27,22211111212221121221,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r27.h1,0.3909176088450247,share of the in-cap analysis cells in the half's donors
+half_weight,,,r27.h2,0.6090823911549753,share of the in-cap analysis cells in the half's donors
+split_order,,,r28,TSP20;TSP17;TSP8;TSP25;TSP15;TSP28;TSP30;TSP6;TSP4;TSP10;TSP1;TSP27;TSP2;TSP5;TSP14;TSP7;TSP21;TSP9;TSP26;TSP19,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r28,11212221222111121212,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r28.h1,0.2645137110375414,share of the in-cap analysis cells in the half's donors
+half_weight,,,r28.h2,0.7354862889624586,share of the in-cap analysis cells in the half's donors
+split_order,,,r29,TSP21;TSP26;TSP28;TSP30;TSP8;TSP2;TSP1;TSP14;TSP17;TSP9;TSP7;TSP20;TSP25;TSP4;TSP19;TSP6;TSP27;TSP5;TSP10;TSP15,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r29,11221221112222211121,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r29.h1,0.5045786744955962,share of the in-cap analysis cells in the half's donors
+half_weight,,,r29.h2,0.49542132550440376,share of the in-cap analysis cells in the half's donors
+split_order,,,r30,TSP19;TSP14;TSP4;TSP30;TSP8;TSP21;TSP5;TSP10;TSP7;TSP2;TSP15;TSP27;TSP20;TSP6;TSP26;TSP9;TSP28;TSP17;TSP1;TSP25,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r30,22212122122121121111,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r30.h1,0.4109251046286464,share of the in-cap analysis cells in the half's donors
+half_weight,,,r30.h2,0.5890748953713536,share of the in-cap analysis cells in the half's donors
+split_order,,,r31,TSP7;TSP21;TSP28;TSP9;TSP2;TSP1;TSP25;TSP6;TSP8;TSP4;TSP26;TSP15;TSP30;TSP27;TSP20;TSP10;TSP14;TSP5;TSP17;TSP19,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r31,22212212221211121111,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r31.h1,0.3114248235367606,share of the in-cap analysis cells in the half's donors
+half_weight,,,r31.h2,0.6885751764632394,share of the in-cap analysis cells in the half's donors
+split_order,,,r32,TSP8;TSP15;TSP7;TSP9;TSP27;TSP20;TSP30;TSP25;TSP28;TSP6;TSP1;TSP26;TSP21;TSP14;TSP2;TSP4;TSP5;TSP10;TSP17;TSP19,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r32,12221212122112211211,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r32.h1,0.4865263289399713,share of the in-cap analysis cells in the half's donors
+half_weight,,,r32.h2,0.5134736710600287,share of the in-cap analysis cells in the half's donors
+split_order,,,r33,TSP26;TSP4;TSP27;TSP9;TSP8;TSP10;TSP19;TSP1;TSP2;TSP5;TSP25;TSP7;TSP6;TSP15;TSP30;TSP17;TSP28;TSP21;TSP14;TSP20,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r33,11222122211221212111,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r33.h1,0.3712099444062715,share of the in-cap analysis cells in the half's donors
+half_weight,,,r33.h2,0.6287900555937286,share of the in-cap analysis cells in the half's donors
+split_order,,,r34,TSP8;TSP10;TSP21;TSP30;TSP5;TSP28;TSP19;TSP2;TSP25;TSP26;TSP4;TSP15;TSP14;TSP6;TSP1;TSP7;TSP20;TSP9;TSP27;TSP17,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r34,12221221112122221111,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r34.h1,0.5950965082141295,share of the in-cap analysis cells in the half's donors
+half_weight,,,r34.h2,0.40490349178587043,share of the in-cap analysis cells in the half's donors
+split_order,,,r35,TSP2;TSP14;TSP30;TSP21;TSP27;TSP1;TSP20;TSP8;TSP4;TSP9;TSP25;TSP10;TSP28;TSP26;TSP17;TSP15;TSP5;TSP7;TSP6;TSP19,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r35,22222111111221121122,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r35.h1,0.6019364107689424,share of the in-cap analysis cells in the half's donors
+half_weight,,,r35.h2,0.39806358923105756,share of the in-cap analysis cells in the half's donors
+split_order,,,r36,TSP9;TSP2;TSP14;TSP25;TSP5;TSP26;TSP27;TSP1;TSP30;TSP21;TSP10;TSP17;TSP15;TSP7;TSP6;TSP4;TSP28;TSP8;TSP20;TSP19,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r36,11111222221122212121,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r36.h1,0.48303454306952337,share of the in-cap analysis cells in the half's donors
+half_weight,,,r36.h2,0.5169654569304766,share of the in-cap analysis cells in the half's donors
+split_order,,,r37,TSP8;TSP25;TSP21;TSP2;TSP28;TSP26;TSP19;TSP6;TSP10;TSP4;TSP14;TSP7;TSP30;TSP27;TSP17;TSP5;TSP20;TSP9;TSP15;TSP1,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r37,21121122121212121212,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r37.h1,0.4338184771066275,share of the in-cap analysis cells in the half's donors
+half_weight,,,r37.h2,0.5661815228933724,share of the in-cap analysis cells in the half's donors
+split_order,,,r38,TSP5;TSP4;TSP19;TSP1;TSP26;TSP21;TSP25;TSP9;TSP8;TSP2;TSP10;TSP27;TSP28;TSP6;TSP7;TSP17;TSP15;TSP30;TSP20;TSP14,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r38,22212112121211212112,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r38.h1,0.40700231119995,share of the in-cap analysis cells in the half's donors
+half_weight,,,r38.h2,0.59299768880005,share of the in-cap analysis cells in the half's donors
+split_order,,,r39,TSP26;TSP6;TSP27;TSP21;TSP10;TSP2;TSP9;TSP28;TSP8;TSP14;TSP30;TSP5;TSP19;TSP25;TSP1;TSP15;TSP17;TSP20;TSP4;TSP7,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r39,21222112211121112122,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r39.h1,0.5835779873820975,share of the in-cap analysis cells in the half's donors
+half_weight,,,r39.h2,0.4164220126179024,share of the in-cap analysis cells in the half's donors
+split_order,,,r40,TSP14;TSP1;TSP2;TSP8;TSP20;TSP7;TSP26;TSP19;TSP5;TSP6;TSP21;TSP9;TSP15;TSP17;TSP4;TSP30;TSP25;TSP10;TSP27;TSP28,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r40,22111222212212121111,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r40.h1,0.4884190143044537,share of the in-cap analysis cells in the half's donors
+half_weight,,,r40.h2,0.5115809856955462,share of the in-cap analysis cells in the half's donors
+split_order,,,r41,TSP8;TSP15;TSP9;TSP27;TSP28;TSP19;TSP14;TSP2;TSP25;TSP21;TSP4;TSP20;TSP7;TSP17;TSP5;TSP1;TSP10;TSP26;TSP30;TSP6,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r41,21122121212212121112,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r41.h1,0.5330001873945905,share of the in-cap analysis cells in the half's donors
+half_weight,,,r41.h2,0.46699981260540946,share of the in-cap analysis cells in the half's donors
+split_order,,,r42,TSP26;TSP6;TSP1;TSP9;TSP7;TSP25;TSP20;TSP30;TSP21;TSP10;TSP15;TSP28;TSP14;TSP17;TSP8;TSP4;TSP5;TSP27;TSP2;TSP19,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r42,11112112211112222222,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r42.h1,0.6948154163283153,share of the in-cap analysis cells in the half's donors
+half_weight,,,r42.h2,0.30518458367168466,share of the in-cap analysis cells in the half's donors
+split_order,,,r43,TSP25;TSP6;TSP19;TSP17;TSP8;TSP10;TSP27;TSP4;TSP5;TSP20;TSP26;TSP15;TSP30;TSP7;TSP21;TSP9;TSP2;TSP1;TSP28;TSP14,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r43,22122211211211122121,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r43.h1,0.6153413704791055,share of the in-cap analysis cells in the half's donors
+half_weight,,,r43.h2,0.3846586295208945,share of the in-cap analysis cells in the half's donors
+split_order,,,r44,TSP27;TSP28;TSP14;TSP8;TSP21;TSP26;TSP7;TSP25;TSP2;TSP1;TSP10;TSP30;TSP15;TSP17;TSP19;TSP4;TSP6;TSP20;TSP9;TSP5,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r44,12212122112122121211,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r44.h1,0.5220750827659442,share of the in-cap analysis cells in the half's donors
+half_weight,,,r44.h2,0.47792491723405583,share of the in-cap analysis cells in the half's donors
+split_order,,,r45,TSP4;TSP27;TSP5;TSP8;TSP10;TSP14;TSP15;TSP19;TSP7;TSP30;TSP1;TSP6;TSP28;TSP20;TSP26;TSP21;TSP25;TSP9;TSP2;TSP17,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r45,21122221211222111211,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r45.h1,0.45748641389218564,share of the in-cap analysis cells in the half's donors
+half_weight,,,r45.h2,0.5425135861078143,share of the in-cap analysis cells in the half's donors
+split_order,,,r46,TSP27;TSP17;TSP25;TSP1;TSP9;TSP14;TSP20;TSP2;TSP8;TSP5;TSP19;TSP15;TSP30;TSP7;TSP21;TSP10;TSP4;TSP28;TSP6;TSP26,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r46,11212211222121212112,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r46.h1,0.45095258916859265,share of the in-cap analysis cells in the half's donors
+half_weight,,,r46.h2,0.5490474108314073,share of the in-cap analysis cells in the half's donors
+split_order,,,r47,TSP4;TSP28;TSP9;TSP8;TSP2;TSP7;TSP10;TSP30;TSP6;TSP26;TSP25;TSP19;TSP5;TSP17;TSP1;TSP20;TSP21;TSP14;TSP15;TSP27,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r47,12111211112122122222,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r47.h1,0.8019988756324568,share of the in-cap analysis cells in the half's donors
+half_weight,,,r47.h2,0.19800112436754325,share of the in-cap analysis cells in the half's donors
+split_order,,,r48,TSP6;TSP5;TSP9;TSP20;TSP8;TSP15;TSP4;TSP2;TSP30;TSP1;TSP27;TSP14;TSP25;TSP19;TSP21;TSP17;TSP28;TSP26;TSP10;TSP7,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r48,12211122212111121222,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r48.h1,0.38048597663814104,share of the in-cap analysis cells in the half's donors
+half_weight,,,r48.h2,0.6195140233618589,share of the in-cap analysis cells in the half's donors
+split_order,,,r49,TSP4;TSP8;TSP2;TSP10;TSP15;TSP14;TSP27;TSP19;TSP30;TSP6;TSP5;TSP17;TSP25;TSP21;TSP1;TSP28;TSP9;TSP7;TSP26;TSP20,donors of the split in the order taken (stream assoc.split.r<rr>)
+split_half,,,r49,22221211121112122121,"half (1 or 2) of each donor, the donors in the string order of their ids"
+half_weight,,,r49.h1,0.5391092510462865,share of the in-cap analysis cells in the half's donors
+half_weight,,,r49.h2,0.4608907489537135,share of the in-cap analysis cells in the half's donors
