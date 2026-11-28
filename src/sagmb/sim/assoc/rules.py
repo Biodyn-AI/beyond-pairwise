@@ -68,14 +68,17 @@ their E_c, rounded once, is >= 50.  Resampling (:func:`kappa_limit`): one genera
 ``integers(0, k, size=(B, k))`` over its k replicates with a value, so that a pool is stratified by cell and the
 two pairs of an arm-H replicate are drawn together; SD with the divisor n - 1; the 97.5% percentile by numpy's
 default linear rule.  A unit with fewer than 2 values does not enter.  Every cell and every level pool is printed
-with E_c, its realised count, ratio and limit, entering or not.  The realised TOST power of every rho = 0 boot
-cell (the rate of ``eq_claim_a3`` over the replicates assessable at the floor, a failure counted as no claim) is
-printed next to the projected one: the mean over the cell's assessable 'ok' replicates of
+with E_c, its realised count, ratio and limit, entering or not.  The realised TOST power of every bootstrapped
+method of every rho = 0 boot cell (P, and P-partial-half too in arm B; the rate of ``eq_claim_a3`` over the
+replicates assessable at the floor, n = those replicates, a failure counted as no claim) is printed next to the
+projected one: the mean over the cell's assessable 'ok' replicates of
 ``sagmb.assoc.gate.tost_power(kappa x SE^0)``, each replicate with its own SE^0.
 
 Unevaluable entries.  An app key keeps its protected value with the outcome 'unevaluable' when a unit or cell
 that it reads has no row in the table (an incomplete run); the rows that could be computed keep their counts.
-A later entry is evaluated at the value written by the earlier one ('none' gives 'none' and false).
+A later entry is evaluated at the value written by the earlier one ('none' gives 'none' and false); when that
+value is the protected value of an unevaluable entry, the later app key is 'unevaluable' too, with its own
+protected value (:func:`evaluate`).
 
 :func:`evaluate` applies the rules in order; :func:`write` writes ``sim_assoc_switch_outcomes.csv``
 (:data:`COLUMNS`), every row with the value, the outcome and the reason of its app key; :func:`switch_inputs` is
@@ -95,7 +98,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 from typing import NamedTuple
@@ -679,6 +682,12 @@ def _table(rows: list[dict], values: Mapping, outcomes: Mapping) -> pd.DataFrame
         table[c] = pd.to_numeric(table[c], errors="coerce").astype(float)
     for c in TEXT:
         table[c] = table[c].astype(object).where(table[c].notna(), "")
+    return _marked(table, values, outcomes)
+
+
+def _marked(table: pd.DataFrame, values: Mapping, outcomes: Mapping) -> pd.DataFrame:
+    """The columns value, outcome and reason of every row from its app key; the status 'unevaluable' on the entry
+    and candidate rows of an unevaluable app key."""
     keys = table["app_key"].to_numpy()
     table["value"] = [value_text(values[k]) for k in keys]
     table["outcome"] = [outcomes[k][0] for k in keys]
@@ -944,14 +953,18 @@ def partial(replicates, floor, B: int = B_SWITCH, oc: bool = True) -> Result:
 
 @dataclass(frozen=True)
 class Sizes:
-    """The sizes of the structures as built: ``structures[J]`` = (|E4(J)|, P_T, P_G) for every J candidate, and
-    the J of the main structure."""
+    """The sizes of the structures as built: ``structures[J]`` = (|E4(J)|, P_T, P_G) for every structure held
+    (the main one and those of arm G), the J of the main structure, and ``e4_sizes``, |E4(J)| at every J
+    candidate (None: those of ``structures``, which then hold every J candidate)."""
     structures: Mapping[int, tuple[float, float, float]]
     J_main: int = D.J_MAIN
+    e4_sizes: Mapping[int, float] | None = None
 
     @property
     def e4(self) -> dict[int, float]:
-        """J -> |E4(J)|, the argument of ``design.cells``."""
+        """J -> |E4(J)| at every J candidate, the argument of ``design.cells``."""
+        if self.e4_sizes is not None:
+            return {int(J): float(n) for J, n in self.e4_sizes.items()}
         return {J: s[0] for J, s in self.structures.items()}
 
     def deff(self, J: int | None = None, shares: Sequence[float] = D.SHARES) -> float:
@@ -979,8 +992,10 @@ def as_sizes(sizes, J_main: int | None = None) -> Sizes:
 
 
 def sizes_from_table(structure: pd.DataFrame) -> Sizes:
-    """:class:`Sizes` from the committed structure table of ``sagmb.sim.assoc.inputs`` (its rows 'J_main' and,
-    per J, 'n_edges', 'P_T' and 'P_G' of the lineage-set class 'all')."""
+    """:class:`Sizes` from the committed structure table of ``sagmb.sim.assoc.inputs``: its row 'J_main', per
+    structure held the rows 'n_edges', 'P_T' and 'P_G' of the lineage-set class 'all', and |E4(J)| of every J
+    candidate from the rows 'n_e4_pairs' (a structure with |E4(J)| < 200 is not held, but its size decides the
+    cells of arm G)."""
     t = structure.astype(str)
     main = t.loc[t["quantity"] == "J_main", "value"]
     if len(main) != 1:
@@ -989,7 +1004,9 @@ def sizes_from_table(structure: pd.DataFrame) -> Sizes:
     for q in ("n_edges", "P_T", "P_G"):
         for J, v in t.loc[(t["quantity"] == q) & (t["subset"] == "all"), ["J", "value"]].itertuples(index=False):
             out.setdefault(int(J), {})[q] = float(v)
-    return as_sizes(out, int(main.iloc[0]))
+    e4 = {int(J): float(v) for J, v in t.loc[t["quantity"] == "n_e4_pairs", ["J", "value"]].itertuples(index=False)}
+    sizes = as_sizes(out, int(main.iloc[0]))
+    return replace(sizes, e4_sizes=e4) if e4 else sizes
 
 
 def expected_count(cell: D.Cell, floor, sizes) -> float | None:
@@ -1208,34 +1225,36 @@ def _kappa_side(table: Table, app_key: str, cells: Sequence[D.Unit], floor: floa
 
 
 def _power_rows(table: Table, floor: float, sizes: Sizes, kappa: Mapping[str, object]) -> tuple[list[dict], dict]:
-    """The realised and the projected TOST power of every rho = 0 boot cell (see the module docstring)."""
+    """The realised and the projected TOST power of every bootstrapped method of every rho = 0 boot cell (P, and
+    P-partial-half too in arm B; P-latent in arm E), see the module docstring.  Each method is read at the
+    thresholds of the entry that reads it (P: entry 10, P-latent: entry 11, P-partial-half: entry 13) and
+    projected with the factor of its estimator (``app.assoc_kappa_se_m`` for P-latent, ``app.assoc_kappa_se``
+    otherwise)."""
     rows, out = [], {}
-    methods = {"B": ("P-partial-half", 13, KAPPA), "E": ("P-latent", 11, KAPPA_M)}
-    for c in D.cells(sizes.e4, sizes.J_main):
-        if not (c.boot and c.rho == 0 and c.arm != "C"):
-            continue
-        method, entry, key = methods.get(c.arm, ("P", 10, KAPPA))
+    read_by = {"P": (10, KAPPA), "P-latent": (11, KAPPA_M), "P-partial-half": (13, KAPPA)}
+    for c, method, pair in ((c, m, pair) for c in D.cells(sizes.e4, sizes.J_main)
+                            if c.boot and c.rho == 0 and c.arm != "C" for m, pair in D.boot_rows(c)):
+        entry, key = read_by[method]
         k = kappa[key]
-        for pair in c.pairs:
-            r = table.rows(c.cell_id, pair, method)
-            a = _assessable(r, thresholds(entry, floor))
-            n, failed = int(a.sum()), int((a & ~r.ok).sum())
-            x = int((a & r.ok & (r.eq_a3 == 1)).sum())
-            lower, upper = intervals.clopper_pearson(x, n) if n else (math.nan, math.nan)
-            use = a & r.ok & np.isfinite(r.se_0) & (r.se_0 > 0)
-            projected, median = math.nan, math.nan
-            if use.any() and not is_none(k):
-                projected = float(np.mean(gate.tost_power(float(k) * r.se_0[use])))
-                median = float(gate.tost_power(float(k) * float(np.median(r.se_0[use]))))
-            uid = D.unit_id(c.cell_id, pair)
-            out[(uid, method)] = {"n": n, "x": x, "realised": x / n if n else math.nan, "projected": projected}
-            note = ("factor 'none': no projection" if is_none(k) else
-                    f"estimate: mean over {int(use.sum())} replicates of the power projected with factor {two(k)} "
-                    f"and the replicate's own SE^0; at the median SE^0: {median:.6g}")
-            rows.append(_row(12, key, C_POWER, candidate=two(floor), cell_id=uid, method=method, decision=POWER,
-                             R=r.R, n_decided=n, n_untestable=r.R - n, n_failed=failed, n_events=x, x=x, n=n,
-                             rate=x / n if n else math.nan, estimate=projected, interval=CP if n else "",
-                             lower=lower, upper=upper, note=note if r.R else ABSENT))
+        r = table.rows(c.cell_id, pair, method)
+        a = _assessable(r, thresholds(entry, floor))
+        n, failed = int(a.sum()), int((a & ~r.ok).sum())
+        x = int((a & r.ok & (r.eq_a3 == 1)).sum())
+        lower, upper = intervals.clopper_pearson(x, n) if n else (math.nan, math.nan)
+        use = a & r.ok & np.isfinite(r.se_0) & (r.se_0 > 0)
+        projected, median = math.nan, math.nan
+        if use.any() and not is_none(k):
+            projected = float(np.mean(gate.tost_power(float(k) * r.se_0[use])))
+            median = float(gate.tost_power(float(k) * float(np.median(r.se_0[use]))))
+        uid = D.unit_id(c.cell_id, pair)
+        out[(uid, method)] = {"n": n, "x": x, "realised": x / n if n else math.nan, "projected": projected}
+        note = ("factor 'none': no projection" if is_none(k) else
+                f"estimate: mean over {int(use.sum())} replicates of the power projected with factor {two(k)} "
+                f"and the replicate's own SE^0; at the median SE^0: {median:.6g}")
+        rows.append(_row(12, key, C_POWER, candidate=two(floor), cell_id=uid, method=method, decision=POWER,
+                         R=r.R, n_decided=n, n_untestable=r.R - n, n_failed=failed, n_events=x, x=x, n=n,
+                         rate=x / n if n else math.nan, estimate=projected, interval=CP if n else "",
+                         lower=lower, upper=upper, note=note if r.R else ABSENT))
     return rows, out
 
 
@@ -1295,12 +1314,48 @@ def evaluate(replicates, sizes, B: int = B_SWITCH, oc: bool = True) -> dict[int,
     """The rules in the order of ``sim.switch_register``: ``{10: ..., 11: ..., 12: ..., 13: ...}``, each at the
     values the earlier ones gave (entries 11 to 13 at the floor of entry 10, entry 12 also at the prevalence of
     entry 11).  ``replicates``: the companion table; ``sizes``: the sizes of the structures (:class:`Sizes`,
-    :func:`sizes_from_table`); ``B``: resamples of entry 12 and draws of the operating characteristics."""
+    :func:`sizes_from_table`); ``B``: resamples of entry 12 and draws of the operating characteristics.
+
+    An app key whose value is computed from the value of an unevaluable earlier entry is 'unevaluable' too, with
+    its protected value (:func:`inherit`): entries 11 and 13 and ``app.assoc_kappa_se`` read the floor of entry
+    10, ``app.assoc_kappa_se_m`` also the prevalence of entry 11."""
     table = as_table(replicates)
     ten = reliability_floor(table, B, oc)
     eleven = m_latent(table, ten.value, B, oc)
     twelve = kappa_se(table, sizes, ten.value, eleven.values[PI_MIN], bool(eleven.values[M_ASSESSABLE]), B)
-    return {10: ten, 11: eleven, 12: twelve, 13: partial(table, ten.value, B, oc)}
+    thirteen = partial(table, ten.value, B, oc)
+    floor_lost = [_inherited(10)] if not ten.evaluated else []
+    pi_lost = floor_lost + ([_inherited(11)] if eleven.outcomes[PI_MIN][0] == UNEVALUABLE else [])
+    eleven = inherit(eleven, {PI_MIN: floor_lost, M_ASSESSABLE: floor_lost})
+    twelve = inherit(twelve, {KAPPA: floor_lost, KAPPA_M: pi_lost})
+    thirteen = inherit(thirteen, {PARTIAL: floor_lost})
+    return {10: ten, 11: eleven, 12: twelve, 13: thirteen}
+
+
+def _inherited(entry: int) -> str:
+    return f"evaluated at the protected value of entry {entry}, which is unevaluable"
+
+
+def inherit(result: Result, reasons: Mapping[str, Sequence[str]]) -> Result:
+    """``result`` with every app key that has a reason in ``reasons`` (app key -> reasons) 'unevaluable' at its
+    protected value, the reasons before its own; the other app keys are kept.  The rows keep their counts; their
+    value, outcome, reason and status columns follow (``detail['missing']`` lists the new reasons too)."""
+    if not any(reasons.get(key) for key in result.values):
+        return result
+    values, outcomes = dict(result.values), dict(result.outcomes)
+    added: list[str] = []
+    for key in values:
+        why = list(reasons.get(key, ()))
+        if not why:
+            continue
+        values[key] = PROTECTED[key]
+        outcomes[key] = (UNEVALUABLE, "; ".join(why + [w for w in [outcomes[key][1]] if w]))
+        added += why
+    first = result.app_key
+    missing = tuple(dict.fromkeys(added + list(result.detail.get("missing", ()))))
+    return replace(result, value=values[first], outcome=outcomes[first][0], reason=outcomes[first][1],
+                   rows=_marked(result.rows.copy(), values, outcomes), detail=result.detail | {"missing": missing},
+                   values=values, outcomes=outcomes)
 
 
 def switch_inputs(replicates) -> pd.DataFrame:
@@ -1338,12 +1393,13 @@ _TEXT_COLUMNS = {REPLICATES: ("cell_id", "pair", "method", "status"), SWITCH_INP
 def read_tables(directory) -> dict[str, pd.DataFrame]:
     """The tables of ``directory`` that exist, by name: 'sim_assoc_replicates' (the input of :func:`evaluate`),
     'sim_assoc_switch_inputs' and 'sim_assoc_structure' (every column text; :func:`sizes_from_table`).  Ids and
-    the pair are read as text, an empty pair as ''."""
+    the pair are read as text, an empty pair as ''; floats with round-trip parsing, so that every value is the
+    one the tables module wrote (its shortest round-trip form)."""
     out = {}
     for name, text in _TEXT_COLUMNS.items():
         path = Path(directory) / f"{name}.csv"
         if path.exists():
-            t = pd.read_csv(path, dtype={c: str for c in text})
+            t = pd.read_csv(path, dtype={c: str for c in text}, float_precision="round_trip")
             for c in text:
                 t[c] = t[c].astype(object).where(t[c].notna(), "")
             out[name] = t

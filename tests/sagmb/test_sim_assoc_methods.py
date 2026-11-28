@@ -247,6 +247,41 @@ def test_boot_part_against_counting():
     np.testing.assert_array_equal(joined.z_kept, b.z_kept)
 
 
+def test_boot_and_the_library_exclusions_agree_on_random_blocks():
+    """The exclusion rule of ``assoc.bootstrap`` has two implementations, ``methods.boot`` (the rows) and
+    ``bootstrap.exclusions`` (the library): counts, the kept replicates and B' must agree."""
+    from sagmb.assoc import bootstrap as BT
+
+    rng = np.random.default_rng(14)
+    for trial in range(40):
+        B = int(rng.integers(20, 600))
+        rel_x = rng.normal(0.15 * (trial % 4), 0.25, B)
+        rel_y = rng.normal(0.1, 0.3, B)
+        z = rng.normal(0.1, 0.2, B)
+        for a, share in ((rel_x, 0.05), (rel_y, 0.05), (z, 0.08)):     # rel* or rhohat* not defined
+            a[rng.random(B) < share] = np.nan
+        rel_x[rng.random(B) < 0.05] = 0.0                                # rel* = 0 exactly is excluded
+        z[rng.random(B) < 0.03] = np.arctanh(0.999)                      # a clipped rhohat*
+        z[((rel_x <= 0) | (rel_y <= 0)) & (rng.random(B) < 0.5)] = np.nan   # an excluded replicate with or without z*
+        block = _block(rel_x, rel_y, z)
+        ex, got = BT.exclusions(block), M.boot(block)
+        row = got.row
+        assert (row["n_relstar_x"], row["n_relstar_y"], row["n_relstar_any"]) == (
+            ex.n_relstar_x, ex.n_relstar_y, ex.n_relstar_any)
+        assert (row["B"], row["B_kept"], row["n_star_undefined"]) == (B, ex.n_kept, ex.n_undefined)
+        np.testing.assert_array_equal(got.z_kept, z[ex.kept])
+        # and the mean rel* over all B of the library is the form the rows report next to rel^
+        all_x, all_y = BT.mean_relstar(block)
+        assert all_x == pytest.approx(np.nanmean(rel_x), nan_ok=True) and all_y == pytest.approx(
+            np.nanmean(rel_y), nan_ok=True)
+
+
+def test_edge_weights_are_those_of_the_bootstrap_library():
+    from sagmb.assoc import bootstrap as BT
+
+    assert M.edge_weights is BT.edge_weights
+
+
 def test_pig50_against_a_loop_over_the_weight_draws():
     rng = np.random.default_rng(5)
     tf, tg, n_t, n_g, nd = _graph(rng, n=180, n_t=15, n_g=40)

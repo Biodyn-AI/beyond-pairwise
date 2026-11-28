@@ -16,8 +16,9 @@ Tables:
   :func:`read_replicates` reads the file back as it was built.
 * ``sim_assoc_metrics``: one row per cell id, pair, method, quantity and floor candidate (empty for a quantity
   without one), in the order of the cells given, with the class of the cell, the counts ``R`` (rows of the method
-  and pair), ``n`` (the rows a value is taken over), ``x`` (events of a rate) and ``n_failed`` (rows left out for a
-  status other than 'ok'), ``value``, ``lo``, ``hi``, the kind of ``interval``, ``label`` and ``p_calibrated``.
+  and pair), ``n`` (the rows a value is taken over), ``x`` (events of a rate), ``n_failed`` (rows left out for a
+  status other than 'ok') and, in every rate row, ``n_no_decision`` (the 'ok' rows that the rate may read without a
+  value of its decision), ``value``, ``lo``, ``hi``, the kind of ``interval``, ``label`` and ``p_calibrated``.
   The quantities are listed below.
 * ``sim_assoc_summary``: the five quantities that the paper's sentences read (``orth_rate``,
   ``claim_band_eq_rate`` and ``bias_max_hi`` per floor candidate, ``shared_rel_diff``, ``shared_rho_diff``), with
@@ -49,7 +50,8 @@ another status are counted in ``n_failed``):
   (a split-averaged rel^ below its threshold or missing) and ``not_assessable_relstar`` (more than 25 bootstrap
   replicates with a rel* <= 0); ``non_coverage_assessable``, ``assoc_claim_assessable``,
   ``eq_claim_01_assessable``, ``eq_claim_02_assessable``, ``eq_claim_03_assessable`` and
-  ``eq_claim_a3_assessable``: the rates over the rows assessable at r.
+  ``eq_claim_a3_assessable``: the rates over the rows assessable at r, an 'ok' row without a decision being in n
+  and an event, as the rules count it.
 * per floor candidate r <= the design level, the estimator of every rho = 0 cell with the bootstrap of arms A, E,
   F, G and H (the cells of ``assoc.kappa_se_rule``): ``expected_count`` (the design-expected assessable count),
   ``assessable_count`` (the rows assessable at r) and ``kappa_ratio`` = max{SD(u), RMS(v)}, u = z^ / SE^0 and
@@ -89,6 +91,10 @@ Readings, where the texts are silent:
 * A row with a status other than 'ok' enters no mean and no rate of these tables but ``tost_power_realised``; it
   is counted in ``n_failed``.  The rules count such a row as an event of an error rate (their counts are in the
   switch-input table) and as no claim in the realised power, which ``tost_power_realised`` follows.
+* An 'ok' row without a value of a decision (an interval that could not be formed: B' < 39, or an N3 row without
+  a standard error) is counted in ``n_no_decision``.  In a rate over all rows it is left out of n; in a rate among
+  the assessable rows it is in n and is an event, as the rules count it, so that such a rate and the count of the
+  rule agree on the same rows.
 * The rho = 0 cells of arm H are null cells for the association label, and their rho = 0.2 cells nominal cells
   for the equivalence label, as the rules read them; the truth of an arm-H row is a Monte Carlo value close to
   the rho of the cell.
@@ -161,13 +167,13 @@ COLUMNS = {
     REPLICATES: ["cell_id", "pair", "method", "replicate", "status", "truth", "rhohat", "z_hat", "clipped", "rel_x",
                  "rel_y", "rel_x_unres", "rel_y_unres", "B", "n_relstar_x", "n_relstar_y", "n_relstar_any", "covered",
                  "eq_claim", "eq_claim_a3", "se_boot", "se_0", "deff", "p_half"],
-    METRICS: ["cell_id", "pair", "method", "quantity", "candidate", "class", "R", "n", "x", "n_failed", "value", "lo",
-              "hi", "interval", "label", "p_calibrated"],
+    METRICS: ["cell_id", "pair", "method", "quantity", "candidate", "class", "R", "n", "x", "n_failed",
+              "n_no_decision", "value", "lo", "hi", "interval", "label", "p_calibrated"],
     SUMMARY: ["quantity", "candidate", "cell", "n", "x", "value", "lo", "hi", "label", "status"],
     CALIBRATION: list(RP.CALIBRATION_COLUMNS),
 }
 TEXT = ("cell_id", "pair", "method", "status", "quantity", "class", "interval", "label", "cell")
-INTEGERS = ("R", "n", "x", "n_failed", "B", "n_relstar_x", "n_relstar_y", "n_relstar_any", "stored")
+INTEGERS = ("R", "n", "x", "n_failed", "n_no_decision", "B", "n_relstar_x", "n_relstar_y", "n_relstar_any", "stored")
 FLAGS = ("clipped", "covered", "eq_claim", "eq_claim_a3")
 _KEPT = ["replicate", "method", "status", "rhohat", "rel_x", "rel_y", "orthogonal"]     # read by the summary table
 
@@ -243,17 +249,23 @@ def _finite(values) -> np.ndarray:
     return v[np.isfinite(v)]
 
 
-def rate_columns(event, ok, use=None) -> dict:
+def rate_columns(event, ok, use=None, undecided_events: bool = False) -> dict:
     """The columns of a rate.  ``event``: 1, 0 or NaN (no decision) per row; ``ok``: the row has status 'ok';
     ``use``: the rows the rate may read (all by default).  n = the rows of ``use`` with status 'ok' and a
-    decision, x = their events, ``n_failed`` = the rows of ``use`` with another status; value = x / n with its
-    Clopper-Pearson 95% interval (NaN at n = 0)."""
+    decision, x = their events, ``n_failed`` = the rows of ``use`` with another status, ``n_no_decision`` = the
+    'ok' rows of ``use`` without a decision; value = x / n with its Clopper-Pearson 95% interval (NaN at n = 0).
+    With ``undecided_events`` (the rates among the assessable rows) an 'ok' row without a decision is in n and is
+    an event, as the rules count it."""
     event, ok = np.asarray(event, dtype=float), np.asarray(ok, dtype=bool)
     use = np.ones(event.shape, dtype=bool) if use is None else np.asarray(use, dtype=bool)
     decided = use & ok & np.isfinite(event)
-    r = summary.rate_interval(int(np.count_nonzero(event[decided] == 1)), int(decided.sum()))
-    return {"n": r.n, "x": r.x, "n_failed": int((use & ~ok).sum()), "value": r.rate, "lo": r.lower, "hi": r.upper,
-            "interval": CP if r.n else ""}
+    undecided = use & ok & ~np.isfinite(event)
+    x, n = int(np.count_nonzero(event[decided] == 1)), int(decided.sum())
+    if undecided_events:
+        x, n = x + int(undecided.sum()), n + int(undecided.sum())
+    r = summary.rate_interval(x, n)
+    return {"n": r.n, "x": r.x, "n_failed": int((use & ~ok).sum()), "n_no_decision": int(undecided.sum()),
+            "value": r.rate, "lo": r.lower, "hi": r.upper, "interval": CP if r.n else ""}
 
 
 def power_columns(claim, ok, use) -> dict:
@@ -262,15 +274,17 @@ def power_columns(claim, ok, use) -> dict:
     'ok' rows of ``use`` with a claim; value = x / n with its Clopper-Pearson 95% interval (NaN at n = 0)."""
     claim, ok, use = np.asarray(claim, dtype=float), np.asarray(ok, dtype=bool), np.asarray(use, dtype=bool)
     r = summary.rate_interval(int(np.count_nonzero(use & ok & (claim == 1))), int(use.sum()))
-    return {"n": r.n, "x": r.x, "n_failed": int((use & ~ok).sum()), "value": r.rate, "lo": r.lower, "hi": r.upper,
-            "interval": CP if r.n else ""}
+    return {"n": r.n, "x": r.x, "n_failed": int((use & ~ok).sum()),
+            "n_no_decision": int((use & ok & ~np.isfinite(claim)).sum()), "value": r.rate, "lo": r.lower,
+            "hi": r.upper, "interval": CP if r.n else ""}
 
 
 def share_columns(flag) -> dict:
     """The columns of the share of rows with ``flag`` among all rows given, with its Clopper-Pearson interval."""
     flag = np.asarray(flag, dtype=bool)
     r = summary.rate_interval(int(flag.sum()), int(flag.size))
-    return {"n": r.n, "x": r.x, "value": r.rate, "lo": r.lower, "hi": r.upper, "interval": CP if r.n else ""}
+    return {"n": r.n, "x": r.x, "n_no_decision": 0, "value": r.rate, "lo": r.lower, "hi": r.upper,
+            "interval": CP if r.n else ""}
 
 
 def mean_columns(values) -> dict:
@@ -427,7 +441,7 @@ def method_rows(cell: D.Cell, pair: str, method: str, g: pd.DataFrame, sizes=Non
 
     def rate(column: str, nominal: bool, use=None) -> dict:
         event = 1.0 - num(column) if column == "covered" else num(column)
-        out = rate_columns(event, ok, use)
+        out = rate_columns(event, ok, use, undecided_events=use is not None)
         return {**out, **label_columns(out["lo"], out["hi"], cell.cls, out["n"])} if nominal else out
 
     boot = (method, pair) in D.boot_rows(cell)

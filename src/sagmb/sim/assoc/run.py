@@ -466,13 +466,45 @@ def _rule_lines(results: Mapping) -> list[str]:
     return lines
 
 
-def write_rules(folder, companion: pd.DataFrame, sizes, outcomes: bool = True,
+def companion_gaps(companion: pd.DataFrame, cells: Sequence[D.Cell]) -> list[str]:
+    """One line per bootstrapped row (cell, pair, method; ``design.boot_rows``) of ``cells`` whose rows in the
+    companion table are not exactly the replicates 0 to R - 1 of the cell; empty when the table holds every one."""
+    held: dict[tuple[str, str, str], list[float]] = {}
+    if len(companion):
+        pair = companion["pair"].astype(object).where(companion["pair"].notna(), "").astype(str)
+        keys = zip(companion["cell_id"].astype(str), pair, companion["method"].astype(str))
+        reps = pd.to_numeric(companion["replicate"], errors="coerce").to_numpy(dtype=float)
+        for key, r in zip(keys, reps):
+            held.setdefault(key, []).append(r)
+    lines = []
+    for c in cells:
+        for method, pair in D.boot_rows(c):
+            got = np.sort(np.asarray(held.get((c.cell_id, pair, method), []), dtype=float))
+            if not np.array_equal(got, np.arange(c.R, dtype=float)):
+                lines.append(f"companion table: {D.unit_id(c.cell_id, pair)} ({method}) holds {len(got)} rows, not "
+                             f"the replicates 0 to {c.R - 1}")
+    return lines
+
+
+def write_rules(folder, companion: pd.DataFrame, sizes, outcomes: bool = True, cells: Sequence[D.Cell] | None = None,
                 say: Callable[[str], None] = _say) -> dict | None:
     """The rule files of a tables folder from the companion table: ``sim_assoc_switch_inputs.csv``
     (``rules.switch_inputs``) and, with ``outcomes``, ``sim_assoc_switch_outcomes.csv`` (``rules.evaluate`` at the
     structure sizes, ``rules.write``), with one line per app key and its value.  Returns the results of the
-    rules, None without ``outcomes``."""
+    rules, None without ``outcomes``.
+
+    ``cells``: the cells of the grid.  With ``outcomes``, a companion table that does not hold every bootstrapped
+    row of these cells at the replicates 0 to R - 1 (:func:`companion_gaps`; a table written before the last
+    cells were complete) is refused (:class:`Stop`) before any file is written."""
     RU = module("rules")
+    if outcomes and cells is not None:
+        gaps = companion_gaps(companion, cells)
+        if gaps:
+            for line in gaps[:20]:
+                say(line)
+            raise Stop(f"the companion table {Path(folder) / (REPLICATES + '.csv')} does not hold every cell with "
+                       f"the bootstrap at its R ({len(gaps)} bootstrapped rows incomplete): give the command "
+                       "'tables' again")
     folder = common.ensure_dir(Path(folder))
     path = folder / f"{SWITCH_INPUTS}.csv"
     RU.switch_inputs(companion).to_csv(path, index=False, lineterminator="\n")
@@ -507,7 +539,8 @@ def tables(root, cells: Sequence[D.Cell] | None = None, out_dir=None, partial: b
     (``rules.sizes_from_table``); ``<cell>.timing.csv`` is written beside the records of every complete cell.
     Rules (:func:`write_rules`): the switch-input table and, from a complete run, the outcomes, both from the
     companion table as it was written into the folder (``rules.read_tables``), so that the command ``rules``
-    gives the same files.  With a selection of cells the tables hold the rows of the selection only: ``out_dir``
+    gives the same files; the outcomes are refused (:class:`Stop`) when that table does not hold every cell with
+    the bootstrap at its R.  With a selection of cells the tables hold the rows of the selection only: ``out_dir``
     must then name a folder other than the tables folder of the root (:func:`check_selection`; ValueError), and
     no rule file is written."""
     root = Path(root)
@@ -545,17 +578,21 @@ def tables(root, cells: Sequence[D.Cell] | None = None, out_dir=None, partial: b
     companion = module("rules").read_tables(folder).get(REPLICATES)        # as the command 'rules' reads it
     if companion is None:
         raise Stop(f"the tables module wrote no {REPLICATES}.csv into {folder}")
-    return Made(written, lacking, write_rules(folder, companion, sizes, outcomes=not len(lacking), say=say))
+    return Made(written, lacking, write_rules(folder, companion, sizes, outcomes=not len(lacking), cells=everything,
+                                              say=say))
 
 
 def rules(root, out_dir=None, say: Callable[[str], None] = _say) -> Made:
     """Rules 10 to 13 alone, on the companion table ``sim_assoc_replicates.csv`` of the tables folder
     (:func:`tables_dir`; ``rules.read_tables``): the switch-input table and the outcomes are written there
-    (:func:`write_rules`).  The cells short of their R are listed; while one is short nothing is written."""
+    (:func:`write_rules`).  The cells short of their R are listed; while one is short nothing is written.  A
+    companion table that does not hold every cell with the bootstrap at its R (written by a run of ``tables``
+    before the last cells were complete) is refused (:class:`Stop`): the command ``tables`` writes it again."""
     root = Path(root)
     store_root(root)
     structure = read_structure()
-    lacking = short(root, cells_of_table(structure))
+    everything = cells_of_table(structure)
+    lacking = short(root, everything)
     for line in incomplete_lines(lacking):
         say(line)
     folder = tables_dir(root, out_dir)
@@ -566,7 +603,8 @@ def rules(root, out_dir=None, say: Callable[[str], None] = _say) -> Made:
     read = RU.read_tables(folder)
     if REPLICATES not in read:
         raise Stop(f"{folder / (REPLICATES + '.csv')} is missing: give the command 'tables' first")
-    return Made([], lacking, write_rules(folder, read[REPLICATES], RU.sizes_from_table(structure), say=say))
+    return Made([], lacking, write_rules(folder, read[REPLICATES], RU.sizes_from_table(structure), cells=everything,
+                                         say=say))
 
 
 # ----------------------------------------------------------------------------

@@ -14,7 +14,7 @@ import math
 import numpy as np
 import pandas as pd
 import pytest
-from scipy import stats
+from scipy import integrate, optimize, stats
 from scipy.special import ndtr, ndtri
 
 from sagmb import common
@@ -392,6 +392,127 @@ def test_arm_h_pairs_share_the_l_scores(contexts, cal):
     full = armh.full_scores(data)
     assert rows[("N1", "LM")]["rhohat"] == pytest.approx(float(stats.spearmanr(full.L, full.M)[0]), abs=1e-12)
     assert rows[("P-pig50", "CL")]["B"] == rows[("P-pig50", "LM")]["B"] == 500
+
+
+def _bvn_cdf(a, b, rho):
+    """Phi_2(a, b; rho) by numerical integration: int_{-inf}^{a} phi(x) Phi((b - rho x) / sqrt(1 - rho^2)) dx."""
+    s = math.sqrt(1.0 - rho * rho)
+    return integrate.quad(lambda x: stats.norm.pdf(x) * ndtr((b - rho * x) / s), -np.inf, a,
+                          epsabs=1e-15, epsrel=1e-13, limit=200)[0]
+
+
+def _weighted_tetrachoric(m1, m2, w):
+    """The tetrachoric correlation of two 0/1 columns under edge weights: thresholds from the two weighted
+    prevalences, then the weighted bivariate-normal log-likelihood of the 2 x 2 table maximised over rho in
+    [-0.999, 0.999] by a bounded scalar search."""
+    tot = w.sum()
+    p1, p2 = (w * m1).sum() / tot, (w * m2).sum() / tot
+    n11 = (w * m1 * m2).sum()
+    n10, n01 = (w * m1).sum() - n11, (w * m2).sum() - n11
+    n00 = tot - n11 - n10 - n01
+    a, b = ndtri(p1), ndtri(p2)              # P(I = 1) = p: I = 1{Z > -Phi^-1(p)}, so pi_11 = Phi_2(a, b; rho)
+
+    def minus_loglik(rho):
+        pi11 = _bvn_cdf(a, b, rho)
+        cells = (pi11, p1 - pi11, p2 - pi11, 1.0 - p1 - p2 + pi11)
+        return -sum(n * math.log(max(c, 1e-300)) for n, c in zip((n11, n10, n01, n00), cells))
+
+    return float(optimize.minimize_scalar(minus_loglik, bounds=(-0.999, 0.999), method="bounded",
+                                          options={"xatol": 1e-11}).x)
+
+
+def _weighted_biserial(x, m, w):
+    """r_pb sqrt(p (1 - p)) / phi(Phi^-1(p)): r_pb the weighted Pearson correlation of x with the 0/1 column m,
+    p the weighted prevalence of m."""
+    p = (w * m).sum() / w.sum()
+    return _corr(x, m, w) * math.sqrt(p * (1.0 - p)) / stats.norm.pdf(ndtri(p))
+
+
+def _model_c(zeta, elig, m, lam, n_jk):
+    """C of one edge in a half with donor multiplicities m (D,), by explicit matrices: ``zeta`` (S, D) the
+    donor-state values (NaN where the donor has no row), ``elig`` (S, D).  A state enters with at least 2 distinct
+    donors of the half; weights 1 / (v_jk + tau^2), tau^2 = 0.01 lambda, v_jk = lambda / max(n_jk - 3, 1); the
+    covariance of the weighted state means with b shared by the states of a donor and squared multiplicities."""
+    var_b = var_u = 0.005 * lam
+    present = elig & (m > 0)[None, :]
+    enter = np.flatnonzero(present.sum(axis=1) >= 2)
+    K = len(enter)
+    if K < 2:
+        return math.nan
+    v = lam / np.maximum(n_jk.T - 3.0, 1.0)                      # (S, D)
+    w = np.where(present, 1.0 / (v + var_b + var_u), 0.0)        # zero where the donor has no row in the half
+    W = (m[None, :] * w).sum(axis=1)
+    mu = np.array([(m * w[k] * np.where(present[k], zeta[k], 0.0)).sum() / W[k] for k in enter])
+    V = np.empty((K, K))
+    for i, k in enumerate(enter):
+        for jj, k2 in enumerate(enter):
+            V[i, jj] = var_b * (m ** 2 * w[k] * w[k2]).sum() / (W[k] * W[k2])
+        V[i, i] += (m ** 2 * w[k] ** 2 * np.where(present[k], var_u + v[k], 0.0)).sum() / W[k] ** 2
+    P = np.eye(K) - np.ones((K, K)) / K
+    return float((mu @ P @ mu - np.trace(P @ V)) / (K - 1))
+
+
+def test_first_bootstrap_replicate_of_arms_e_and_h_from_scratch(contexts):
+    # arm E: the half-scores with copies, the threshold of each half at its variance factor v_h, the weighted
+    # tetrachoric reliability of the 0/1 score and the weighted biserial cross-correlations
+    ctx = contexts["E"]
+    st, p = ctx.structure, ctx.params
+    assert ctx.cell.boot and (p.psi, p.delta) == (0.0, 0.0)
+    detail = {}
+    rp.analyse(ctx, 2, detail=detail)
+    dataset = detail["dataset"]
+    data = dgp.draw(p, st, common.rng(dataset))
+    _, Vb, w_tf, w_tg = _boot_draws(st, dataset, 0)
+    assert Vb.max() >= 2                                         # the halves of the replicate hold copies
+    w = (w_tf[st.tf] * w_tg[st.tg]).astype(float)
+    X, Y = _arm_a_scores(data, st, Vb)                           # latent scores: T + sigma x the weighted error mean
+    total = (Vb * st.w[:, None]).sum(axis=0)
+    v_h = (Vb ** 2 * st.w[:, None]).sum(axis=0) / total ** 2
+    W_h = ((Vb > 0) * st.w[:, None]).sum(axis=0)                 # the half weight without the copies
+    assert not np.allclose(v_h, 1.0 / W_h)
+    c_h = np.sqrt(1.0 + p.sigma_y ** 2 * v_h) * ndtri(1.0 - p.pi)
+    I = (Y > c_h[None, :]).astype(float)
+    I_wrong = (Y > (np.sqrt(1.0 + p.sigma_y ** 2 / W_h) * ndtri(1.0 - p.pi))[None, :]).astype(float)
+    assert (I != I_wrong).any()                                  # the factor of the threshold matters here
+    tx = _rin(X)
+    rel_x = _zmean([_corr(tx[:, 2 * s], tx[:, 2 * s + 1], w) for s in range(2)])
+    rel_y = _zmean([_weighted_tetrachoric(I[:, 2 * s], I[:, 2 * s + 1], w) for s in range(2)])
+    r_cross = _zmean([0.5 * (_weighted_biserial(tx[:, 2 * s], I[:, 2 * s + 1], w)
+                             + _weighted_biserial(tx[:, 2 * s + 1], I[:, 2 * s], w)) for s in range(2)])
+    got = detail["boot"].pairs["P-latent"]
+    assert [got.rel_x[0], got.rel_y[0], got.r_cross[0]] == pytest.approx([rel_x, rel_y, r_cross], abs=1e-8)
+    z = math.atanh(np.clip(r_cross / math.sqrt(rel_x * rel_y), -0.999, 0.999))
+    assert got.z[0] == pytest.approx(z, abs=1e-7)
+
+    # arm H: C of the four halves with copies by explicit matrices, L and M by sums over donors
+    ctx = contexts["H"]
+    st, p = ctx.structure, ctx.params
+    detail = {}
+    rp.analyse(ctx, 2, detail=detail)
+    dataset = detail["dataset"]
+    data = armh.draw(p, st, common.rng(dataset))
+    _, Vb, w_tf, w_tg = _boot_draws(st, dataset, 0)
+    assert Vb.max() >= 2
+    w = (w_tf[st.tf] * w_tg[st.tg]).astype(float)
+    rows_ = np.argwhere(st.elig)                                  # the rows in the order edge, state, donor
+    lay = ctx.layout.rows
+    assert np.array_equal(rows_, np.column_stack([lay.edge, lay.state, lay.donor]))
+    zeta = np.full(st.elig.shape, np.nan)
+    zeta[tuple(rows_.T)] = data.zeta()
+    C = np.array([[_model_c(zeta[e], st.elig[e], Vb[:, h], p.lam, st.n_jk) for h in range(4)] for e in range(st.n)])
+    code = armh.half_scores(data, Vb)
+    np.testing.assert_array_equal(np.isnan(C), np.isnan(code.C))
+    np.testing.assert_allclose(C, code.C, rtol=1e-10, atol=1e-14)
+    mean = lambda E: (E @ Vb) / (st.w @ Vb)                     # noqa: E731  weighted donor mean of w_j eta_ej
+    xi, eps_L = mean(data.E_xi) / math.sqrt(2.0), mean(data.E_L) / math.sqrt(2.0)
+    sign_r0 = np.where(data.r0 >= 0, 1.0, -1.0)[:, None]
+    L = np.where(data.r0[:, None] + 0.05 * xi >= 0, 1.0, -1.0) * (sign_r0 * data.T_L[:, None] + p.sigma_L * eps_L)
+    M = data.T_M[:, None] + p.sigma_M * mean(data.E_M)
+    for pair, (x, y) in (("CL", (C, L)), ("LM", (L, M))):
+        rel_x, rel_y, r_cross, _, z = _estimate(x[:, [0, 2]], x[:, [1, 3]], y[:, [0, 2]], y[:, [1, 3]], w)
+        got = detail["boot"].pairs[pair]
+        assert [got.rel_x[0], got.rel_y[0], got.r_cross[0]] == pytest.approx([rel_x, rel_y, r_cross], abs=1e-10)
+        assert got.z[0] == pytest.approx(z, abs=1e-10, nan_ok=True)
 
 
 # ----------------------------------------------------------------------------

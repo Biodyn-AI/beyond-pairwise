@@ -676,6 +676,35 @@ def test_claim_band_rate_with_clopper_pearson_and_with_korn_graubard_limits():
     assert [row["candidate"] for row in T.claim_band_rows(companion, set(singles))] == [0.8]     # without arm H
 
 
+def test_an_ok_row_without_a_decision_is_counted_and_is_an_event_among_the_assessable_rows():
+    """10 assessable 'ok' P rows of the arm-A cell at (0.8, 0.8), 3 of them without an interval and without a claim
+    (B' < 39): the rates among the assessable rows count them as the rule does, and every rate row says how many
+    rows had no decision."""
+    top = "arm=A,rho=0.2,rel_x=0.8,rel_y=0.8,omega=0"
+    none3 = [None] * 3 + [0] * 7
+    g = boot_p(10, truth=0.2, rel_x=0.85, rel_y=0.85, covered=[None] * 3 + [1] * 7, eq_claim=none3,
+               assoc_claim=none3, eq_claim_01=none3, eq_claim_03=none3, eq_claim_a3=none3)
+    out = T.method_rows(cell(top), "", "P", g)
+    for r in D.FLOOR_CANDIDATES:
+        claim, nc = pick(out, "eq_claim_02_assessable", r), pick(out, "non_coverage_assessable", r)
+        same_rate(claim, 3, 10)                                          # 0 of 7 before the undecided rows count
+        same_rate(nc, 3, 10)
+        assert claim["n_no_decision"] == nc["n_no_decision"] == 3 and claim["n_failed"] == 0
+        assert pick(out, "not_assessable", r)["n_no_decision"] == 0
+    plain = pick(out, "eq_claim_02")                                     # a rate over all rows leaves them out of n
+    same_rate(plain, 0, 7)
+    assert plain["n_no_decision"] == 3 and pick(out, "failure")["n_no_decision"] == 0
+    assert all(isinstance(row["n_no_decision"], int) for row in out if "n_no_decision" in row)
+    # the rule's reading of the same rows: the claim band of criterion (iv) at 0.80 is this one unit
+    companion = T.frame(T.REPLICATES, T.companion_rows(cell(top), g))
+    (band,) = T.claim_band_rows(companion, {top})
+    assert (band["candidate"], band["n"], band["x"]) == (0.8, 10, 3)
+    read = rules.claim_band(companion, 0.8)
+    assert (read.columns["n"], read.columns["x"]) == (10, 3)
+    metrics = T.frame(T.METRICS, out)
+    assert list(metrics.columns) == T.COLUMNS[T.METRICS] and str(metrics["n_no_decision"].dtype) == "Int64"
+
+
 def bias_cells(big: dict[str, int]) -> list[D.Cell]:
     """Every cell with the bootstrap of arms A and F at R = 1, so that none qualifies, but those of ``big``."""
     return [dataclasses.replace(c, R=big.get(c.cell_id, 1)) for c in D.cells(E4) if c.boot and c.arm in T.BIAS_ARMS]

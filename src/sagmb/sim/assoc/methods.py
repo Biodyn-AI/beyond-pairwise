@@ -50,6 +50,7 @@ from sagmb.assoc import decision as dc
 from sagmb.assoc import estimator as est
 from sagmb.assoc import gate
 from sagmb.assoc import partial as pt
+from sagmb.assoc.bootstrap import edge_weights          # the pigeonhole edge weights w_e = w_a w_c
 from sagmb.common import fisher_z, fisher_z_var
 
 ALPHA = dc.ALPHA
@@ -288,17 +289,6 @@ def boot(block, truth: float = math.nan) -> Boot:
 # ----------------------------------------------------------------------------
 # P-pig50
 # ----------------------------------------------------------------------------
-
-
-def edge_weights(w_tf, w_tg, tf, tg) -> np.ndarray:
-    """Pigeonhole edge weights w_e = w_a w_c: ``w_tf`` (n_T, B) and ``w_tg`` (n_G, B) counts, ``tf`` and ``tg`` the
-    TF and target index of each edge; returns float64 (n, B)."""
-    w_tf, w_tg = np.asarray(w_tf), np.asarray(w_tg)
-    if w_tf.ndim != 2 or w_tg.ndim != 2 or w_tf.shape[1] != w_tg.shape[1]:
-        raise ValueError("TF and target weights need one column per draw")
-    out = np.take(w_tf, np.asarray(tf), axis=0).astype(np.float64)
-    out *= np.take(w_tg, np.asarray(tg), axis=0)
-    return out
 
 
 def pig50(pt_: Point, weights, truth: float = math.nan) -> Boot:

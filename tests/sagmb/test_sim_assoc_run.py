@@ -319,6 +319,16 @@ def test_the_machine_is_looked_at_before_every_part_file(ready, stubbed, monkeyp
 # ----------------------------------------------------------------------------
 
 
+def companion_of(cells_) -> pd.DataFrame:
+    """A companion table with one row per replicate of every bootstrapped row of the cells."""
+    return pd.DataFrame([{"cell_id": c.cell_id, "pair": pair, "method": m, "replicate": r}
+                         for c in cells_ for m, pair in D.boot_rows(c) for r in range(c.R)],
+                        columns=["cell_id", "pair", "method", "replicate"])
+
+
+N_COMPANION = 500 + 2 * 500                     # the rows of BOOT (one row per replicate) and BOOT_H (two pairs)
+
+
 def stand_ins(monkeypatch):
     """Stand-ins for the tables module and the rules module of the package; returns the record of their calls."""
     seen = SimpleNamespace(built=[], evaluated=[], sizes=[])
@@ -326,8 +336,7 @@ def stand_ins(monkeypatch):
     def build(root, cells_, sizes):
         seen.built.append([c.cell_id for c in cells_])
         seen.sizes.append(sizes)
-        return {X.REPLICATES: pd.DataFrame({"cell_id": [c.cell_id for c in cells_], "replicate": 0}),
-                "sim_assoc_metrics": pd.DataFrame({"quantity": ["x"]})}
+        return {X.REPLICATES: companion_of(cells_), "sim_assoc_metrics": pd.DataFrame({"quantity": ["x"]})}
 
     def write_tables(root, out_dir=None, cells_=None, *, built=None):
         folder = common.ensure_dir(Path(out_dir))
@@ -391,7 +400,7 @@ def test_tables_wait_for_every_cell_and_partial_withholds_the_outcomes(ready, tm
     plant(root, POINT_D, [499])
     assert cli(root, "tables") == 0
     assert seen.built[-1] == ORDER or sorted(seen.built[-1]) == sorted(ORDER)
-    assert seen.evaluated == [(4, seen.sizes[0])]
+    assert seen.evaluated == [(N_COMPANION, seen.sizes[0])]
     assert names(folder) == ["sim_assoc_metrics.csv", "sim_assoc_replicates.csv", "sim_assoc_switch_inputs.csv",
                              "sim_assoc_switch_outcomes.csv"]
     out = capsys.readouterr().out
@@ -401,10 +410,43 @@ def test_tables_wait_for_every_cell_and_partial_withholds_the_outcomes(ready, tm
 
     # the rules alone read the companion table of the tables folder
     (folder / "sim_assoc_switch_outcomes.csv").unlink()
-    assert cli(root, "rules") == 0 and seen.evaluated[-1] == (4, seen.sizes[0])
+    assert cli(root, "rules") == 0 and seen.evaluated[-1] == (N_COMPANION, seen.sizes[0])
     assert (folder / "sim_assoc_switch_outcomes.csv").exists()
     assert cli(root, "rules", "--out-dir", str(tmp_path / "empty")) == 1
     assert "give the command 'tables' first" in capsys.readouterr().err
+
+    # a companion table written before the last cells were complete is refused, and nothing is written
+    complete = pd.read_csv(folder / "sim_assoc_replicates.csv", keep_default_na=False)
+    stale = complete[(complete["cell_id"] != BOOT_H) | (complete["replicate"] < 499)]
+    stale.to_csv(folder / "sim_assoc_replicates.csv", index=False)
+    for name in ("sim_assoc_switch_outcomes.csv", "sim_assoc_switch_inputs.csv"):
+        (folder / name).unlink()
+    capsys.readouterr()
+    assert cli(root, "rules") == 1 and len(seen.evaluated) == 2
+    captured = capsys.readouterr()
+    assert "does not hold every cell with the bootstrap at its R (2 bootstrapped rows incomplete)" in captured.err
+    assert f"companion table: {BOOT_H}:CL (P) holds 499 rows, not the replicates 0 to 499" in captured.out
+    assert not any((folder / f"sim_assoc_switch_{name}.csv").exists() for name in ("outcomes", "inputs"))
+    # the command 'tables' refuses in the same way when the table it wrote back lacks rows
+    monkeypatch.setattr(X, "companion_gaps", lambda companion, cells_: ["companion table: one row short"])
+    assert cli(root, "tables") == 1 and len(seen.evaluated) == 2
+    assert not (folder / "sim_assoc_switch_outcomes.csv").exists()
+
+
+def test_companion_gaps_need_exactly_the_replicates_0_to_r_minus_1():
+    boot, boot_h = cells(BOOT, BOOT_H)
+    full = companion_of([boot, boot_h])
+    assert X.companion_gaps(full, [boot, boot_h]) == [] and X.companion_gaps(full.iloc[::-1], [boot_h]) == []
+    with_nan_pair = full.assign(pair=full["pair"].where(full["pair"] != "", None))   # an empty pair read as NaN
+    assert X.companion_gaps(with_nan_pair, [boot]) == []
+    twice = pd.concat([full, full.iloc[:1]])                                           # a replicate twice
+    shifted = full.assign(replicate=full["replicate"] + (full["cell_id"] == BOOT))     # replicates 1 to 500
+    assert X.companion_gaps(twice, [boot]) == [f"companion table: {BOOT} (P) holds 501 rows, not the replicates 0 "
+                                               "to 499"]
+    assert len(X.companion_gaps(shifted, [boot, boot_h])) == 1
+    assert X.companion_gaps(full[full["pair"] != "LM"], [boot_h]) == [
+        f"companion table: {BOOT_H}:LM (P) holds 0 rows, not the replicates 0 to 499"]
+    assert X.companion_gaps(full.iloc[:0], [cells(POINT)[0]]) == []                    # no bootstrapped row
 
 
 def test_the_rules_module_offers_what_the_commands_call():

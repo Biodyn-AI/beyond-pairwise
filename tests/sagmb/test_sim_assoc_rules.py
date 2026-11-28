@@ -495,6 +495,41 @@ def test_expected_counts_and_units_against_the_design_model():
     assert R.as_sizes({J: {"n_edges": v[0], "P_T": v[1], "P_G": v[2]} for J, v in SIZES.items()}) == R.as_sizes(SIZES)
 
 
+def test_sizes_give_every_j_candidate_when_a_structure_is_not_held():
+    # a structure table in which E4 at J = 16 has fewer than 200 edges: the structure is not held, so its rows
+    # are missing, but its |E4(J)| (row n_e4_pairs) decides the cells of arm G
+    t = inputs.rows(inputs.synthetic()).astype(str)
+    t = t[(t["J"] != "16") | (t["quantity"] == "n_e4_pairs")].copy()
+    t.loc[(t["quantity"] == "n_e4_pairs") & (t["J"] == "16"), "value"] = "150"
+    S = R.sizes_from_table(t)
+    assert sorted(S.structures) == [5, 8, 12] and S.e4 == {5: 600.0, 8: 593.0, 12: 522.0, 16: 150.0}
+    assert {c.structure for c in D.cells(S.e4, S.J_main, "G")} == {8, 12}
+    b = full_book(n=20)
+    res = R.kappa_se(frame(b), S, 0.1, pi_min=0.05, B=20)               # no structure at J = 16 is looked for
+    assert res.outcome == "evaluated" and not any("J=16" in k for k in res.detail["P"]["cells"])
+    assert {D.cell(k, S.e4).structure for k in res.detail["P"]["cells"] if "arm=G" in k} == {8, 12}
+    assert all(r.entry == k for k, r in R.evaluate(frame(b), S, B=20, oc=False).items())
+    # without the rows n_e4_pairs the held structures give the sizes, as before
+    plain = R.sizes_from_table(t[t["quantity"] != "n_e4_pairs"])
+    assert plain.e4_sizes is None and plain.e4 == {5: 600.0, 8: 593.0, 12: 522.0}
+
+
+def test_read_tables_gives_back_every_float_as_written(tmp_path):
+    # pandas writes the shortest round-trip form of a float; its default parser reads many such texts a unit in
+    # the last place away (about 1,000 of these 3,000), the round-trip parser reads every one back exactly
+    g = np.random.default_rng(12)
+    values = g.normal(0, 0.3, 3000)
+    lines = rows("arm=A,rho=0,rel_x=0.8,rel_y=0.8,omega=0", n=3000)
+    for row, v in zip(lines, values):
+        row.update(z_hat=float(v), rel_x=float(abs(v)), se_0=float(v * v))
+    pd.DataFrame(lines).to_csv(tmp_path / "sim_assoc_replicates.csv", index=False)
+    t = R.read_tables(tmp_path)[R.REPLICATES]
+    np.testing.assert_array_equal(t["z_hat"].to_numpy(), values)
+    np.testing.assert_array_equal(t["rel_x"].to_numpy(), np.abs(values))
+    np.testing.assert_array_equal(t["se_0"].to_numpy(), values * values)
+    assert set(t["pair"]) == {""} and t["cell_id"].map(type).eq(str).all()
+
+
 def test_kappa_limit_against_a_direct_resampling():
     g = np.random.default_rng(7)
     u, v = g.normal(0, 1.2, 30), np.abs(g.normal(1, 0.2, 30))
@@ -569,9 +604,20 @@ def test_kappa_se_values_rows_power_and_failure_cases():
     assert (line["x"], line["n"], line["n_failed"]) == (int(a3.sum()), 41, 1)
     assert line["estimate"] == pytest.approx(power["projected"])
     assert (line["lower"], line["upper"]) == pytest.approx(I.clopper_pearson(int(a3.sum()), 41))
-    # every rho = 0 cell with the bootstrap has a power row: arms A (11), B (2), E (6), F (2), G (9), H (2 x 2)
-    counted = res.rows[res.rows["clause"] == "TOST power"].groupby("method").size().to_dict()
-    assert counted == {"P": 11 + 2 + 9 + 4, "P-latent": 6, "P-partial-half": 2}
+    # every bootstrapped method of every rho = 0 cell with the bootstrap has a power row: P in arms A (11), B (2),
+    # F (2), G (9), H (2 x 2); P-partial-half in arm B (2); P-latent in arm E (6)
+    power_rows = res.rows[res.rows["clause"] == "TOST power"]
+    counted = power_rows.groupby("method").size().to_dict()
+    assert counted == {"P": 11 + 2 + 2 + 9 + 4, "P-latent": 6, "P-partial-half": 2}
+    b_cell = "arm=B,rho=0,rel_x=0.5,rel_y=0.5"
+    assert power_rows.loc[power_rows["cell_id"] == b_cell, "method"].tolist() == ["P", "P-partial-half"]
+    assert set(power_rows.loc[power_rows["cell_id"] == b_cell, "app_key"]) == {R.KAPPA}
+    # arm B: P read at the thresholds of entry 10, P-partial-half at those of entry 13 (both rel^ >= 0.25)
+    b_lines = rows(b_cell, n=3, rel=(0.2, 0.9), a3=1) + rows(b_cell, method="P-partial-half", n=3, rel=(0.2, 0.9), a3=1)
+    b_lines += rows(b_cell, start=3, n=2, a3=1) + rows(b_cell, method="P-partial-half", start=3, n=2, a3=1)
+    got = R.kappa_se(pd.DataFrame(lines + b_lines), SIZES, 0.1, B=50).detail["power"]
+    assert (got[(b_cell, "P")]["n"], got[(b_cell, "P")]["x"]) == (5, 5)
+    assert (got[(b_cell, "P-partial-half")]["n"], got[(b_cell, "P-partial-half")]["x"]) == (2, 2)
     # no P-latent cell at a floor of 0.80; at 0.50 the three cells with pi >= 0.10 are absent: unevaluable
     assert res.detail["pi_min"] is None and "P-latent" not in res.detail
     res = R.kappa_se(pd.DataFrame(lines), SIZES, 0.8, pi_min=0.05, B=50)
@@ -671,7 +717,7 @@ def test_none_false_and_unevaluable_pass_down_the_chain():
     assert all(r.evaluated for r in res.values()) and [len(res[k].rows) for k in (11, 12, 13)] == [2, 2, 1]
     assert res[11].rows["note"].eq("the floor is 'none'").all() and res[10].oc != {}
     # a unit without rows: entry 10 keeps its protected value and reads 'unevaluable'; the later entries are
-    # evaluated at that value
+    # evaluated at that value and are 'unevaluable' too, each at its protected value
     b = full_book(n=20)
     gone = "arm=H,rho=0.2,rel=0.5:LM"
     del b[gone]
@@ -681,7 +727,30 @@ def test_none_false_and_unevaluable_pass_down_the_chain():
     head = res[10].rows[res[10].rows["clause"].isin(["entry", "candidate"])]
     assert head["status"].eq("unevaluable").all() and res[10].rows["outcome"].eq("unevaluable").all()
     assert res[10].detail["passes"][0.1] and row_of(res[10], "(v)", "0.10", gone)["note"] == "no row in the table"
-    assert res[13].value is False and res[13].outcome == "evaluated" and res[12].value == "none"
+    inherited = "evaluated at the protected value of entry 10, which is unevaluable"
+    for k in (11, 12, 13):
+        assert res[k].values == {key: R.PROTECTED[key] for key in R.ENTRY[k][1]}
+        assert all(res[k].outcomes[key] == ("unevaluable", inherited) for key in R.ENTRY[k][1])
+        assert (res[k].outcome, res[k].reason, res[k].detail["missing"]) == ("unevaluable", inherited, (inherited,))
+        t = res[k].rows
+        assert t["outcome"].eq("unevaluable").all() and t["reason"].eq(inherited).all()
+        assert t.loc[t["clause"] == "entry", "status"].eq("unevaluable").all() and not res[k].evaluated
+    assert (res[13].value, res[12].value) == (False, "none")
+    # an arm-E unit without rows: entry 11 is unevaluable, and with it app.assoc_kappa_se_m; entry 10,
+    # app.assoc_kappa_se and entry 13 are evaluated
+    b = full_book(n=60)
+    latent = next(u for u in D.m_latent_units(0.1) if u.cell.rho == 0)
+    del b[latent.unit_id]
+    res = R.evaluate(frame(b), SIZES, B=50)
+    assert res[10].evaluated and res[10].value == 0.1 and res[13].evaluated and res[13].value is True
+    assert res[11].outcome == "unevaluable" and res[11].values == {R.PI_MIN: "none", R.M_ASSESSABLE: False}
+    assert res[12].outcomes[R.KAPPA][0] == "evaluated" and isinstance(res[12].values[R.KAPPA], float)
+    assert res[12].values[R.KAPPA_M] == "none" and res[12].outcomes[R.KAPPA_M] == (
+        "unevaluable", "evaluated at the protected value of entry 11, which is unevaluable")
+    t = res[12].rows
+    assert t.loc[t["app_key"] == R.KAPPA_M, "outcome"].eq("unevaluable").all()
+    assert t.loc[t["app_key"] == R.KAPPA, "outcome"].eq("evaluated").all()
+    assert t.loc[(t["app_key"] == R.KAPPA) & (t["clause"] == "entry"), "status"].eq("").all()
     # fewer replicates than the design R are noted, not refused
     assert "39 units with fewer replicates than their design R" in row_of(
         R.reliability_floor(frame(full_book(n=20)), oc=False), "entry", "", "", "")["note"]
