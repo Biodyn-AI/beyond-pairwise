@@ -5,13 +5,15 @@
 Analysis code and manuscript sources for a statistical paper in preparation for *Statistical Applications in
 Genetics and Molecular Biology* (I. Kendiukhov, University of Tübingen).
 
-> **Status: in development.** The S1 data layer is built and has passed its design gate, G1. The F1 write is done:
-> the simulation and analysis sections of `PRESPECIFIED` are written, with one dated row per key in the decision
-> log. The F1 freeze, which locks these sections by hash before any simulation runs, is the next step. No
-> simulation has run, so no result exists yet. The earlier version of this repository ("Beyond Pairwise Edges" /
-> "Cell-State Conditionality, Temporal Fidelity, and Circuit Architecture in scGPT-Derived Gene Regulatory
-> Networks") is retired; see [LEGACY.md](LEGACY.md). It remains available at the tag `legacy-genes-genomics-2026`
-> and should not be cited or reused.
+> **Status: manuscript finished (release v1.0-sagmb).** The four simulation studies (cell-state contrasts, lead-lag,
+> motifs, association) and one real-data example (lead-lag along the B cell to plasma cell lineage) are complete,
+> and the manuscript and supplement in `paper/sagmb/` are built from the committed tables. The real-data analyses
+> that the plan prescribes for the cell-state contrasts, the motifs and the association among properties are not
+> run. Zenodo: code and analysis tables [10.5281/zenodo.24658122](https://doi.org/10.5281/zenodo.24658122);
+> supporting archive of stored outputs [10.5281/zenodo.24658127](https://doi.org/10.5281/zenodo.24658127). The
+> earlier version of this repository ("Beyond Pairwise Edges" / "Cell-State Conditionality, Temporal Fidelity, and
+> Circuit Architecture in scGPT-Derived Gene Regulatory Networks") is retired; see [LEGACY.md](LEGACY.md). It
+> remains available at the tag `legacy-genes-genomics-2026` and should not be cited or reused.
 
 ## The question
 
