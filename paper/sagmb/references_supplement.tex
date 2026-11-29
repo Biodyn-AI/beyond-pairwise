@@ -6,6 +6,31 @@
 
 \begin{thebibliography}{99}
 
+\bibitem[Bonett and Wright(2000)]{bonett2000}
+Bonett, D.~G. and Wright, T.~A. (2000).
+\newblock Sample size requirements for estimating {Pearson}, {Kendall} and {Spearman} correlations.
+\newblock Psychometrika 65: 23--28, \doi{10.1007/BF02294183}.
+
+\bibitem[Bradley(1978)]{bradley1978}
+Bradley, J.~V. (1978).
+\newblock Robustness?
+\newblock Br. J. Math. Stat. Psychol. 31: 144--152, \doi{10.1111/j.2044-8317.1978.tb00581.x}.
+
+\bibitem[Cameron et~al.(2008)]{cameron2008}
+Cameron, A.~C., Gelbach, J.~B., and Miller, D.~L. (2008).
+\newblock Bootstrap-based improvements for inference with clustered errors.
+\newblock Rev. Econ. Stat. 90: 414--427, \doi{10.1162/rest.90.3.414}.
+
+\bibitem[Clopper and Pearson(1934)]{clopper1934}
+Clopper, C.~J. and Pearson, E.~S. (1934).
+\newblock The use of confidence or fiducial limits illustrated in the case of the binomial.
+\newblock Biometrika 26: 404--413, \doi{10.1093/biomet/26.4.404}.
+
+\bibitem[Fieller et~al.(1957)]{fieller1957}
+Fieller, E.~C., Hartley, H.~O., and Pearson, E.~S. (1957).
+\newblock Tests for rank correlation coefficients. {I}.
+\newblock Biometrika 44: 470--481, \doi{10.1093/biomet/44.3-4.470}.
+
 \bibitem[Garcia-Alonso et~al.(2019)]{garcia2019}
 Garcia-Alonso, L., Holland, C.~H., Ibrahim, M.~M., Turei, D., and Saez-Rodriguez, J. (2019).
 \newblock Benchmark and integration of resources for the estimation of human transcription factor activities.
@@ -30,25 +55,41 @@ Han, H., Cho, J.-W., Lee, S., et~al. (2018a).
 \newblock TRRUST version 2, human transcriptional regulatory interactions (\texttt{trrust\_rawdata.human.tsv}; \citealp{han2018}).
 \newblock TRRUST database, \url{https://www.grnpedia.org/trrust/data/trrust_rawdata.human.tsv}; file dated 2018-04-16 (HTTP Last-Modified); accessed on or before 2026-01-11, remote file unchanged on 2026-10-07; no DOI.
 
+\bibitem[Hartung and Knapp(2001)]{hartung2001}
+Hartung, J. and Knapp, G. (2001).
+\newblock A refined method for the meta-analysis of controlled clinical trials with binary outcome.
+\newblock Stat. Med. 20: 3875--3889, \doi{10.1002/sim.1009}.
+
 % Inputs manifest, key hgnc: analysed copy hgnc_complete_set_full.tsv of the complete set, downloaded
 % 2026-02-17 (latest date_modified in the file 2026-02-17).  The URL serves the current release (on
 % 2026-10-26: Last-Modified 2026-10-16, a different length), so it no longer gives the analysed copy.
 \bibitem[{HGNC}(2026)]{data_hgnc}
 [data] HUGO Gene Nomenclature Committee (HGNC) (2026).
-\newblock HGNC complete set of approved human gene symbols (\texttt{hgnc\_complete\_set.txt}; analysed copy \texttt{hgnc\_complete\_set\_full.tsv}; \citealp{seal2023}).
+\newblock HGNC complete set of approved human gene symbols (\texttt{hgnc\_complete\_set.txt}; analyzed copy \texttt{hgnc\_complete\_set\_full.tsv}; \citealp{seal2023}).
 \newblock genenames.org, \url{https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/hgnc_complete_set.txt}; release of 2026-02-17 (download date and latest \texttt{date\_modified} in the file); the URL serves the current release; no DOI.
 
 % The paper's own deposit (plan section 5): a Zenodo release of the code repository with the analysis
-% tables, and the supporting archive.  DOIs and versions are filled in at submission.
+% tables, and the supporting archive (entries without DOI or version).
 \bibitem[Kendiukhov(2026c)]{data_release}
 [data] Kendiukhov, I. (2026c).
 \newblock Code, analysis tables, decision log and inputs manifest for ``Null models and dependence in beyond-pairwise evaluation of single-cell co-expression networks''.
-\newblock Zenodo, release of \url{https://github.com/Biodyn-AI/beyond-pairwise}, version \TODO{release tag}, \TODO{DOI}.
+\newblock Zenodo, release of \url{https://github.com/Biodyn-AI/beyond-pairwise}.
 
 \bibitem[Kendiukhov(2026d)]{data_support}
 [data] Kendiukhov, I. (2026d).
 \newblock Supporting archive for ``Null models and dependence in beyond-pairwise evaluation of single-cell co-expression networks'': block statistics, pseudotimes, half-sample pseudotimes and simulation summaries.
-\newblock Zenodo, version \TODO{release tag}, \TODO{DOI}.
+\newblock Zenodo.
+
+\bibitem[Kim et~al.(2024)]{kim2024}
+Kim, M.~C., Gate, R., Lee, D.~S., et~al. (2024).
+\newblock Method of moments framework for differential expression analysis of single-cell {RNA} sequencing data.
+\newblock Cell 187: 6393--6410.e16, \doi{10.1016/j.cell.2024.09.044}.
+
+% No DOI.  Not machine-checked.
+\bibitem[Korn and Graubard(1998)]{korn1998}
+Korn, E.~L. and Graubard, B.~I. (1998).
+\newblock Confidence intervals for proportions with small expected number of positive counts estimated from survey data.
+\newblock Surv. Methodol. 24: 193--201.
 
 \bibitem[Lambert et~al.(2018)]{lambert2018}
 Lambert, S.~A., Jolma, A., Campitelli, L.~F., et~al. (2018).
@@ -74,11 +115,22 @@ M\"uller-Dott, S., Tsirvouli, E., Vazquez, M., et~al. (2023).
 \newblock CollecTRI human transcription factor--target interactions (\citealp{mullerdott2023}).
 \newblock OmniPath web service \citep{turei2021}, omnipath-server 0.1.5, query \url{https://omnipathdb.org/interactions?datasets=collectri&genesymbols=1&fields=sources,references,curation_effort,evidences,extra_attrs&license=academic&organisms=9606}; release current on the access date 2026-10-07 (OmniPath serves only its current release); no DOI.
 
+% Online 2017; print issue 2018.
+\bibitem[Pustejovsky and Tipton(2018)]{pustejovsky2018}
+Pustejovsky, J.~E. and Tipton, E. (2018).
+\newblock Small-sample methods for cluster-robust variance estimation and hypothesis testing in fixed effects models.
+\newblock J. Bus. Econ. Stat. 36: 672--683, \doi{10.1080/07350015.2016.1247004}.
+
 % Online 2022; print issue 2023.
 \bibitem[Seal et~al.(2023)]{seal2023}
 Seal, R.~L., Braschi, B., Gray, K., et~al. (2023).
 \newblock Genenames.org: the {HGNC} resources in 2023.
 \newblock Nucleic Acids Res. 51: D1003--D1009, \doi{10.1093/nar/gkac888}.
+
+\bibitem[Sidik and Jonkman(2002)]{sidik2002}
+Sidik, K. and Jonkman, J.~N. (2002).
+\newblock A simple confidence interval for meta-analysis.
+\newblock Stat. Med. 21: 3153--3159, \doi{10.1002/sim.1262}.
 
 % [data] Tabula Sapiens dataset versions analysed.  Dataset version ids from uns['citation'] of
 % the local h5ad files (common.TS_H5AD, read with h5py on 2026-10-26); publication dates and the
@@ -105,5 +157,15 @@ Seal, R.~L., Braschi, B., Gray, K., et~al. (2023).
 T\"urei, D., Valdeolivas, A., Gul, L., et~al. (2021).
 \newblock Integrated intra- and intercellular signaling knowledge for multicellular omics analysis.
 \newblock Mol. Syst. Biol. 17: e9923, \doi{10.15252/msb.20209923}.
+
+\bibitem[Webb(2023)]{webb2023}
+Webb, M.~D. (2023).
+\newblock Reworking wild bootstrap-based inference for clustered errors.
+\newblock Can. J. Econ. 56: 839--858, \doi{10.1111/caje.12661}.
+
+\bibitem[Wolf et~al.(2018)]{wolf2018}
+Wolf, F.~A., Angerer, P., and Theis, F.~J. (2018).
+\newblock {SCANPY}: large-scale single-cell gene expression data analysis.
+\newblock Genome Biol. 19: 15, \doi{10.1186/s13059-017-1382-0}.
 
 \end{thebibliography}

@@ -1,0 +1,126 @@
+\section{Association among edge properties: simulation details}\label{sec:S-assoc}
+% Numbers: macros \Assoc... of numbers_assoc.tex; tables tables/tabS_assoc_*.tex; both written by
+% paper/sagmb/assets/assoc.py from data/sagmb/tables/sim_assoc_*.csv.
+
+This section gives the data-generating model of the association simulations (Section~\ref{sec:sim-assoc}), the methods compared, and the full results by scenario.
+In the tables every rate carries a Clopper--Pearson \AssocCIPct\% interval over replicates and every mean a normal Monte Carlo \AssocCIPct\% interval; propositions are those of Appendix~\ref{app:proofs-assoc}.
+
+\subsection{Data-generating model}\label{sec:S-assoc-dgp}
+
+\paragraph{Structure.}
+The simulation draws no cells and computes no two-gene statistic of real data.
+It uses the real bipartite graph of the edge set (Table~\ref{tab:S-assoc-design}): the main structure is the edge set at donor threshold \AssocDonorThreshold{} ($n=\AssocNEdges$ edges between \AssocNTFs{} TFs and \AssocNTargets{} targets), and the other-edge-sets scenario uses the edge sets at thresholds \AssocGJOne, \AssocGJTwo{} and \AssocGJThree{} (\AssocGEdgesOne, \AssocGEdgesTwo{} and \AssocGEdgesThree{} edges).
+The \AssocNDonors{} donors carry weights $w_j$, their shares of the analyzed cells (Kish effective number \AssocKish, largest share \AssocMaxWeight).
+Each replicate draws its own \AssocNSplits{} donor-half splits by the rule of Section~\ref{sec:methods-assoc}; a half $h$ has weight $W_h=\sum_{j\in h}w_j$.
+The error scales are calibrated on one stored draw of \AssocNSplits{} splits of the rule (the score-generated scenario also uses it), in which one half holds between \AssocHalfShareMin\% and \AssocHalfShareMax\% of the cells: the rule fixes the donor counts, not the cell shares.
+
+\paragraph{Population values and half-scores.}
+For two properties $X$ and $Y$ and edge $e=(a,c)$,
+%
+\begin{equation}
+T^X_e=\alpha^X_a+\beta^X_c+\gamma^X_e,\qquad X^{(h)}_e=T^X_e+\delta Q_e+\sigma_Xg_e\,\epsilon^{X(h)}_e,\qquad
+\epsilon^{X(h)}_e=W_h^{-1}\sum_{j\in h}w_j\eta^X_{ej},
+\end{equation}
+%
+\begin{equation}
+\eta^X_{ej}=w_j^{-1/2}\bigl(s_T^{1/2}a^X_{aj}+s_G^{1/2}b^X_{cj}+s_E^{1/2}g^X_{ej}\bigr),
+\end{equation}
+%
+with independent standard normal components, variance shares $(s_T,s_G,s_E)=(\AssocShareT,\AssocShareG,\AssocShareE)$ for $(\alpha,\beta,\gamma)$ and for the donor errors, each component correlated $\rho$ across $X$ and $Y$, and donor-error components correlated $\omega$ across $X$ and $Y$ for the same donor and node.
+The full-data score is the same expression over all donors, so $W=1$.
+The error scale $\sigma_X$ is set once per cell by bisection, so that the expected split-half reliability averaged on Fisher's $z$ scale over the splits of the rule equals the design level $R_X$; in split $s$ the expected reliability is $V_X/\{(V_X+\sigma_X^2/W_{1s})(V_X+\sigma_X^2/W_{2s})\}^{1/2}$ with $V_X=\operatorname{var}(T^X+\delta Q)$, and at $W_1=W_2$ this gives $\sigma_X^2=V_X(1-R_X)/(2R_X)$.
+Outside the nuisance-covariate scenario $\delta=0$ and $g_e=1$.
+
+\paragraph{Scenarios.}
+Table~\ref{tab:S-assoc-scenarios} lists the factors and replicate numbers.
+\emph{Main}: $\rho\in\{\AssocRhoSet\}$, eight reliability pairs, $\omega\in\{0,\AssocOmega\}$.
+\emph{Nuisance covariate}: with $Z_e$ the standardized sum of the standardized log mean expressions of the two genes,
+%
+\begin{gather}
+Q_e=0.5Z_e+0.75^{1/2}\zeta_e,\qquad \delta=0.3,\qquad G^{(h)}_e=Q_e+0.3\,\nu^{(h)}_e,\nonumber\\
+g_e=\exp(-Z_e/2)\Big/\Bigl\{n^{-1}\sum_{e'}\exp(-Z_{e'})\Bigr\}^{1/2},
+\end{gather}
+%
+with $\zeta_e$ of the same node shares and $G^{(h)}_e$ the covariate observed in half $h$, whose noise $\nu^{(h)}_e$ is correlated with the half errors; the marginal truth is $(\rho+\delta^2)/(1+\delta^2)$ and the partial truth $\rho$.
+\emph{TF-level association}: only $\alpha^X$ and $\alpha^Y$ are correlated, with correlation $\rho/s_T$.
+\emph{Shared error}: $Y^{(h)}=T^Y+\sigma_Y\{(2\psi)^{1/2}\xi_e+(1-\psi)^{1/2}\epsilon^{Y(h)}_e\}$ with $\xi$ common to both halves and to the full data, $\psi=\AssocPsi$ (Proposition~\ref{prop:assoc-shared}).
+\emph{Zero-inflated property}: $Y$ is observed as $\max(Y^{(h)}-c_h,0)$, with $c_h$ set so that the prevalence of a non-zero value is $\pi$ in every half, $\pi\in\{\AssocPiSet\}$; the truth is $\rho$ on the latent scale.
+\emph{Strong node sharing}: shares $(\AssocShareTStrong,\AssocShareGStrong,\AssocShareEStrong)$ for the population values and for the donor errors; the first-order design effect rises from \AssocDeff{} to \AssocDeffStrong.
+\emph{Other edge sets}: $\rho=0$ on the smaller edge sets.
+\emph{Score-generated errors}: three latent Gaussian fields with the node structure above and pairwise correlation $\rho$ give $T^M$, $T^L$ (positive on average) and $T^C$, a scaled $\chi^2_{K_e-1}/(K_e-1)$ quantile with $K_e$ the edge's eligible cell states.
+Donor-state values are drawn around state means with donor, donor-state and sampling variance components, and $C^{(h)}_e$ is the bias-corrected between-state variance of the cell-state model with the true variance components; $L^{(h)}_e$ is $T^L_e$ plus error, with an orientation that flips with a probability depending on the population lag-zero correlation, itself built from the propensity of $M$ (Appendix~\ref{app:proofs-assoc}); $M^{(h)}=T^M+\sigma_M\epsilon^{M(h)}$.
+The variance scales are calibrated by bisection on \AssocHCalibReps{} calibration replicates per reliability level, and the truths are the Monte Carlo correlations of the rank-inverse-normal population values over \AssocHTruthDraws{} draws.
+
+\paragraph{Methods.}
+Table~\ref{tab:S-assoc-methods} defines the methods.
+The naive methods use the full-data scores.
+The proposed estimator P uses the \AssocNSplits{} splits and, in the cells with the bootstrap, $B=\AssocB$ replicates with the decisions of Section~\ref{sec:methods-assoc}.
+Holm's procedure is not simulated: each cell has one pair, and equivalence claims are recorded at levels $\alpha$ and $\alpha/3$, the first Holm step over three pairs.
+
+\subsection{Results}\label{sec:S-assoc-results}
+
+\paragraph{Main scenario.}
+Table~\ref{tab:S-assoc-main-point} gives the mean estimates of every main cell.
+The proposed estimator recovers $\rho$ at every reliability (largest absolute bias \AssocBiasMaxMainAll{} over the main cells).
+Its per-split variant, the average of the single-split ratios, agrees with it when both reliabilities are at least \AssocRelQuarter{} (largest absolute bias \AssocSplitBiasRest) but not below: its absolute bias reaches \AssocSplitBiasTen{} when both reliabilities are \AssocRelTen{} (at $\rho=\AssocRhoHigh$, away from zero) and \AssocSplitBiasFifteen{} when both are \AssocRelFifteen.
+At equal design reliabilities the factor of Proposition~\ref{prop:assoc-split} is one for the population analog, so the likely cause is the noise of a single split's reliabilities in the denominator, which grows as the reliability falls and which the proposed estimator reduces by averaging over the splits before it divides.
+The naive correlation is attenuated as Proposition~\ref{prop:assoc-atten} predicts, at $\rho=\AssocRhoTwo$ from \AssocNaiveMeanTen{} at reliability \AssocRelTen{} through \AssocNaiveMeanFifteen, \AssocNaiveMeanQuarter{} and \AssocNaiveMeanHalf{} to \AssocNaiveMeanEighty{} at \AssocRelEighty.
+With errors correlated across the properties within a donor, the naive correlation is pulled toward the error correlation (mean \AssocCorrNaiveMean{} at $\rho=0$ and reliability \AssocRelTen), whereas the cross-fitted estimator is not (\AssocCorrPMean).
+The method of moments, which subtracts per-edge error variances estimated from split differences, is inflated at low reliability: at reliability \AssocRelQuarter{} it averages \AssocMoMQuarter{} for $\rho=\AssocRhoTwo$ and \AssocMoMQuarterHigh{} for $\rho=\AssocRhoHigh$, and \AssocMoMTen{} at reliability \AssocRelTen{} for $\rho=\AssocRhoTwo$.
+In this model the cause can be read off the error variances: with $E^X_h=\sigma_X^2/W_h$, a split difference estimates
+%
+\begin{equation}
+\frac{1}{4}\operatorname{E}\bigl\{(X^{(1)}_e-X^{(2)}_e)^2\bigr\}=\frac{E^X_1+E^X_2}{4}=\frac{\sigma_X^2}{4W_1W_2}\ \ge\ \sigma_X^2,
+\end{equation}
+%
+the full-data error variance, with equality only at $W_1=W_2$, so too much variance is subtracted and the denominator is too small.
+
+Table~\ref{tab:S-assoc-main-boot} gives the operating characteristics of the cells with the bootstrap; every rate and ratio is over all replicates of a cell, including those the methods would not assess (see the end of this paragraph).
+The interval of P misses the truth in at most \AssocPNonCovMax\% of replicates in any cell, and claims of association at $\rho=0$ and of equivalence at $\rho=\AssocRhoTwo$ stay at or below \AssocPFalseAssocMax\% and \AssocPFalseEqMax\%; the ratio of the root mean square bootstrap standard error to the Monte Carlo standard deviation of $\hat z$ falls from \AssocSERatioTen{} at reliability \AssocRelTen{} through \AssocSERatioFifteen, \AssocSERatioQuarter{} and \AssocSERatioHalf{} to \AssocSERatioEighty{} at \AssocRelEighty.
+The mean bootstrap reliabilities are well below the design levels (\AssocRelStarQuarter, \AssocRelStarHalf{} and \AssocRelStarEighty{} at \AssocRelQuarter, \AssocRelHalf{} and \AssocRelEighty), the likely source of the excess width.
+Equivalence at $\rho=0$ at the first Holm level $\alpha/3$ is shown in \AssocTostPowerHolmQuarter\%, \AssocTostPowerHolmHalf\% and \AssocTostPowerHolmEighty\% of replicates at those reliabilities, and an association of \AssocRhoTwo{} is detected in \AssocAssocPowerQuarter\%, \AssocAssocPowerHalf\% and \AssocAssocPowerEighty\%.
+The fixed-split comparator P-pig50 has standard errors \AssocPigFiftySERatioMin{} to \AssocPigFiftySERatioMax{} times the spread of $\hat z$ at $\rho=0$.
+At reliability \AssocRelTen{} most replicates cannot be assessed: in \AssocExclTen\% of the replicates at $\rho=0$ more than \AssocExclMax{} of the \AssocB{} bootstrap replicates have a non-positive reliability.
+
+Table~\ref{tab:S-assoc-naive} gives the naive rates.
+Without correlated errors, the usual standard error gives false associations in \AssocNaiveFalseAssocMin--\AssocNaiveFalseAssocMax\% of replicates and the TF$\times$target bootstrap in \AssocPigFalseAssocMin--\AssocPigFalseAssocMax\%; at $\rho=\AssocRhoTwo$ and reliabilities up to \AssocRelQuarter, the usual-SE equivalence test claims equivalence in \AssocUsualFalseEqLow\% of replicates or more in every cell, and the bootstrap equivalence test in \AssocPigFalseEqLowMin\% or more.
+The mean of the pilot design effect $\widehat{\mathrm{deff}}$ in the main cell at $\rho=0$ and reliability \AssocRelQuarter{} is \AssocDeffHat, below the first-order design value \AssocDeff.
+
+\paragraph{Departures with continuous properties.}
+Table~\ref{tab:S-assoc-depart} gives the nuisance-covariate, TF-level, shared-error, strong-sharing and other-edge-set cells.
+With a nuisance covariate, the marginal estimator estimates the marginal truth (\AssocMargQuarter{} against \AssocMargTruth{} at reliability \AssocRelQuarter), the partial estimator with half-specific covariates is close to the partial truth (\AssocPartHalfTwoQuarter{} and \AssocPartHalfTwoHalf{} for $\rho=\AssocRhoTwo$, \AssocPartHalfZeroQuarter{} and \AssocPartHalfZeroHalf{} for $\rho=0$), and with full-data covariates it is biased downward (\AssocPartFullTwoQuarter{} and \AssocPartFullTwoHalf; \AssocPartFullZeroQuarter{} and \AssocPartFullZeroHalf).
+TF-level association is recovered, as the estimand is the correlation over edges whatever the level at which it arises.
+The shared error inflates the split-half reliability of $Y$ by \AssocSharedRelDiffQuarter{} at reliability \AssocRelQuarter{} and \AssocSharedRelDiffHalf{} at \AssocRelHalf{} (\AssocSharedRelDiff{} on average) and lowers the estimate at $\rho=\AssocRhoHigh$ to \AssocSharedQuarter{} and \AssocSharedHalf, close to Proposition~\ref{prop:assoc-shared}; it is a generic error common to both halves, not a simulated pseudotime.
+Strong node sharing leaves the estimator nearly unbiased (largest absolute bias \AssocStrongBiasMax) but costs power: an association of \AssocRhoTwo{} at reliability \AssocRelHalf{} is detected in \AssocStrongPower\% of replicates, against \AssocAssocPowerHalf\% in the main scenario; the fixed-split comparator then misses in \AssocPigFiftyStrongMin--\AssocPigFiftyStrongMax\%.
+On the smaller edge sets the largest absolute bias is \AssocOtherSetsBiasMax{} and the interval conservative.
+
+\paragraph{Zero-inflated property.}
+Table~\ref{tab:S-assoc-zero} compares the latent form with the rank treatment.
+The latent form is nearly unbiased (largest absolute bias \AssocLatentBiasMax) and its interval never missed in the cells with the bootstrap; the rank treatment is biased downward, by up to \AssocRINBiasMax{} at $\rho=\AssocRhoHigh$ and the lowest prevalence, \AssocPiLow.
+
+\paragraph{Score-generated errors.}
+Table~\ref{tab:S-assoc-score} gives both pairs.
+The pair $(C,L)$ is nearly unbiased (largest absolute bias \AssocHBiasCLMax); the pair $(L,M)$ is biased upward by \AssocHBiasLMMin--\AssocHBiasLMMax{} in every cell, its interval misses in \AssocHNonCovZero\% and \AssocHNonCovTwo\% of replicates at reliability \AssocRelHalf{} and in at most \AssocHNonCovQuarterMax\% at \AssocRelQuarter{}, where the intervals are wider; the fixed-split comparator misses in \AssocHPigMin--\AssocHPigMax\%.
+The naive correlation of $(L,M)$ is also positive at $\rho=0$ (\AssocHNaiveLM{} at reliability \AssocRelHalf), as expected when the errors of $L$ depend on $M$.
+
+\paragraph{Switching rules.}
+Table~\ref{tab:S-assoc-floor} gives the reliability-floor rule at each candidate and Table~\ref{tab:S-assoc-rules} the four outcomes.
+Every candidate below \AssocFloor{} fails through the veto of the two score-generated $(L,M)$ units at reliability \AssocRelHalf, and the candidate \AssocRelHalf{} also fails the band of the departure scenarios (pooled non-coverage \AssocDepartureHalf\%); at \AssocFloor{} the pooled non-coverage is \AssocPooledNonCovEighty\% (upper limit \AssocPooledNonCovEightyHi\%, \AssocPooledNEighty{} assessable replicates) and the pooled equivalence-claim rate of the claim band is \AssocClaimBandEighty\% over \AssocClaimBandEightyN{} replicates.
+These replicates come from \AssocFloorUnitsEighty{} of the \AssocFloorUnits{} units, the main cells with both reliabilities at \AssocFloor: no departure or score-generated unit has both design reliabilities at the floor, so the departure criterion and the vetoes have no unit there, and the candidate \AssocFloor{} passes on the main cells alone.
+The rule's outcome is kept; it rests on the bias that the score-generated scenario builds into the pair $(L,M)$ at reliability \AssocRelHalf, and it does not show that such a pair is unbiased at \AssocFloor.
+Over the main and strong-sharing cells with the bootstrap, the largest absolute bias plus its Monte Carlo margin among the replicates assessable at the floor is \AssocBiasMaxHiEighty.
+The standard-error factor comes from a single unit, the main cell at $\rho=0$ and reliability \AssocRelEighty, in which \AssocKappaN{} of \AssocKappaR{} replicates are assessable; the ratio of the bootstrap to the projected standard error is \AssocKappaRatio{} and its upper resampling limit gives $\kappa=\AssocKappa$.
+In that cell the realized equivalence-claim rate at level $\alpha/3$ is \AssocKappaTostReal\% against \AssocKappaTostProj\% projected with $\kappa$.
+No zero-inflated or nuisance-covariate unit has both design reliabilities at the floor, so the rules for the zero-inflated property and for the partial family have no units: pairs with $M$ are not assessable and the partial family is not testable.
+
+\input{tables/tabS_assoc_design}
+\input{tables/tabS_assoc_scenarios}
+\input{tables/tabS_assoc_methods}
+\input{tables/tabS_assoc_main_point}
+\input{tables/tabS_assoc_main_boot}
+\input{tables/tabS_assoc_naive}
+\input{tables/tabS_assoc_depart}
+\input{tables/tabS_assoc_zero}
+\input{tables/tabS_assoc_score}
+\input{tables/tabS_assoc_floor}
+\input{tables/tabS_assoc_rules}

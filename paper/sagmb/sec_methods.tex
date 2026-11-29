@@ -1,77 +1,10 @@
 \section{Methods}\label{sec:methods}
-% Propositions are stated in the text; proofs are in Appendix A (app:proofs), each with a unit test.
-% Most propositions are known in other fields and are cited as consequences for this setting.
+Each component below follows the same pattern. It states the estimand, the test in common use and what that test actually tests, and the calibrated alternative assembled from existing tools; propositions are stated in the text and proved in Appendix~\ref{app:proofs}. The units of inference are those of Table~\ref{tab:units}.
 
-\subsection{Cell-state contrasts}\label{sec:methods-cond}
-% - Estimand: the within-donor state contrast of Fisher-transformed associations, separated from the
-%   pooled-cell contrast that mixes in composition and between-donor covariance (law of total
-%   covariance; exact shares within block, between donor and tissue, between state).
-% - Naive baselines: the cell-level Fisher z test against all other cells pooled, and the cell-level
-%   within-state test.
-% - Proposed: block-level Fisher z with a grouped-jackknife variance (Spearman variance of Fieller
-%   et al.); a two-stage donor-clustered weighted least-squares model with a moment estimate of the
-%   between-donor variance; the analytic CR2 Wald test with Satterthwaite degrees of freedom
-%   (Bell and McCaffrey; Pustejovsky and Tipton) as the primary omnibus and contrast test; the
-%   cluster wild bootstrap only as a simulation comparator; edge-states with too few degrees of
-%   freedom reported as not testable.
-% - Multiplicity: an interval-null screen (intersection-union test against a prespecified margin on
-%   the Fisher-z scale), then Holm within edge; overall FDR checked by simulation.
-% - Theory: the size-distortion formula of the cell-level test through a design effect built from
-%   run and donor variance components; attenuation of the observed correlation under a
-%   Poisson-lognormal measurement model at constant latent correlation; the exact two-factor split
-%   of a correlation difference into a covariance term and a scale term.
+\input{sec_methods_cond}
+\input{sec_methods_leadlag}
+\input{sec_methods_motifs}
+\input{sec_methods_assoc}
 
-\subsection{Lead-lag along pseudotime}\label{sec:methods-leadlag}
-% - The pseudotime shuffle is exact for independence of expression and ordering, not for "the TF
-%   leads the target"; for co-trending curves it is anti-conservative against the lead-lag null.
-% - Estimand: an antisymmetric cross-correlation asymmetry of kernel-smoothed curves on a quantile
-%   pseudotime, with donor fixed effects and no zero-filling of empty bins; pseudotime estimated
-%   from a gene split so that evaluated genes are never ordering genes.
-% - Question ladder (main table): any temporal structure; beyond autocorrelation; TF precedes
-%   target; curated targets follow their TF more than matched genes; delay rather than threshold.
-%   Separating a shared upstream input from direct coupling is shown to be impossible from
-%   snapshots.
-% - Proposed: donor half-sampling with pseudotime re-estimated in each half and a t reference with
-%   donor-weighted effective degrees of freedom; a confirmatory difference-in-differences against a
-%   decoy TF per lineage, with a gene-level exact matched permutation and Holm over lineages.
-% - Theory: a Bartlett-type variance of the asymmetry statistic for independent smooth curves, as a
-%   function of bandwidth and autocorrelation, predicting the size of the shuffle null;
-%   non-identifiability of delay for monotone profiles.
-% - Surrogates that keep each curve's autocorrelation: IAAFT surrogates (Schreiber and Schmitz, key
-%   schreiber1996), unless the cut order of the plan drops them (then remove the reference).
-
-\subsection{Motifs in a thresholded co-expression network}\label{sec:methods-motifs}
-% - Counting identities: with symmetric scores every TF--TF edge is mutual, so the mutual-dyad count
-%   is fixed by the degrees and "feedback" is not identifiable; orientation double counting of
-%   feed-forward loops; the self-loop leak of the legacy directed swap null.
-% - Nulls: directed swap; directed swap without self-loops; undirected swaps preserving the TF--TF
-%   and TF--non-TF degree of each node; a zero-inflated Gaussian-copula k-factor parametric
-%   bootstrap that recomputes scores and the top-K threshold; k factors plus a random TF--target
-%   residual graph with the observed TF degrees.
-% - Estimand: triangles relative to a k-program world at a prespecified k (the larger of the
-%   eigenvalue-ratio estimate and the number of cell types), with the full k curve shown.
-% - Decision rule: four symmetric labels (explained, excess, deficit, inconclusive) against a
-%   prespecified log-ratio margin, with a leave-one-donor-out jackknife interval using common
-%   random numbers and the Monte Carlo variance subtracted.
-% - New procedure: the factor-adjusted triangle-closure test, a partial correlation on the
-%   latent-Gaussian scale given the third node and the k programs; under a linear-Gaussian
-%   structural model, cascade closure implies a zero partial correlation and a feed-forward loop
-%   does not.
-
-\subsection{Association among edge properties}\label{sec:methods-assoc}
-% - The rule "not significant, therefore unrelated" and its false-"unrelated" rate.
-% - Cross-fitted, disattenuated estimator (Spearman) with reliabilities estimated from donor
-%   halves; a two-part motif score; gene-level covariates cross-fitted.
-% - Uncertainty from a two-way bootstrap with donor resampling and pigeonhole weights for TFs and
-%   targets (Owen); equivalence by two one-sided tests against a prespecified margin (Schuirmann).
-
-\subsection{Prespecification, freezes and multiplicity}\label{sec:methods-prespec}
-% - All analysis settings in one prespecified dictionary; two hash-locked freezes (data layer,
-%   simulation designs and switching rules; then application keys set by script from the
-%   simulation output); a dated decision log; pre-freeze looks disclosed.
-% - Stage order: marginals and pseudotime before the application freeze; every statistic that
-%   involves two genes after it, behind the freeze guard.
-% - Robustness rule: a conclusion is robust if its label is unchanged across a named core set of
-%   sensitivities; otherwise it is reported as sensitive to the named setting.
-% - Calibration categories of Bradley on Monte Carlo intervals; permutation p-values that are never
-%   zero (Phipson and Smyth); multiplicity families per dataset, scale and pair set.
+\subsection{Prespecification and settings chosen by rule}\label{sec:methods-prespec}
+The analysis plan of all four components (estimands, methods, comparators, simulation designs with their replicate counts, margins and the rules that choose the settings of a real-data analysis) was frozen on \FrameFreezeDate, with a hash recorded in the code repository, before any simulation replicate ran. Before the freeze the data were looked at in \FrameLooks{} disclosed probes, each a dated row of the decision log; most read one-gene and design quantities only. Two computed statistics of two genes on a subset of the immune file and set the grid of between-donor heterogeneity of the cell-state simulation and the node shares, design effect, reliability grid and prevalence grid of the association simulation (\cref{sec:data-design}); the second also computed one association between two pilot edge properties, from which no setting was taken. Two worked with two-gene quantities on stored outputs of earlier analyses of the atlas: one placed the curves of curated TF--target pairs along an earlier immune pseudotime, including the shift between the TF and target peaks, and the other computed triangle ratios under rewiring nulls on earlier co-expression networks; neither set a simulation input. After the freeze the order of work was the simulations, then the switching rules, then the one real-data example of \cref{sec:application}, and no statistic of two genes of the real data was computed before the rules had fixed the settings. Where the plan leaves a setting open, a prespecified rule chooses it from the simulation results: the minimum number of donors per state for the cell-state contrasts, the lag window and the role of the rank-based statistic for lead-lag, the primary motif statistic and the number of fold replicates, and the reliability floor and standard-error factor of the association analysis (Supplementary Table~\ref{tab:S-switch-rules}). Every departure from the plan is listed in Supplementary Section~\ref{sec:S-deviations}, and every reading of an ambiguous sentence of the plan in Supplementary Section~\ref{sec:S-interpretations}. Multiplicity is handled within each component as described above; no claim is pooled across components.

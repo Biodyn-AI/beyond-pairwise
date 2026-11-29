@@ -1,0 +1,54 @@
+\subsection{Cell-state contrasts}\label{app:proofs-cond}
+% Proofs of the closed form (eq:cond-cr2) and of Propositions prop:cond-size, prop:cond-att and prop:cond-split.
+% Numerical checks: tests/sagmb/test_cond_stage2.py, test_cond_naive.py, test_cond_stats.py, test_sim_cond_truth.py.
+
+\paragraph{Closed form of the CR2 covariance, equation~\eqref{eq:cond-cr2}.}
+Write the fit as weighted least squares with $M=(X^\top WX)^{-1}$ and hat matrix $H=XMX^\top W$.
+For the one-hot design, $M=\operatorname{diag}(S_k^{-1})$ with $S_k$ the sum of the weights of state $k$, and $H_{ii'}=w_{i'}/S_k$ when rows $i$ and $i'$ both belong to state $k$, and $0$ otherwise.
+The CR2 estimator clustered on donor is $\hat V=M\{\sum_jX_j^\top W_jA_je_je_j^\top A_jW_jX_j\}M$, where $X_j$, $W_j$, $e_j$ are the rows, weights and residuals of donor $j$, and $A_j$ is the symmetric adjustment that makes the estimator unbiased when the working model $\operatorname{Var}(\zeta)=\Phi=W^{-1}$ holds, $A_j\{(I-H)\Phi(I-H)^\top\}_{jj}A_j=\Phi_j$ \citep{bell2002,pustejovsky2018}.
+Since $(I-H)\Phi=\Phi-XMX^\top$ is symmetric and $HXMX^\top=XMX^\top$, $(I-H)\Phi(I-H)^\top=\Phi-XMX^\top$.
+The rows of donor $j$ lie in distinct states, so the block $(XMX^\top)_{jj}$ is diagonal with entries $S_{k(i)}^{-1}$, and $\{(I-H)\Phi(I-H)^\top\}_{jj}=\operatorname{diag}\{(1-h_i)/w_i\}$ with $h_i=w_i/S_{k(i)}$.
+The symmetric positive definite solution is therefore $A_j=\operatorname{diag}\{(1-h_i)^{-1/2}\}$.
+The $k$-th entry of $MX_j^\top W_jA_je_j$ is $S_k^{-1}w_i(1-h_i)^{-1/2}e_i=(1-h_i)^{-1/2}h_ie_i=s_{jk}$ for the row $i$ of donor $j$ in state $k$ (and $0$ if there is none), which gives $\hat V=\sum_js_js_j^\top$.
+The closed form, the Satterthwaite and HTZ degrees of freedom and the tests agree with the dense matrix formulas and with the \texttt{clubSandwich} implementation on stored fixtures (\texttt{tests/sagmb/test\_cond\_stage2.py}).
+
+\paragraph{Proof of Proposition~\ref{prop:cond-size}.}
+(i) Under the null, $(\hat z_A-\hat z_B)/V_{\mathrm{true}}^{1/2}$ is standard normal, and $|T|>z_{1-\alpha/2}$ is the event $|\hat z_A-\hat z_B|/V_{\mathrm{true}}^{1/2}>z_{1-\alpha/2}(V_{\mathrm{test}}/V_{\mathrm{true}})^{1/2}$, whose probability is $2\Phi\{-z_{1-\alpha/2}(V_{\mathrm{test}}/V_{\mathrm{true}})^{1/2}\}$.
+(ii) The levels $\ell$ may include a donor level whose groups appear in both pseudo-states and a donor-state level whose groups appear in one only. Since $\sum_uc_{uA}=\sum_uc_{uB}=1$, $\hat z_A-\hat z_B=\sum_u(c_{uA}-c_{uB})\zeta_u$ does not contain $\theta$.
+Grouping the units by the group $g$ that they share at level $\ell$, the effect $\gamma_{\ell g}$ enters with coefficient $C_{gA}-C_{gB}$, where $C_{gs}=\sum_{u:g_\ell(u)=g}c_{us}$.
+By independence of all effects,
+$\operatorname{Var}(\hat z_A-\hat z_B)=\sum_\ell\tau_\ell^2\sum_g(C_{gA}-C_{gB})^2+f\sum_u(c_{uA}-c_{uB})^2/(n_u-3)$.
+When every unit belongs to one pseudo-state, the last sum is $\sum_s\sum_u c_{us}^2/(n_u-3)$; with $c_{us}=n_u/n_s$ it equals $n_s^{-2}\sum_u n_u^2/(n_u-3)=n_s^{-1}+O(U_sn_s^{-2})$ for $U_s$ units, which agrees with $(n_s-3)^{-1}=n_s^{-1}+O(n_s^{-2})$ to first order.
+If the groups of level $\ell$ are disjoint between the pseudo-states, $\sum_g(C_{gA}-C_{gB})^2=\sum_gC_{gA}^2+\sum_gC_{gB}^2$; if every group has equal shares in both, the sum is zero.
+For $J$ donors of equal share $1/J$ in each pseudo-state, disjoint, equal counts $n$ and a donor level only, $V_{\mathrm{true}}\approx2f/(n-3)+2\tau_{\mathrm{donor}}^2/J$ and $V_{\mathrm{test}}=2/(n-3)$, so $V_{\mathrm{true}}/V_{\mathrm{test}}\approx f+\tau_{\mathrm{donor}}^2(n-3)/J$; as $(n-3)/J\to\infty$ the argument of $\Phi$ in (i) tends to $0$ and the size to $1$.
+The proposition is the variance computation behind the design effect of cluster sampling \citep{kish1965} and behind pseudoreplication \citep{hurlbert1984,zimmerman2021}, applied to a Fisher-$z$ statistic.
+Its two approximations are the first-order linearization, which omits the between-unit covariance of means that a pooled correlation contains (Proposition~\ref{prop:cond-split}), and the normal reference; in addition $f$ is not known, and the bracket $1\leq f\leq1.06$ used for the prediction band holds for untied data only.
+The closed cases of the formula are checked in \texttt{tests/sagmb/test\_cond\_naive.py}.
+\hfill$\square$
+
+\paragraph{Proof of Proposition~\ref{prop:cond-att}.}
+(i) Conditionally on $(\lambda,s)$,
+%
+\begin{equation}
+E(\tilde y_g\mid\lambda,s)=\lambda_g,\qquad \operatorname{Var}(\tilde y_g\mid\lambda,s)=\lambda_g/s,\qquad \operatorname{Cov}(\tilde y_a,\tilde y_b\mid\lambda,s)=0.
+\end{equation}
+%
+By the laws of total covariance and total variance, $\operatorname{Cov}(\tilde y_a,\tilde y_b)=\operatorname{Cov}(\lambda_a,\lambda_b)$ and $\operatorname{Var}(\tilde y_g)=\operatorname{Var}(\lambda_g)+E(\lambda_g/s)$; dividing the covariance by the product of the standard deviations gives $\rho_\lambda(R_aR_b)^{1/2}$.
+No independence of $s$ and $\lambda$ is needed; when they are independent, $E(\lambda_g/s)=E(\lambda_g)E(s^{-1})$, which shows how detection (through $E\lambda_g$) and depth (through $E s^{-1}$) enter $R_g$.
+(ii) For a bivariate normal vector the moment generating function gives $E\lambda_g=e^{m_g+\sigma_g^2/2}$, $\operatorname{Var}(\lambda_g)=(E\lambda_g)^2(e^{\sigma_g^2}-1)$ and $\operatorname{Cov}(\lambda_a,\lambda_b)=E\lambda_aE\lambda_b(e^{\rho\sigma_a\sigma_b}-1)$; the ratio is the stated $\rho_\lambda$.
+(iii) Take $s$ known. The second moments of $\tilde y_g$ are finite, because $\operatorname{Var}(\tilde y_g)=\operatorname{Var}(\lambda_g)+E(\lambda_g/s)<\infty$; over independent and identically distributed cells the sample covariance and variance with divisor $n-1$ are unbiased for $\operatorname{Cov}(\tilde y_a,\tilde y_b)=\operatorname{Cov}(\lambda_a,\lambda_b)$ and $\operatorname{Var}(\tilde y_g)$, and $E(Y_g/s^2)=E\{E(Y_g\mid\lambda,s)/s^2\}=E(\lambda_g/s)$, so $E\hat V_g=\operatorname{Var}(\lambda_g)$.
+By the law of large numbers and the continuous mapping theorem, $r^L\to\rho_\lambda$ in probability, because $\operatorname{Var}(\lambda_g)>0$.
+A common rescaling of $s$ multiplies $\hat C$, $\hat V_a$ and $\hat V_b$ by the same factor and leaves $r^L$ unchanged.
+Part (i) is the correction for attenuation of \citet{spearman1904} with the Poisson layer as the measurement error \citep{sarkar2021}; part (ii) is the standard correlation of a bivariate lognormal vector.
+In the analysis $s$ is estimated by the library size, which contains the counts of the pair; the simulation reports how far scale O departs from part (i).
+The closed forms are checked against quadrature and a simulated unit in \texttt{tests/sagmb/test\_sim\_cond\_truth.py}.
+\hfill$\square$
+
+\paragraph{Proof of Proposition~\ref{prop:cond-split}.}
+(i) Write $x_{gi}-\bar x_g=(x_{gi}-\bar x_{gu})+(\bar x_{gu}-\bar x_{gk})+(\bar x_{gk}-\bar x_g)$ for cell $i$ in unit $u$ of state $k$, where the bars are cell-weighted means of the unit, the state and the pool.
+In $N^{-1}\sum_i(x_{ai}-\bar x_a)(x_{bi}-\bar x_b)$ every cross term vanishes, because $\sum_{i\in u}(x_{gi}-\bar x_{gu})=0$ for each unit and $\sum_{u\in k}N_u(\bar x_{gu}-\bar x_{gk})=0$ for each state.
+What remains is $\sum_u(N_u/N)\operatorname{cov}_u+\sum_u(N_u/N)(\bar x_{au}-\bar x_{ak})(\bar x_{bu}-\bar x_{bk})+\sum_k(N_k/N)(\bar x_{ak}-\bar x_a)(\bar x_{bk}-\bar x_b)$, with $\operatorname{cov}_u$ of divisor $N_u$; division by $d_ad_b$ gives $r_W+r_D+r_S$.
+(ii) Expanding, $(c_k-c_l)(q_k+q_l)/2+(q_k-q_l)(c_k+c_l)/2=c_kq_k-c_lq_l=r_k-r_l$.
+The first sequential decomposition changes $c$ first, $r_k-r_l=(c_k-c_l)q_l+(q_k-q_l)c_k$; the second changes $q$ first, $r_k-r_l=(q_k-q_l)c_l+(c_k-c_l)q_k$; their average is the stated split, the two-factor Shapley value \citep{shorrocks2013}.
+Part (i) is checked on simulated cells in \texttt{tests/sagmb/test\_cond\_naive.py}; part (ii) is an identity.
+\hfill$\square$

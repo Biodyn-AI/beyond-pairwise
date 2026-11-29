@@ -1,0 +1,124 @@
+\section{Motif enrichment: simulation design and full tables}\label{sec:S-motifs}
+
+This section completes Section~\ref{sec:sim-motifs}.
+Every number in it is a macro or a table written by the paper-assets script of the motif component from the simulation tables \texttt{data/sagmb/tables/sim\_motifs\_*.csv} of the code repository.
+Rates are in percent; Monte Carlo limits are \MotifConfPct\% Clopper--Pearson limits over datasets, and rates pooled over the tests or triangles of each dataset take the Korn--Graubard interval with the dataset as the cluster.
+Bradley's band \citep{bradley1978} is read on these limits; at the numbers of datasets run here it can show a test anti-conservative or conservative, but a rate inside the band supports no calibration claim.
+
+\subsection{Generator}
+Genes are $|T|$ TFs and $|H|$ non-TF targets.
+TF propensities are $w_a=(1+P_a)^{g}$ with $P_a$ Pareto distributed, and $g$ is set so that the tenth of TFs with the largest propensities carries the share of reference edges held by the top tenth of TFs among the immune genes (\MotifHubShare\%).
+The regulatory graph $G^{*}$ has
+%
+\begin{equation}
+15|T|\ \text{TF}\to\text{target arcs},\qquad 1.5|T|\ \text{TF}\to\text{TF arcs},\qquad \beta_{ab}=s\,U(0.4,0.9),\quad P(s=+1)=0.7,
+\end{equation}
+%
+sources drawn in proportion to $w$, targets uniformly, no duplicate arc, every arc oriented along a seeded random order of the TFs (so $G^{*}$ is acyclic), followed by a burn-in of swaps that keep in- and out-degrees, simplicity and the order.
+With FFLs at chance level, $G^{*}$ is this graph; with a planted excess $\phi$, Metropolis swaps of the same kind accept a proposal with probability $\min\{1,\exp(F'-F)\}$, $F$ the directed FFL count, until $F\ge(1+\phi)\bar F_0$, where $\bar F_0$ is the mean FFL count of the unbiased chain; graphs short of the target after the maximal number of proposals are kept and flagged.
+In the mutual-pairs scenario a fraction $\psi$ of the TF--TF arcs receives a reverse arc, and the reverse weights are scaled down if the spectral radius of the TF--TF block exceeds a bound, so that the latent solve stays stable.
+Programs and latent expression are
+%
+\begin{equation}
+f_i=\mu_{c(i)}+0.5\,\eta_i,\quad \mu_c=2e_c\ (c<C),\ \mu_C=0,\qquad
+x_i=(I-B^{\top})^{-1}(\Lambda f_i+\varepsilon_i),\quad \varepsilon_i\sim N(0,I),
+\end{equation}
+%
+with $c(i)$ the cell type of cell $i$, $\eta_i$ standard normal, further unlabeled standard normal programs in the scenario with \MotifLargeKZeroExtra{} programs, and loadings
+%
+\begin{equation}
+\Lambda_{j\cdot}=\begin{cases}\pm U(0.3,0.8)\,e_{c_j}^{\top} & \text{with probability } 0.3\ (\text{sign } + \text{ with probability } 0.8),\\ 0 & \text{otherwise},\end{cases}
+\end{equation}
+%
+for a program $c_j$ drawn for gene $j$; each latent gene is standardized.
+Cell-type shares decay geometrically in the small design and are the immune state shares in the large design, where the counts per donor and state are those of the immune subsample rescaled to \MotifLargeN{} cells, and donor $g$ adds an offset and a library factor,
+%
+\begin{equation}
+f_i\mapsto f_i+\gamma_{g(i)},\quad \gamma_g\sim N(0,0.3^{2}I)\ \text{on the type dimensions},\qquad l_i\mapsto l_i\exp(\lambda_{g(i)}),\quad \lambda_g\sim N(0,0.2^{2}).
+\end{equation}
+%
+Counts and the observed scale are
+%
+\begin{equation}
+y_{ij}\sim\mathrm{NB}\bigl(l_i\exp(\alpha_j+0.7\,x_{ij}),\ \text{size }3\bigr),\qquad l_i=L\exp\{N(0,\sigma_l^{2})\},\qquad x^{\mathrm{obs}}_{ij}=\log\Bigl(1+10^{4}\,y_{ij}\Big/\sum_{j'}y_{ij'}\Bigr),
+\end{equation}
+%
+with $\alpha_j$ solved so that gene $j$'s expected detection equals a detection rate drawn from the immune TFs or non-TFs, and $(L,\sigma_l)$ the library median and spread of the immune states (per state in the large design).
+In the Gaussian design $x^{\mathrm{obs}}=x$.
+No two-gene quantity of the immune data enters the generator; the dependence structure is synthetic.
+Table~\ref{tab:S-motifs-design} lists the scenarios.
+
+\subsection{Methods run on each dataset}
+Every dataset runs the application pipeline unchanged: the score, $G_K$, $\hat k$, $k_{\mathrm{ct}}$ and $k^{*}$; the four graph nulls with \MotifBGraph{} graphs each and a mixing check that lengthens the chains when two batches of graphs at different chain lengths disagree by more than three standard errors; N4 at $k^{*}$ with \MotifBNfour{} replicates and \MotifBDeg{} inner N3b graphs per replicate graph for $\theta^{\mathrm{cal}}$, its replicates ranked by the probability integral transform when a pilot of latent draws showed that this changes the triangle count by less than a tenth of the margin, and by exact midranks otherwise; the null with programs plus regulation without closure (N4+R), whose residual graph is rewired along a random TF order with its weight calibrated so that pilot replicates reproduce the observed residual threshold; and the closure test, with \MotifPseudoGroups{} pseudo-donor groups of equal size ($\nu=\MotifPseudoDf$) in the small designs and the real donor folds ($\nu=\MotifDf$) in the large design.
+In the large design the donor jackknife uses \MotifBFold{} replicates per fold, and the labels and intervals of both statistics are formed at $\kappa=\MotifKappa$ and at a sparser budget.
+The true value $\theta_{\mathrm{true}}(k)$ of a large-design scenario is the log mean triangle count over \MotifTruthGen{} generator datasets that share the scenario's parameters, minus the log mean triangle count over \MotifTruthGen{} datasets of \MotifLargeN{} cells drawn from the N4 fit to a generator dataset of \MotifTruthBigN{} cells, averaged over two such fits (four in the scenario with planted FFLs).
+$\theta^{\mathrm{cal}}_{\mathrm{true}}(k)$ takes the two terms in the forms they have in $\theta^{\mathrm{cal}}_k$: the log of the mean degree-null ratio $\mathrm{Tri}/E_{\mathrm{N3b}}[\mathrm{Tri}\mid G_K]$ over the generator datasets, minus the mean of $\log\{\mathrm{Tri}^{*}/E_{\mathrm{N3b}}[\mathrm{Tri}\mid G_K^{*}]\}$ over the datasets drawn from each fit, averaged over the fits.
+Both truths are values at the design's $n$ and $\kappa$, because $G_K$ is the network of a sample of $n$ cells.
+The true label is the label of the point $\theta_{\mathrm{true}}(k^{*})$ against $\delta$.
+Every large-design dataset had $k^{*}=\MotifAKStar$.
+
+\subsection{Tables}
+The results of every scenario are in Tables~\ref{tab:S-motifs-graphnull} (graph nulls), \ref{tab:S-motifs-copula} (tests against the copula null), \ref{tab:S-motifs-regnull} (the null with programs plus regulation without closure), \ref{tab:S-motifs-labels} (labels and coverage in the large design), \ref{tab:S-motifs-closure} (closure test) and \ref{tab:S-motifs-provenance} (provenance of the triangles), and the prespecified rules with their outcomes in Table~\ref{tab:S-motifs-rules}.
+Scenario names give the design, the observation model, the number of programs and the regulation (none, or the planted FFL excess $\phi$, with $\phi=0$ for FFLs at chance level).
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Simulation scenarios of the motif component.
+Datasets per scenario: the number of datasets of each scenario of the group.}
+\label{tab:S-motifs-design}
+\resizebox{\textwidth}{!}{\input{tables/tabS_motifs_design}}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Graph nulls: rejection rates (\%) of the one-sided Monte Carlo tests of an excess of triangles with \MotifBGraph{} null graphs, and of the N1 test of the TF--TF dyad count $M$, with \MotifConfPct\% limits rounded to whole percent.
+$R$: datasets.}
+\label{tab:S-motifs-graphnull}
+\resizebox{\textwidth}{!}{\input{tables/tabS_motifs_graphnull}}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Monte Carlo tests against the copula null at $k^{*}$ (\MotifBNfour{} replicates): rejection rates (\%) of the plain and calibrated triangle statistics, one-sided for an excess and two-sided, and of the dyad statistic $\theta^{M}$, two-sided, with \MotifConfPct\% limits.
+The method itself uses these nulls only through the labels of Table~\ref{tab:S-motifs-labels}; the tests show how far the fitted null is from the data.}
+\label{tab:S-motifs-copula}
+\resizebox{\textwidth}{!}{\input{tables/tabS_motifs_copula}}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{The null with programs plus regulation without closure (N4+R): two-sided rejection rate (\%) of its triangle test, mean observed and null triangle counts, and the number of datasets in which the calibration target lay outside the range that the pilot replicates reached.}
+\label{tab:S-motifs-regnull}
+\resizebox{\textwidth}{!}{\input{tables/tabS_motifs_regnull}}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Large design: labels of the plain and calibrated statistics at $\kappa=\MotifKappa$ (numbers of datasets), the true label and true value of each estimand, the mean estimate, and the number of donor-jackknife intervals that cover the true value at the degrees of freedom of the method and at $D-1$.}
+\label{tab:S-motifs-labels}
+\resizebox{\textwidth}{!}{\input{tables/tabS_motifs_labels}}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Closure test: rejection rates (\%) of single tests whose pair is d-separated given the programs ($F$) or given the programs and the third gene ($F$, $w$); FFL-compatible call rate among triangles whose intersection-union null holds (triangle size), also with the independent-cell Fisher reference; call rate among true FFL triangles (power); and the bias of the FFL-compatible share of the network's triangles against the true FFL share (percentage points).
+$R$: datasets with the closure test.
+Single tests given $F$ alone are few in scenarios with regulation, because most TF--TF pairs in triangles are tested given their third gene.}
+\label{tab:S-motifs-closure}
+\resizebox{\textwidth}{!}{\input{tables/tabS_motifs_closure}}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Provenance of the triangles of $G_K$ in scenarios with regulation: mean triangle count and share (\%) of triangles whose genes carry, in $G^{*}$, three arcs forming an FFL, a two-arc cascade, a common regulator, a co-regulated pair, one arc, no arc, or a mutual pair.}
+\label{tab:S-motifs-provenance}
+\resizebox{\textwidth}{!}{\input{tables/tabS_motifs_provenance}}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Prespecified rules of the motif component and their outcomes.
+The rule on the primary statistic passes a statistic whose false-`excess' rate is bounded by \MotifExcessBoundPct\%, four times the nominal \MotifNominalExcessPct\%, so a pass does not show calibration; the rule on the within-block score has low resolution at \MotifSTwoR{} datasets.}
+\label{tab:S-motifs-rules}
+\input{tables/tabS_motifs_rules}
+\end{table}

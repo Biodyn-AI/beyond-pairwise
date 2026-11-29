@@ -1,0 +1,102 @@
+\subsection{Cell-state contrasts}\label{sec:methods-cond}
+% Numbers: numbers_cond.tex (paper/sagmb/assets/cond.py).  Proofs: app_proofs_cond.tex.
+
+The question is whether the within-state association of a TF--target pair $e=(a,b)$ differs between cell states.
+
+\paragraph{Unit statistics.}
+In a label block $l$ (one donor, tissue and cell type, $n_l$ cells) let $r_l$ be the Spearman correlation, computed as the Pearson correlation of midranks, of $x_{ig}=\log(1+10^4Y_{ig}/s_i)$ for $g=a,b$, where $Y_{ig}$ are ambient-corrected counts and $s_i$ is the cell's library size over non-dominant genes (scale O), and let $\zeta_l=\operatorname{atanh}(r_l)$ with $|r_l|$ clipped at \CondClipO.
+Its sampling variance is estimated by a grouped delete-a-group jackknife: the cells are allocated at random to $G=\CondJackGroups$ groups of near-equal size, $\zeta_{(-g)}$ is recomputed from scratch without group $g$, and
+%
+\begin{equation}\label{eq:cond-jack}
+v_l=\max\Bigl\{\tfrac{G-1}{G}\textstyle\sum_{g=1}^{G}\bigl(\zeta_{(-g)}-\bar\zeta_{(\cdot)}\bigr)^2,\ (n_l-3)^{-1}\Bigr\}.
+\end{equation}
+%
+The analytic variance $1.06/(n-3)$ \citep{fieller1957} assumes untied data, whereas the zero counts of single cells form large tie blocks.
+Blocks of one unit (donor $j$, tissue $t$, state $k$) are averaged with weights proportional to their cell counts, and the units of donor $j$ in state $k$ with equal weights over tissues; this gives the donor-state value $\zeta_{jk}$ and its variance $v_{jk}$ (the sums of the $v_l$ with squared weights).
+The depth-adjusted scale D replaces the midranks by their residuals after a within-block regression on $(1,\log s_i)$.
+The measurement-corrected scale L uses raw counts, $\tilde y_{ig}=Y_{ig}/s_i$ with $s_i$ scaled to its block median, and $r^L=\hat C/(\hat V_a\hat V_b)^{1/2}$, where $\hat C$ is the sample covariance of $\tilde y_a$ and $\tilde y_b$ and $\hat V_g=\widehat{\operatorname{var}}(\tilde y_g)-\overline{Y_g/s^2}$; it is defined when $\hat V_g>0$ and $\hat V_g/\widehat{\operatorname{var}}(\tilde y_g)\geq\CondRhatMin$ for both genes.
+
+\paragraph{Estimand.}
+On one scale, the donor-state values of a pair follow
+%
+\begin{equation}\label{eq:cond-model}
+\zeta_{jk}=\mu_k+b_j+u_{jk}+\varepsilon_{jk},\qquad \operatorname{Var}(b_j)=\tau_b^2,\quad \operatorname{Var}(u_{jk})=\tau_u^2,\quad \operatorname{Var}(\varepsilon_{jk})=v_{jk},
+\end{equation}
+%
+with $b_j$ a random donor effect shared by the donor's states, $u_{jk}$ a random donor-state effect and $\varepsilon_{jk}$ the within-unit error, mutually independent with mean zero; $\tau^2=\tau_b^2+\tau_u^2$ is the between-donor variance of one row.
+The state mean $\mu_k$ is the expectation of the donor-state value $\zeta_{jk}$ under the design of state $k$, with its block sizes, depth and detection; it is a property of the scale and of the measurement, not of the latent association alone (Proposition~\ref{prop:cond-att}).
+The primary estimand is the contrast $\delta_k=\mu_k-(K_e-1)^{-1}\sum_{l\neq k}\mu_l$ of state $k$ against the unweighted mean of the other $K_e-1$ eligible states of the pair; the omnibus null is $\mu_1=\dots=\mu_{K_e}$, and a meaningful difference is $|\delta_k|>m$ with the margin $m=\CondMargin$ on the Fisher-$z$ scale.
+A state is eligible for a pair when at least $J_{\min}$ donors have a block in which both genes pass detection; a prespecified rule sets $J_{\min}$ from the simulation (Section~\ref{sec:sim-cond}), and it is the threshold written $J^*$ in Section~\ref{sec:data-design}.
+A correlation over cells pooled across donors and states estimates a different quantity, which also contains the covariation of unit means between donors and between states (Proposition~\ref{prop:cond-split}).
+
+\paragraph{Naive baselines.}
+The pooled-cell test compares $z_k$, the Fisher $z$ of the Spearman correlation over all cells of state $k$ pooled across donors and tissues, with $z_{-k}$ over all cells of the other states, $Z=(z_k-z_{-k})/\{(n_k-3)^{-1}+(n_{-k}-3)^{-1}\}^{1/2}$, referred to $N(0,1)$ in a two-sided test.
+The within-state cell-level test compares $z_k$ with the mean of the other states' $z_l$ and the matching variance $(n_k-3)^{-1}+(K_e-1)^{-2}\sum_{l\neq k}(n_l-3)^{-1}$, also two-sided.
+Both treat cells as independent replicates, the pseudoreplication of \citet{hurlbert1984} that inflates single-cell differential expression tests \citep{zimmerman2021,squair2021}.
+The simulations add two cell-level comparators: a permutation of the state labels over the pooled cells of two states ($B=\CondPermB$ permutations), and memento \citep{kim2024}, a method-of-moments test of differential correlation on raw counts that groups cells by donor and state and includes donor indicators (Supplementary Table~\ref{tab:S-cond-methods}).
+
+\paragraph{Donor-level test.}
+The rows of the fit are the donor-state values of the pair, $X$ is the one-hot state design without intercept, and $W_0=\operatorname{diag}(v_{jk}^{-1})$.
+The between-donor variance is estimated by the moment estimator of \citet{dersimonian1986}, extended to state indicators,
+%
+\begin{equation}\label{eq:cond-tau}
+\hat\tau^2=\max\Bigl\{0,\ \frac{Q-(N-K_e)}{\operatorname{tr}W_0-\operatorname{tr}\{(X^\top W_0X)^{-1}X^\top W_0^2X\}}\Bigr\},
+\end{equation}
+%
+with $Q$ the residual sum of squares at weights $W_0$ and $N$ the number of rows; then $W=\operatorname{diag}\{(v_{jk}+\hat\tau^2)^{-1}\}$ and $\hat\mu=(X^\top WX)^{-1}X^\top W\zeta$.
+The fit has no donor term, so $\hat\tau^2$ estimates the total between-donor variance $\tau^2=\tau_b^2+\tau_u^2$ of a row, and the dependence that $b_j$ creates between the rows of one donor is left to the covariance estimator.
+The rows of a donor are dependent through $b_j$, so the covariance of $\hat\mu$ is the CR2 estimator clustered on donor with working model $W^{-1}$ \citep{bell2002,pustejovsky2018}.
+Because a donor has at most one row per state, it has the closed form (Appendix~\ref{app:proofs-cond})
+%
+\begin{equation}\label{eq:cond-cr2}
+\hat V=\sum_j s_js_j^\top,\qquad s_{jk}=(1-h_i)^{-1/2}h_ie_i,
+\end{equation}
+%
+where $i$ is the row of donor $j$ in state $k$ ($s_{jk}=0$ if there is none), $e_i$ its residual, $h_i=w_i/S_{k}$ its leverage and $S_k$ the sum of the weights of state $k$.
+A contrast $\hat\delta=c^\top\hat\mu$ with $\widehat{\mathrm{se}}=(c^\top\hat Vc)^{1/2}$ is tested by $t=\hat\delta/\widehat{\mathrm{se}}$ against Student's $t$ with the Satterthwaite degrees of freedom $\nu$ computed under the working model \citep{satterthwaite1946,bell2002}; the \CondLevelPct\% interval is $\hat\delta\pm t_{\nu,1-\alpha/2}\widehat{\mathrm{se}}$, and the interval null $|\delta_k|\leq m$ is tested by the TREAT p-value $F_\nu\{-(|t|-m/\widehat{\mathrm{se}})\}+F_\nu\{-(|t|+m/\widehat{\mathrm{se}})\}$, with $F_\nu$ the distribution function of $t_\nu$ \citep{mccarthy2009}.
+A contrast with $\nu<\CondDfMin$ is reported as not testable: its estimate and interval are shown, flagged, without a p-value or a call.
+The omnibus null is tested by the HTZ test of \citet{tipton2015}, an $F$ test on $(K_e-1,\ \eta-K_e+2)$ degrees of freedom with $\eta$ its Hotelling degrees of freedom; it is not testable when $\eta-K_e+2<\CondDfMin$.
+
+\paragraph{Multiplicity.}
+A family holds the testable contrasts of one pair set on one scale.
+The first stage tests, for each pair, the intersection null $\max_k|\delta_k|\leq m$ by the Bonferroni p-value $p_e=\min(1,K'_e\min_kp_{ek})$ over its $K'_e$ testable TREAT p-values and applies the procedure of \citet{benjamini1995} at $q=\CondQ$ over pairs, selecting $R_1$ of $|E|$ pairs; the second stage applies \citet{holm1979} to the contrasts of each selected pair at level $qR_1/|E|$, the stage-wise procedure of \citet{heller2009}.
+A secondary family applies the Benjamini--Hochberg procedure to the omnibus p-values and reports any between-state difference.
+We have no proof that either procedure controls the false-discovery rate (FDR) when pairs share a TF or a target; the simulation checks it (Section~\ref{sec:sim-cond}).
+
+\paragraph{Theory.}
+The first result predicts the size of a cell-level test from a design effect.
+
+\begin{proposition}[Size of a cell-level test]\label{prop:cond-size}
+Let $T=(\hat z_A-\hat z_B)/V_{\mathrm{test}}^{1/2}$ compare the Fisher-$z$ statistics of two pseudo-states, with $V_{\mathrm{test}}$ fixed by the cell counts, and suppose that under the null $\hat z_A-\hat z_B\sim N(0,V_{\mathrm{true}})$.
+(i) The two-sided level-$\alpha$ test has size $2\Phi\{-z_{1-\alpha/2}(V_{\mathrm{test}}/V_{\mathrm{true}})^{1/2}\}$.
+(ii) Suppose further that, to first order, $\hat z_s=\sum_uc_{us}\zeta_u$, where $c_{us}$ is the cell share of unit $u$ in pseudo-state $s$ and $\zeta_u=\theta+\sum_\ell\gamma_{\ell,g_\ell(u)}+e_u$ has independent mean-zero effects of the levels $\ell$ (run, tissue, donor, donor-state) with variances $\tau_\ell^2$ and a within-unit error with $\operatorname{Var}(e_u)=f/(n_u-3)$.
+Then, when no unit belongs to both pseudo-states, $V_{\mathrm{true}}\approx f\{(n_A-3)^{-1}+(n_B-3)^{-1}\}+\sum_\ell\tau_\ell^2\sum_g(C_{gA}-C_{gB})^2$, with $C_{gs}$ the cell share of group $g$ of level $\ell$ in pseudo-state $s$; a group shared by both pseudo-states (a donor observed in both states) enters through the difference of its shares, and a group in one pseudo-state only (a donor-state) through its squared share.
+For the pooled-cell test with a donor level only, equal cell counts $n$ and $J$ donors of equal share in each pseudo-state, disjoint between them, $V_{\mathrm{true}}/V_{\mathrm{test}}\approx f+\tau_{\mathrm{donor}}^2(n-3)/J$, and the size tends to one as the number of cells per donor grows at fixed $J$ and $\tau_{\mathrm{donor}}>0$.
+\end{proposition}
+
+The closed case assumes donors disjoint between the pseudo-states; the simulated designs share donors between states, and their predictions use the general form of part (ii) with a shared donor level and a donor-state level.
+For untied continuous data the factor $f$ is at least one and at most \CondFieller, the variance factors of a rank correlation under independence and at moderate correlation \citep{fieller1957}, so at $\tau_\ell=0$ the nominal \CondAlphaPct\% test would have size at most $2\Phi(-z_{1-\alpha/2}f^{-1/2})$ at $f=\CondFieller$, that is \CondSizeFiellerBound\%.
+The zeros of single-cell counts form large tie blocks, and with them $f$ exceeded this bracket in parts of the simulations: in the strict null at $\tau=0$ and $\rho_0=\CondRhoPos$ the measured $f$ ranged from \CondFTauZeroMin\ to \CondFTauZeroMax, in the variance study it reached \CondVarInvFMax\ (detection \CondVarInvFMaxDet\ for both genes, correlation \CondVarInvFMaxRho), and the observed size of the within-state cell-level test at $\tau=0$ reached \CondFormulaTauZeroObsMax\% (\CondFormulaTauZeroObsLo--\CondFormulaTauZeroObsHi\%) against a prediction of \CondFormulaTauZeroObsPred\% (Section~\ref{sec:sim-cond}).
+The formula is therefore an approximation that can under-predict the size; it is not a bound.
+More cells per donor make the distortion worse, not better.
+
+
+\begin{proposition}[Attenuation at a constant latent correlation]\label{prop:cond-att}
+Within a unit let the cells be independent and identically distributed, with $Y_{ig}\mid(\lambda_{ig},s_i)\sim\mathrm{Poisson}(s_i\lambda_{ig})$ independently for $g=a,b$, depth $s_i>0$ and rates $\lambda_{ig}$ of finite positive variance with $E(\lambda_{ig}/s_i)<\infty$, and let $\tilde y_g=Y_g/s$.
+(i) $\operatorname{corr}(\tilde y_a,\tilde y_b)=\rho_\lambda(R_aR_b)^{1/2}$, where $\rho_\lambda=\operatorname{corr}(\lambda_a,\lambda_b)$ and $R_g=\operatorname{Var}(\lambda_g)/\{\operatorname{Var}(\lambda_g)+E(\lambda_g/s)\}\in(0,1]$.
+(ii) If $\log\lambda_g=m_g+\sigma_g\epsilon_g$ with $(\epsilon_a,\epsilon_b)$ standard bivariate normal with correlation $\rho$, then $\rho_\lambda=(e^{\rho\sigma_a\sigma_b}-1)/\{(e^{\sigma_a^2}-1)(e^{\sigma_b^2}-1)\}^{1/2}$.
+(iii) With $s$ known, $\hat C$ and $\hat V_g$ are unbiased for $\operatorname{Cov}(\lambda_a,\lambda_b)$ and $\operatorname{Var}(\lambda_g)$, so $r^L$ is consistent for $\rho_\lambda$.
+\end{proposition}
+
+Two states with the same latent correlation $\rho$ but different detection or depth have different reliabilities $R_g$ and therefore different observed correlations: the observed-scale contrast is then truly non-zero, a difference of measurement and not of association \citep{spearman1904,sarkar2021}.
+Scale L removes the reliabilities but keeps the dependence of $\rho_\lambda$ on $\sigma_a$ and $\sigma_b$, and Proposition~\ref{prop:cond-att} is exact for $\tilde y$ with a known depth only; the analysis scales by a block-median library size that contains the pair's own counts, and for the rank scale O the attenuation is measured by simulation.
+
+
+\begin{proposition}[Exact splits of correlations]\label{prop:cond-split}
+(i) For midranks $x_a,x_b$ of $N$ cells pooled over units $u$ nested in states $k$, with moments of divisor $N$ and pooled standard deviations $d_a,d_b$, $r_{\mathrm{pooled}}=r_W+r_D+r_S$, where $r_W$, $r_D$ and $r_S$ are the cell-weighted within-unit covariance, the cell-weighted covariance of unit means about their state means and the cell-weighted covariance of state means about the grand means, each divided by $d_ad_b$.
+(ii) For correlations $r_k=c_kq_k$ with covariance $c_k$ and scale $q_k=(d_{ak}d_{bk})^{-1}$,
+$r_k-r_l=(c_k-c_l)(q_k+q_l)/2+(q_k-q_l)(c_k+c_l)/2$, the average of the two one-factor-at-a-time decompositions.
+\end{proposition}
+
+By part (i) a pooled-cell correlation, and the comparator of the pooled-cell test, change when state or donor means move together, with no change of any within-state association \citep{yule1926,robinson1950}.
+By part (ii) a difference of correlations can come entirely from the scale term, a change of variance at equal covariance \citep{forbes2002}; we report the two terms as a convention, not as a split into artifact and signal.

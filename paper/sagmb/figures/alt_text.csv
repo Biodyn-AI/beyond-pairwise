@@ -1,0 +1,6 @@
+figure,alt_text
+fig_cond_sim,"Cell-state contrast simulations: size of cell-level and donor-level tests against the formula, plasmode results, and power."
+fig_leadlag_sim,"Lead-lag simulations: naive methods' calls, half-sample power with true and estimated pseudotime, global test level and power."
+fig_motifs_sim,"Motif simulations: rewiring null rejections without regulation, plain and calibrated copula labels, closure test size and power."
+fig_assoc_sim,"Association simulations: estimator bias, naive false associations, bootstrap error ratio, test power, and two biased cases."
+fig_app_leadlag,"B cell to plasma lineage: share of pairs with p at most 0.05 per procedure and ordering, and the global test with its variants."

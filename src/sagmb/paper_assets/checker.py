@@ -130,7 +130,7 @@ ALLOW: list[tuple[str, str, str]] = [
     ("*", r"(?<![\w.])10x(?:~|\s)+([35])'", "assay chemistry (10x 3' or 5')"),
     ("*", r"arXiv(?::|~|\s)+(\d{4}\.\d{4,5})", "arXiv identifier"),
     ("*", r"\bTRRUST(?:~|\s)+version(?:~|\s)+(2)\b", "resource version (TRRUST version 2, data availability)"),
-    (MAIN_TEX, r"\bClaude(?:~|\s)+(?:Opus|Sonnet|Haiku)(?:~|\s)+(\d+(?:\.\d+)?)\b",
+    (MAIN_TEX, r"\bClaude(?:~|\s)+(?:Opus|Sonnet|Haiku|Fable)(?:~|\s)+(\d+(?:\.\d+)?)\b",
      "model name and version in the AI-use declaration (SAGMB template asks for the model)"),
 ]
 # Years outside a date or author-year citation context need an entry: (file or '*', regex with the year as
@@ -157,16 +157,50 @@ IDENT_ALLOW: list[tuple[str, str]] = [
     (r"CP10k", "normalisation name (counts per 10,000)"),
     (r"Smart-seq2", "assay name"),
     (r"SHA-256", "hash algorithm of the input checksums"),
+    (r"IRF4|PRDM1|XBP1", "gene symbols named in the real-data example"),
     # the extension that shared.wording_rule names for the licensed sentences (F1, before their guards)
     (r"M1[0-3]", "the C2 methods M10 to M13"),
     (r"M7c", "the cell-half form of M7 (C2)"),
     (r"AT[12]", "the alveolar type 1 and type 2 cell states of the AT2-to-AT1 lineage"),
     (r"A[1-4]", "the arm-A cells of the C3 simulation"),
+    (r"CD[48]", "cell-type names of the annotation (CD4- and CD8-positive alpha-beta T cells)"),
+    (r"P-pig50", "the fixed-split comparator of the C4 simulation, defined in its methods table (tabS_assoc_methods)"),
 ]
 # Equation constants in inline or display math other than the integers 0-3: (file or '*', regex, reason).
+_N = r"n(?:_\{?[A-Za-z]+\}?)?"            # n, n_b, n_{l}: a cell count with an optional index
 MATH_ALLOW: list[tuple[str, str, str]] = [
-    ("*", r"(1\.06)\s*/\s*\(?\s*n\s*-\s*3\b|\\frac\s*\{\s*(1\.06)\s*\}\s*\{\s*n\s*-\s*3\s*\}",
+    ("*", r"(1\.06)\s*/\s*\(?\s*" + _N + r"\s*-\s*3\b|\\frac\s*\{\s*(1\.06)\s*\}\s*\{\s*" + _N + r"\s*-\s*3\s*\}",
      "constant of the Fieller-Hartley-Pearson variance of the Fisher-z Spearman correlation, 1.06/(n - 3)"),
+    ("sec_methods_cond.tex", r"\\leq\s*(1\.06)\b",
+     "upper end of the variance factor f of a rank correlation, 1 <= f <= 1.06 (the same Fieller constant)"),
+    ("*", r"(?<![\d.])(10)\s*\^\s*\{?\s*(4)\s*\}?",
+     "scale factor 10^4 of the log normalization log(1 + 10^4 Y / l) (counts per 10,000)"),
+    ("*", r"t_\{\s*\\nu\s*,\s*(?:\\,\s*)?(0\.975)\s*\}", "quantile t_{nu, 0.975} of a two-sided 95% t interval"),
+    ("sec_methods_motifs.tex", r"\\tfrac\{1\}\{(6)\}\\operatorname\{tr\}|2T_2\+(6)T_3|\{(6)\\langle d\\rangle\^\{3\}\}",
+     "graph-counting constants: Tri = tr(A^3)/6, FFL = 2 T_2 + 6 T_3, and the 6 of the configuration-model "
+     "expected triangle count"),
+    ("sec_methods_leadlag.tex", r"\\frac\{g-1\}\{(100)\}\\quad\(g=1,\\dots,(101)\)|-\\Lambda\+(0\.01)|\bG=(101)\b",
+     "evaluation grid of the lead-lag statistics fixed by the frozen plan: 101 points, step (1 - Lambda)/100, lags "
+     "in steps of 0.01"),
+    ("supp_assoc.tex", r"\\frac\{1\}\{(4)\}\\operatorname\{E\}|\\frac\{E\^X_1\+E\^X_2\}\{(4)\}|\\frac\{\\sigma_X\^2\}\{(4)W_1W_2\}",
+     "algebra of the expected squared split difference (factor 1/4)"),
+    # Constants of the simulation generators, stated in the generators' display equations of the supplement
+    # (the data-generating code of sagmb.sim.*: dgp.py, design.py, generator.py): design parameters of the
+    # simulation, not results.
+    ("supp_assoc.tex", r"Q_e=(0\.5)Z_e\+(0\.75)\^\{1/2\}|\\delta=(0\.3)\b|Q_e\+(0\.3)\\,\\nu",
+     "nuisance-covariate generator of the C4 simulation (sim/assoc/dgp.py: Q_ON_Z, G_ON_NU)"),
+    ("supp_leadlag.tex", r"\\mathrm\{Beta\}\((0\.6),\\,(1\.6)\)|V_\{\\text\{mild\}\}=(0\.25)|"
+     r"V_\{\\text\{strong\}\}=(0\.60)|N\(0,\\,(0\.3)\^2\)|\\text\{size \}(5)\b",
+     "C2 generator: time density, donor-confounding targets, donor and fluctuation sd, negative binomial size "
+     "(sim/leadlag/dgp.py, design.py)"),
+    ("supp_leadlag.tex", r"\\text\{ receives \}(0\.5)|\+(0\.5)\\,\\varepsilon_i\+\\sqrt\{(0\.75)\}|"
+     r"K\\in\\\{(0\.2),\\,(0\.8)\\\}|\\delta\\in\\\{(0\.02),\\,(0\.05),\\,(0\.10)\\\}|"
+     r"1/g\\in\\\{(0\.02),\\,(0\.05)\\\}|\{(0\.5)\^4\+z_X|\\text\{plus\}\\ (0\.5)\\,e\^\{-d/(0\.02)\}",
+     "C2 generator: the target mechanisms (couplings, Hill constants, delays, within-cell coupling)"),
+    ("supp_motifs.tex", r"(?<![\d.])(15)\|T\||(1\.5)\|T\||U\((0\.[3-4]),(0\.[89])\)|P\(s=\+1\)=(0\.7)|"
+     r"\\mu_\{c\(i\)\}\+(0\.5)\\,\\eta_i|probability \}\s*(0\.[38])|N\(0,(0\.[23])\^\{2\}|"
+     r"\\alpha_j\+(0\.7)\\,x_\{ij\}",
+     "C3 generator: arc counts and weights, programs, loadings, donor effects, count slope (sim/motifs/generator.py)"),
 ]
 
 # ============================================================================= forbidden words
@@ -207,6 +241,9 @@ PHRASE_ALLOW: dict[str, list[tuple[str, str]]] = {
         (r"\b(?:gene[\s~-]+)?regulatory[\s~-]+networks?\b", "field name (gene regulatory network)"),
         (r"\btranscriptional[\s~-]+regulators?\b", "TF class name"),
         (r"\bregulatory[\s~-]+references?\b", "the curated references (CollecTRI, DoRothEA, TRRUST)"),
+        (r"\b(?:without|no|with|plus|and|absent|present)[\s~]+(?:simulated[\s~]+)?regulation\b|\b[Rr]egulation[\s~]+(?:at|is)\b"
+         r"|\bnothing[\s~]+is[\s~]+regulated\b|\bregulatory[\s~]+graph\b",
+         "regulation as the simulated truth of a scenario (a design parameter, not an inference)"),
         (r"Transcriptional[\s~]+Regulatory[\s~]+Relationships[\s~]+Unraveled[\s~]+by[\s~]+Sentence-based[\s~]+Text"
          r"[\s~]+mining", "reference name (TRRUST)"),
     ],
@@ -226,6 +263,8 @@ WORD_ALLOW: list[tuple[str, str, str, str]] = [
      r"[\s~]+manuscript", "declarations: the AI-assisted audit of the author's earlier manuscript"),
     (MAIN_TEX, "review history", r"\bthe[\s~]+author[\s~]+(?:\w+[\s~]+){0,3}revised\b",
      "AI-use declaration: the author's own editing of the text (the template asks for the author's role)"),
+    ("*motifs.tex", "regulat*", r"\bregulat\w*",
+     "motif simulations: regulation is the planted truth of a scenario (a design parameter), never inferred"),
 ]
 
 PLACEHOLDER_RE = re.compile(r"\bTODO\b|\bTBD\b|\bFIXME\b|\\pending\{|\\todo\{|\?\?")
@@ -247,7 +286,7 @@ ARG_CMDS = {
     "externaldocument": 1, "graphicspath": 1, "begin": 1, "end": 1, "hypersetup": 1, "usepackage": 1,
     "documentclass": 1, "captionsetup": 1, "bibliographystyle": 1, "bibliography": 1, "setcounter": 2,
     "addtocounter": 2, "setlength": 2, "addtolength": 2, "vspace": 1, "hspace": 1, "color": 1, "textcolor": 1,
-    "definecolor": 3, "rule": 2, "linespread": 1,
+    "definecolor": 3, "rule": 2, "linespread": 1, "multicolumn": 1,     # multicolumn: the column count
 }
 # environments whose further mandatory arguments (column specs, widths, the column count of alignat) are blanked
 TABULAR_ENVS = {"tabular": 1, "tabular*": 2, "tabularx": 2, "array": 1, "longtable": 1, "minipage": 1,

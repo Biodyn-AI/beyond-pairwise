@@ -1,0 +1,69 @@
+\subsection{Motif enrichment: proofs of Propositions~\ref{prop:motif-counting} to \ref{prop:motif-closure}}\label{app:proofs-motifs}
+
+\paragraph{Proof of Proposition~\ref{prop:motif-counting}.}
+(a) Every pair of $\mathcal{C}$ has at most one non-TF end, so every edge of $G$ is either a TF--TF edge or has exactly one non-TF end.
+The edges of the second kind number $\sum_{c\in V\setminus T}d_c$, hence $M=K-\sum_{c\in V\setminus T}d_c$.
+A swap that keeps every degree (N3) or every TF--TF and TF--non-TF degree (N3b) keeps $K$ and each $d_c$, so it keeps $M$.
+
+(b) In $D(G)$ the arc $a\to b$ between TFs exists if and only if $\{a,b\}\in E$, in both directions, and the arc $a\to c$ from a TF to a non-TF exists if and only if $\{a,c\}\in E$; non-TFs have no out-arcs.
+A feed-forward pattern is an ordered pair $(a,b)$ of TFs with $\{a,b\}\in E$ and a third gene $c$ with $\{a,c\},\{b,c\}\in E$, that is, an ordered pair of TFs in a triangle $\{a,b,c\}$ together with the remaining vertex.
+A triangle with two TFs has two such ordered pairs and one with three TFs has six, which gives the stated count.
+The count is of subgraphs: the subgraph induced on $\{a,b,c\}$ also holds the arc $b\to a$, so it is not the three-arc feed-forward pattern.
+A pair of arcs in both directions joins two TFs, and every TF--TF edge gives one, so the number of reciprocated pairs is $M$.
+
+(c) Swaps keep every out-degree, so non-TFs keep out-degree zero and every arc of $D^{*}$ leaves a TF.
+They keep every in-degree; the in-degree of a TF $a$ in $D(G)$ is $d^{TT}_a$, so $D^{*}$ has $\sum_{a\in T}d^{TT}_a=2M$ arcs into TFs (self-loops included) and $K-M$ arcs into non-TFs.
+Split the $2M$ arcs into TFs into the $L^{*}$ self-loops, the $2R^{*}$ arcs of the $R^{*}$ reciprocated pairs and the $U^{*}$ remaining arcs: $2M=L^{*}+2R^{*}+U^{*}$, so $R^{*}\le M$ (also the count $R^{*}+\lfloor L^{*}/2\rfloor$, in which a feedback counter adds half a pair per self-loop, is at most $M$).
+A swap is refused when it would create an arc that is present, so $D^{*}$ has no multiple arcs.
+In the undirected simple projection, the $K-M$ arcs into non-TFs give $K-M$ distinct edges (a non-TF has no out-arc that could duplicate one), the arcs between distinct TFs give $R^{*}+U^{*}$ edges, and self-loops give none.
+Hence the projection has $K-M+R^{*}+U^{*}=K+(U^{*}-L^{*})/2$ edges.
+Under N1b, $L^{*}=0$ and the projection has at least $K$ edges, with equality only if every TF--TF arc is reciprocated. \hfill$\square$
+
+\paragraph{Proof of Proposition~\ref{prop:motif-transitivity}.}
+(a) The correlation matrix of three variables is positive semidefinite, so its determinant
+$1-\rho_{ab}^{2}-\rho_{ac}^{2}-\rho_{bc}^{2}+2\rho_{ab}\rho_{ac}\rho_{bc}$ is non-negative.
+As a quadratic in $\rho_{bc}$ this reads $\rho_{bc}^{2}-2\rho_{ab}\rho_{ac}\rho_{bc}+\rho_{ab}^{2}+\rho_{ac}^{2}-1\le0$, whose roots are $\rho_{ab}\rho_{ac}\pm\{(1-\rho_{ab}^{2})(1-\rho_{ac}^{2})\}^{1/2}$, so $\rho_{bc}$ lies between them.
+Spearman correlations are Pearson correlations of ranks, so the bound holds for them too.
+In absolute value it gives $|\rho_{bc}|\ge|\rho_{ab}\rho_{ac}|-\{(1-\rho_{ab}^{2})(1-\rho_{ac}^{2})\}^{1/2}$; if both legs of a wedge exceed $\tau$ in absolute value, the closing pair exceeds $2\tau^{2}-1$.
+
+(b) Let $k$ disjoint cliques of $m$ genes lie among $p$ genes, the others isolated.
+Then
+%
+\begin{equation}
+\mathrm{Tri}=k\binom{m}{3}=\frac{km(m-1)(m-2)}{6},\qquad \langle d\rangle=\frac{km(m-1)}{p},\qquad \langle d^{2}\rangle-\langle d\rangle=\frac{km(m-1)(m-2)}{p},
+\end{equation}
+%
+so the approximation \citep{newman2003} gives
+%
+\begin{equation}
+E[\mathrm{Tri}]\approx\frac{(m-2)^{3}}{6}\quad\text{whatever } p,\qquad \frac{\mathrm{Tri}}{E[\mathrm{Tri}]}=\frac{km(m-1)(m-2)}{(m-2)^{3}}=\frac{km(m-1)}{(m-2)^{2}}.
+\end{equation}
+%
+Each program alone gives a ratio above one, and the ratio grows linearly in $k$.
+The statement concerns the approximation only; it is not a bound on the swap nulls, whose expectations the method estimates by Monte Carlo. \hfill$\square$
+
+\paragraph{Proof of Proposition~\ref{prop:motif-labels}.}
+The label `excess' is the event $\{L>\delta\}$, contained in $\{L>\theta\}$ when $\theta\le\delta$.
+The label `deficit' is $\{U<-\delta\}$, contained in $\{U<\theta\}$ when $\theta\ge-\delta$.
+The label `explained' is $\{-\delta<L,\ U<\delta\}$; when $\theta\ge\delta$ it is contained in $\{U<\theta\}$, and when $\theta\le-\delta$ in $\{L>\theta\}$.
+Each event therefore has probability at most $\alpha/2$ under the stated tail conditions. \hfill$\square$
+
+\paragraph{Proof of Proposition~\ref{prop:motif-closure}.}
+(a) Since $u_i$ is independent of $f_i$ and $x_i$ is linear in $f_i$, the residual of the linear projection of $x$ on $f$ is $u$ (up to a constant), for any distribution of $f$.
+With unit variances, $\operatorname{Corr}(x)=\tilde\Lambda\operatorname{Cov}(f)\tilde\Lambda^{\top}+\operatorname{Cov}(u)$, so under the stated condition $R^{U}=\operatorname{Cov}(u)$ and $r^{U}_{uv}=\operatorname{Corr}(u_u,u_v)$, the partial correlation given $f$.
+The linear span of $(f,x_w)$ equals that of $(f,u_w)$, and $u$ is independent of $f$, so the partial correlation of $x_u$ and $x_v$ given $(f,x_w)$ is that of $u_u$ and $u_v$ given $u_w$, which the first-order recursion of partial correlations gives as $r_{uv\mid w}$.
+Because $u$ is Gaussian and independent of $f$, a zero partial correlation is a conditional independence given $f$ or $(f,x_w)$.
+
+(b) The vector $u$ follows a linear structural model on the directed acyclic graph $G^{*}$ with independent Gaussian errors, so it satisfies the global Markov property with respect to $G^{*}$ \citep{lauritzen1996,spirtes2000}: d-separation of $u$ and $v$ by a set $S$ implies $u_u\perp u_v\mid u_S$, and so a zero partial correlation.
+By (a) the same holds for $x$ given $f$ and $x_S$.
+
+(c) Two adjacent vertices of a directed acyclic graph are d-connected given every set, so no test of an FFL triangle has its null by d-separation.
+Write $\Sigma=\operatorname{Cov}(u)=(I-B^{\top})^{-1}\Omega(I-B)^{-1}$; because $B$ is nilpotent on a directed acyclic graph, the entries of $(I-B^{\top})^{-1}$ are polynomials in the entries of $B$, and so are those of $\Sigma$.
+The numerator of a tested partial correlation, $\Sigma_{uv}$ or $\Sigma_{uv}\Sigma_{ww}-\Sigma_{uw}\Sigma_{vw}$, is then a polynomial in $(B,\Omega)$.
+It is not the zero polynomial: setting every entry of $B$ to zero except the arc between $u$ and $v$ leaves $w$ independent of both and makes the numerator a non-zero multiple of that arc's weight.
+The zero set of a non-zero polynomial has Lebesgue measure zero, so for almost every $(B,\Omega)$ every tested partial correlation of the triangle is non-zero (the faithfulness argument for directed acyclic graphs; \citealp{spirtes2000}).
+
+(d) Let $H_1,\dots,H_m$ be the tested nulls of the triangle and suppose at least one, $H_j$, holds.
+The call `FFL-compatible' requires every test to reject, so its probability is at most that of test $j$ rejecting, which is at most $\alpha$ \citep{berger1982}. \hfill$\square$
+
+The unit tests of the code repository check these statements numerically: the feed-forward and reciprocity identities of Proposition~\ref{prop:motif-counting}(b) and the exact transition matrices of the four swap chains on enumerated small graphs (\texttt{tests/sagmb/test\_motifs\_swaps.py}), and the zero pattern of population partial correlations against d-separation in linear structural models with explicit program nodes (\texttt{tests/sagmb/test\_sim\_motifs\_dsep.py}, \texttt{tests/sagmb/test\_motifs\_closure.py}).

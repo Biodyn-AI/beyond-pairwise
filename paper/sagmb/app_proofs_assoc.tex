@@ -1,0 +1,158 @@
+\subsection{Association among edge properties}\label{app:proofs-assoc}
+% Propositions referred to in Sections sec:methods-assoc and sec:sim-assoc.  Numbers: numbers_assoc.tex.
+% Unit tests that check the statements numerically are named in a comment under each proposition.
+
+Throughout, population analogs replace sample correlations over the edges by their expectations under the working model of Section~\ref{sec:methods-assoc} (TFs, targets and edges exchangeable).
+Before the rank-inverse-normal transform, the half-score of property $X$ in half $h\in\{1,2\}$ of a split is $X^{(h)}_e=T^X_e+\varepsilon^{X(h)}_e$, with $V_X=\operatorname{var}(T^X_e)$, $E^X_h=\operatorname{var}(\varepsilon^{X(h)}_e)$ and the half reliability $R^X_h=V_X/(V_X+E^X_h)$.
+We use two assumptions.
+(A1) The errors have mean zero and are uncorrelated with every population value $T^Y_{e'}$.
+(A2) Errors of different halves are uncorrelated, $\operatorname{cov}(\varepsilon^{X(1)}_e,\varepsilon^{Y(2)}_e)=0$ for all properties $X,Y$; the halves have disjoint donors.
+Errors of two properties within one half may be correlated.
+The propositions are statements about scores that follow this additive model with (A1) and (A2) on the scale on which the correlations are computed.
+The estimator computes them on the rank-inverse-normal half-scores, so we assume that the model holds on that scale; this is exact in the limit when the half-scores are jointly Gaussian, because the rank-inverse-normal transform of a Gaussian score then converges to an affine map of it, and an approximation for other margins (the rank treatment of the zero-inflated property in Section~\ref{sec:sim-assoc} is a case where it fails).
+
+\begin{proposition}[Attenuation and cross-fitting]\label{prop:assoc-atten}
+Under (A1) and (A2), with $\rho=\operatorname{corr}(T^X_e,T^Y_e)$ and $h\neq h'$,
+%
+\begin{equation}
+\operatorname{corr}(X^{(1)},X^{(2)})=(R^X_1R^X_2)^{1/2},\qquad \operatorname{corr}(X^{(h)},Y^{(h')})=\rho\,(R^X_hR^Y_{h'})^{1/2}.
+\end{equation}
+%
+For full-data scores $X^f=T^X+\varepsilon^{X,f}$ with reliabilities $R^f_X$, $R^f_Y$ and within-donor error covariance $c_f=\operatorname{cov}(\varepsilon^{X,f}_e,\varepsilon^{Y,f}_e)$,
+%
+\begin{equation}
+\operatorname{corr}(X^f,Y^f)=\rho\,(R^f_XR^f_Y)^{1/2}+\frac{c_f}{\{(V_X+E^X_f)(V_Y+E^Y_f)\}^{1/2}}.
+\end{equation}
+%
+If the full-data error is the equally weighted mean of two half errors of equal variance, $R^f=2R/(1+R)$ with $R$ the half reliability.
+\end{proposition}
+% Checked numerically: tests/sagmb/test_assoc_estimator.py::test_disattenuation_recovers_rho_under_additive_errors
+% and tests/sagmb/test_sim_assoc_dgp.py::test_split_half_reliability_at_the_calibrated_sigma.
+
+\begin{proof}
+By (A1), $\operatorname{cov}(X^{(h)},Y^{(h')})=\operatorname{cov}(T^X,T^Y)+\operatorname{cov}(\varepsilon^{X(h)},\varepsilon^{Y(h')})$, and the second term vanishes for $h\neq h'$ by (A2); dividing by $\{(V_X+E^X_h)(V_Y+E^Y_{h'})\}^{1/2}$ gives both identities ($Y=X$ for the first).
+For the full-data scores the error covariance $c_f$ does not vanish, which gives the second display.
+With $\varepsilon^f=(\varepsilon^{(1)}+\varepsilon^{(2)})/2$ and uncorrelated halves, $E_f=E/2$ and $R^f=V/(V+E/2)=2R/(1+R)$, the Spearman--Brown formula \citep{spearman1910,brown1910}.
+\end{proof}
+
+The first identity is the correction for attenuation of \citet{spearman1904}; the naive correlation of the full-data scores estimates $\rho(R^f_XR^f_Y)^{1/2}$ plus a term from errors shared within donors, while the cross-fitted correlation of \eqref{eq:assoc-rhohat} carries no such term.
+
+\begin{proposition}[One split with unequal halves]\label{prop:assoc-split}
+Under (A1) and (A2), the population analog of the single-split ratio $\hat r_{XY,s}/(\hat R_{X,s}\hat R_{Y,s})^{1/2}$ equals
+%
+\begin{equation}
+\rho\,\frac{u+v}{2(uv)^{1/2}}=\rho\Bigl\{1+\frac{(u^{1/2}-v^{1/2})^2}{2(uv)^{1/2}}\Bigr\},\qquad u=(R^X_1R^Y_2)^{1/2},\quad v=(R^X_2R^Y_1)^{1/2}.
+\end{equation}
+%
+The factor is at least one, with equality if and only if $R^X_1/R^X_2=R^Y_1/R^Y_2$.
+If $E^X_h=\sigma_X^2/W_h$ and $E^Y_h=\sigma_Y^2/W_h$ with half weights $W_1\neq W_2$, equality holds if and only if $\sigma_X^2/V_X=\sigma_Y^2/V_Y$.
+\end{proposition}
+% No dedicated unit test: the closed form follows from Proposition prop:assoc-atten.
+
+\begin{proof}
+By Proposition~\ref{prop:assoc-atten}, $\hat r_{XY,s}$ has the analog $\rho(u+v)/2$ and $\hat R_{X,s}\hat R_{Y,s}$ the analog $(R^X_1R^X_2R^Y_1R^Y_2)^{1/2}=uv$.
+The factor is the ratio of the arithmetic and geometric means of $u$ and $v$, which is at least one with equality if and only if $u=v$, that is $R^X_1R^Y_2=R^X_2R^Y_1$.
+With the stated error variances, $R^X_1/R^X_2=(V_X+\sigma_X^2/W_2)/(V_X+\sigma_X^2/W_1)$ is a strictly monotone function of $\sigma_X^2/V_X$ when $W_1\neq W_2$, so the two ratios agree if and only if $\sigma_X^2/V_X=\sigma_Y^2/V_Y$.
+\end{proof}
+
+The factor is of second order in the difference between $u$ and $v$; it is largest for two properties of very different reliability in a split with very unequal halves, the situation of the unequal-reliability cells of the main scenario (Table~\ref{tab:S-assoc-main-boot}).
+
+\begin{proposition}[Design effect of a correlation over edges that share nodes]\label{prop:assoc-deff}
+Let $x_e=\alpha_a+\beta_c+\gamma_e$ and $y_e=\alpha'_a+\beta'_c+\gamma'_e$ for the distinct edges $e=(a,c)$ of $E$, with all components independent, of mean zero, $\operatorname{var}(\alpha_a)=s^X_T$, $\operatorname{var}(\beta_c)=s^X_G$, $\operatorname{var}(\gamma_e)=1-s^X_T-s^X_G$, the same for $y$ with $s^Y_T$ and $s^Y_G$, and $(\alpha,\beta,\gamma)$ independent of $(\alpha',\beta',\gamma')$.
+Then, with $P_T$, $P_G$ and $\mathrm{deff}$ as in \eqref{eq:assoc-naive},
+%
+\begin{equation}
+\operatorname{var}\Bigl(\frac{1}{n}\sum_{e\in E}x_ey_e\Bigr)=\frac{\mathrm{deff}}{n}.
+\end{equation}
+%
+\end{proposition}
+% The node variance shares that enter deff are checked by
+% tests/sagmb/test_assoc_gate.py::test_icc_recovers_a_known_node_variance_share; the variance identity itself has
+% no dedicated unit test.
+
+\begin{proof}
+Each product has mean zero, and by the independence of the two sets of components
+%
+\begin{equation}
+\operatorname{cov}(x_ey_e,x_{e'}y_{e'})=E(x_ex_{e'})\,E(y_ey_{e'}).
+\end{equation}
+%
+For $e\neq e'$, $E(x_ex_{e'})$ is $s^X_T$ when the edges share their TF only, $s^X_G$ when they share their target only, and zero otherwise; two distinct edges cannot share both.
+The ordered pairs of distinct edges with a common TF number $\sum_an_a(n_a-1)=P_T$, those with a common target $P_G$, and $E(x_e^2)=E(y_e^2)=1$.
+Summing, $\operatorname{var}(\sum_ex_ey_e)=n+P_Ts^X_Ts^Y_T+P_Gs^X_Gs^Y_G=n\,\mathrm{deff}$.
+\end{proof}
+
+If the components are Gaussian and $P_T/n$ and $P_G/n$ stay bounded, the sample mean and the sample variance of $x$ differ from their population values by $O_p(n^{-1/2})$, because their variances are again $O(n^{-1})$ by the same counting, so the sample correlation equals $n^{-1}\sum_ex_ey_e$ up to $O_p(n^{-1})$ and its variance is $\mathrm{deff}/n$ to first order.
+The reference variance $v_0$ of \eqref{eq:assoc-naive} omits the factor; the pigeonhole bootstrap \citep{owen2007} reweights TFs and targets to capture it, and the gate of Section~\ref{sec:methods-assoc} estimates it with intraclass correlations of each property in place of $s_T$ and $s_G$.
+
+\begin{proposition}[Error shared by the two halves]\label{prop:assoc-shared}
+Let $Y^{(h)}=T^Y+\xi+\eta^{(h)}$, where $\xi$ is common to both halves with variance $\psi E_Y$, the $\eta^{(h)}$ are half-specific with variance $(1-\psi)E_Y$, and $\xi$, $\eta^{(1)}$, $\eta^{(2)}$ are uncorrelated with each other, with the population values and with the errors of $X$, which satisfy (A1) and (A2) with equal halves.
+Let $R_Y=V_Y/(V_Y+E_Y)$.
+Then the split-half correlation of $Y$ is $R'_Y=R_Y+\psi(1-R_Y)$, the cross-half correlations are $\rho(R_XR_Y)^{1/2}$, and the disattenuated ratio has the analog $\rho(R_Y/R'_Y)^{1/2}$.
+\end{proposition}
+% Checked numerically: tests/sagmb/test_sim_assoc_dgp.py::test_arm_d_shared_error_raises_the_split_half_correlation_of_y.
+
+\begin{proof}
+Since $\operatorname{cov}(Y^{(1)},Y^{(2)})=V_Y+\psi E_Y$ and $\operatorname{var}(Y^{(h)})=V_Y+E_Y$, the split-half correlation is
+%
+\begin{equation}
+\frac{V_Y+\psi E_Y}{V_Y+E_Y}=R_Y+\psi(1-R_Y).
+\end{equation}
+%
+Because $\xi$ is uncorrelated with $X$, the cross-half covariance of $X$ and $Y$ is the covariance of the population values, so the cross-half correlation is $\rho(R_XR_Y)^{1/2}$, and dividing by $(R_XR'_Y)^{1/2}$ gives the analog.
+\end{proof}
+
+In the shared-error scenario $\psi=\AssocPsi$, and at the design reliabilities of that scenario the proposition gives
+%
+\begin{align}
+R_Y&=0.25: & R'_Y&=0.25+0.3\times0.75=0.475, & 0.5\Bigl(\frac{0.25}{0.475}\Bigr)^{1/2}&=0.363,\nonumber\\
+R_Y&=0.5: & R'_Y&=0.5+0.3\times0.5=0.65, & 0.5\Bigl(\frac{0.5}{0.65}\Bigr)^{1/2}&=0.439,
+\end{align}
+%
+against the simulated mean estimates \AssocSharedQuarter{} (\AssocSharedQuarterLo--\AssocSharedQuarterHi) and \AssocSharedHalf{} (\AssocSharedHalfLo--\AssocSharedHalfHi) at $\rho=\AssocRhoHigh$ (Table~\ref{tab:S-assoc-depart}): the first prediction lies at the lower limit of its Monte Carlo interval and the second inside it.
+A pseudotime estimated once from all donors and restricted to each half puts such a common error into both half-scores of $L$.
+Pseudotimes estimated within each half remove the part of it that comes from estimating the trajectory on shared cells, but not a systematic error of the trajectory method that is common to every half; the association simulation simulates neither, only a generic shared error.
+
+\begin{proposition}[Biserial and tetrachoric correlations under a threshold model]\label{prop:assoc-biserial}
+Let $(X,M^*)$ be standard bivariate normal with correlation $\lambda$ and $m=1\{M^*>c\}$ with $p=P(m=1)$.
+Then $\operatorname{corr}(X,m)=\lambda\,\phi\{\Phi^{-1}(p)\}/\{p(1-p)\}^{1/2}$ \citep{olsson1982}.
+If $m^{(h)}=1\{M^{*(h)}>c_h\}$, $h=1,2$, with $(M^{*(1)},M^{*(2)})$ standard bivariate normal with correlation $\lambda_M$, then $P(m^{(1)}=m^{(2)}=1)$ is strictly increasing in $\lambda_M$, so the tetrachoric correlation \citep{pearson1900} of $(m^{(1)},m^{(2)})$ identifies $\lambda_M$.
+\end{proposition}
+% Checked numerically: tests/sagmb/test_assoc_estimator.py::test_biserial_against_its_definition_and_recovery,
+% ::test_tetrachoric_maximises_the_table_likelihood and ::test_latent_form_recovers_rho_from_a_thresholded_property.
+
+\begin{proof}
+Since $E(X\mid M^*)=\lambda M^*$, $E(Xm)=\lambda E(M^*1\{M^*>c\})=\lambda\phi(c)$, and $\operatorname{var}(m)=p(1-p)$; with $c=\Phi^{-1}(1-p)$ and the symmetry of $\phi$, $\phi(c)=\phi\{\Phi^{-1}(p)\}$.
+For the second claim, $P(m^{(1)}=m^{(2)}=1)=\Phi_2(-c_1,-c_2;\lambda_M)$, whose derivative in $\lambda_M$ is the bivariate normal density $\phi_2(-c_1,-c_2;\lambda_M)>0$ \citep{plackett1954}, and the thresholds are fixed by the two prevalences.
+\end{proof}
+
+Applied to latent half-scores $M^{*(h)}=T^M+\varepsilon^{M(h)}$ that satisfy (A1) and (A2) and are jointly Gaussian with the rank-inverse-normal scores of the other property (the Gaussian copula of the estimand), the biserial coefficient gives $\rho(R^X_hR^{M}_{h'})^{1/2}$ on the latent scale and the tetrachoric coefficient $(R^M_1R^M_2)^{1/2}$, so Proposition~\ref{prop:assoc-atten} carries over to pairs with $M$.
+A rank transform of a zero-inflated score gives every zero the same score and has no such representation; the simulation shows its bias (Section~\ref{sec:sim-assoc}).
+
+\begin{proposition}[Equivalence and association tests as interval checks]\label{prop:assoc-tost}
+Let $z^*_{(1)}\le\dots\le z^*_{(B')}$ be the kept bootstrap values, $k=\lfloor\alpha(B'+1)\rfloor$ and $k'=\lfloor\alpha(B'+1)/2\rfloor$, both at least one, and $a>0$.
+Then $p_E\le\alpha$ if and only if $-a<z^*_{(k)}$ and $z^*_{(B'+1-k)}<a$, and $p_A\le\alpha$ if and only if $0\notin[z^*_{(k')},z^*_{(B'+1-k')}]$.
+Ties need no separate treatment.
+\end{proposition}
+% Checked by enumeration: tests/sagmb/test_assoc_decision.py::test_stated_equivalences_by_enumeration.
+
+\begin{proof}
+Write $N_-=\#\{b:z^*_b\le -a\}$ and $N_+=\#\{b:z^*_b\ge a\}$.
+Because the counts are integers, $p_E=\{1+\max(N_-,N_+)\}/(B'+1)\le\alpha$ if and only if $\max(N_-,N_+)\le k-1$.
+Now $N_-\le k-1$ if and only if $z^*_{(k)}>-a$: if $z^*_{(k)}>-a$, only $z^*_{(1)},\dots,z^*_{(k-1)}$ can be at most $-a$, and if $z^*_{(k)}\le -a$, the $k$ smallest values are.
+In the same way $N_+\le k-1$ if and only if $z^*_{(B'+1-k)}<a$.
+For the association test, with $\alpha<1$, $p_A\le\alpha$ if and only if $1+\min(b_-,b_+)\le\alpha(B'+1)/2$, that is $\min(b_-,b_+)\le k'-1$, and $b_-\le k'-1$ if and only if $z^*_{(k')}>0$, $b_+\le k'-1$ if and only if $z^*_{(B'+1-k')}<0$.
+\end{proof}
+
+\paragraph{Score-generated errors: the direction of the bias of the pair $(L,M)$.}
+In the score-generated scenario the half-score of $L$ is $L^{(h)}_e=\operatorname{sgn}(r_{0e}+\eta\,\xi^{(h)}_e)\{\operatorname{sgn}(r_{0e})T^L_e+\sigma_L\epsilon^{(h)}_e\}$, where $r_{0e}$ is the population lag-zero correlation, $\eta=\AssocLagNoise$ and $\xi^{(h)}_e$ and $\epsilon^{(h)}_e$ are independent mean-zero errors, $\xi^{(h)}_e$ normal with standard deviation $\tau_h$.
+Taking the expectation over the two errors,
+%
+\begin{equation}
+E\bigl(L^{(h)}_e\mid T_e,r_{0e}\bigr)=\Bigl\{2\Phi\Bigl(\frac{|r_{0e}|}{\eta\tau_h}\Bigr)-1\Bigr\}T^L_e,
+\end{equation}
+%
+so the error $L^{(h)}_e-T^L_e$ has a conditional mean that depends on $|r_{0e}|$, and (A1) fails whenever $|r_{0e}|$ is correlated with another property.
+In the scenario $r_{0e}$ is built from the latent participation propensity of $M$ and an independent normal variable, so that it is correlated with $T^M_e$, and at $\rho=0$ the value $T^L_e$ is independent of $(r_{0e},T^M_e)$; then the covariance of the conditional mean with $T^M_e$ is $E(T^L_e)\operatorname{cov}\{2\Phi(|r_{0e}|/\eta\tau_h),T^M_e\}$.
+In the scenario $E(T^L_e)>0$, and the population lag-zero correlation is positive for most edges, where $|r_{0e}|$ increases with $T^M_e$; the covariance is therefore expected to be positive, which makes the cross-half correlation of $L$ and $M$ positive at $\rho=0$, the direction of the simulated bias.
+The argument is on the raw scale of the half-scores and indicates the sign, not the size; that the sign carries over to the rank-inverse-normal scores is expected but not proved here.

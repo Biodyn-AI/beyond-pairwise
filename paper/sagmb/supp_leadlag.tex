@@ -1,0 +1,114 @@
+\section{Lead-lag along pseudotime: simulation design and full results}\label{sec:S-leadlag}
+% Numbers: macros of numbers_leadlag.tex; tables written by assets/leadlag.py from data/sagmb/tables/sim_leadlag_*.csv.
+
+This section gives the data-generating process of the lead-lag simulation (Section~\ref{sec:sim-leadlag}), the designs and the full tables.
+Every design takes its inputs from one real lineage of the immune data, from one-gene and design quantities only (cell counts per donor, library sizes, pseudotime density, detection rates and temporal $R^2$ of single genes); no statistic of two genes enters the simulator.
+
+\subsection{Data-generating process}
+
+\paragraph{Cells and donors.}
+A dataset holds $n$ cells of $D$ donors with a latent time $\tau\in[0,1]$; in this section $\tau$ denotes the latent time, not a lag.
+In the core, one-factor and global-test designs, with $d(i)$ the donor of cell $i$,
+%
+\begin{equation}
+U_i\sim\mathrm{U}(0,1),\qquad \tau_i=F^{-1}\bigl[\Phi\{\Phi^{-1}(U_i)+\kappa z_{d(i)}\}\bigr],\qquad z_d=\Phi^{-1}\Bigl(\frac{d-1/2}{D}\Bigr),\qquad F=\mathrm{Beta}(0.6,\,1.6),
+\end{equation}
+%
+where $\kappa$ is set by bisection so that the mean Cram\'er's $V$ of donor against the deciles of the latent quantile time reaches its target,
+%
+\begin{equation}
+V_{\text{mild}}=0.25\ \text{(core design)},\qquad V_{\text{strong}}=0.60\ \text{(strong donor confounding)}.
+\end{equation}
+%
+Library sizes are log-normal with the median and standard deviation of the log library sizes of the real lineage, independent of time except in the depth-trend variant.
+
+\paragraph{Genes.}
+Each ordering gene copies the detection rate $p_g$ and temporal $R^2$ $r_g$ of a real evaluation gene of the lineage.
+A gene with $r_g$ below the screen threshold is flat; any other gets a shape $\phi_g$ on $\tau$, a logistic sigmoid or a Gaussian pulse rescaled to $[0,1]$, and
+%
+\begin{equation}
+\eta_g(\tau)=a_g+b_g\,\phi_g(\tau),\qquad \gamma_{dg}\sim N(0,\,0.3^2),\qquad Y_{ig}\sim\mathrm{NB}\bigl(\text{mean }\ell_i\exp\{\eta_g(\tau_i)+\gamma_{d(i)g}\},\ \text{size }5\bigr),
+\end{equation}
+%
+with $(a_g,b_g)$ solved jointly so that the expected detection rate and the population $R^2$ of $x$ in \eqref{eq:leadlag-curve} on the latent quantile time equal $(p_g,r_g)$.
+Apart from the focal pairs, genes share no structure beyond time, donor and library.
+
+\paragraph{Focal pairs.}
+The factor has a within-cell fluctuation $\varepsilon_i$,
+%
+\begin{equation}
+\eta_X=a_X+b_X\phi_X(\tau)+\varepsilon_i,\qquad \varepsilon_i,\ \varepsilon'_i\sim N(0,\,0.3^2)\ \text{independent},
+\end{equation}
+%
+and $\phi_X$ is an increasing sigmoid (a rising factor) or a pulse (a peaked factor, a landmark).
+Let $z_X(\tau)\in[0,1]$ be the factor's noise-free rate rescaled to the unit interval.
+The targets follow eleven mechanisms:
+%
+\begin{align}
+&\text{flat genes:} && b_X=b_Y=0,\ \text{no donor effects},\ Y\text{ receives }0.5\,\varepsilon_i;\nonumber\\
+&\text{identical curves:} && \eta_Y=a_X+b_X\phi_X(\tau)+0.5\,\varepsilon_i+\sqrt{0.75}\,\varepsilon'_i;\nonumber\\
+&\text{affine link:} && \eta_Y=a_Y+b_Y\phi_X(\tau);\nonumber\\
+&\text{Hill links:} && \mathrm{rate}_Y=e^{a_Y}\{c_Y+(1-c_Y)\,z_X(\tau)^4/(K^4+z_X(\tau)^4)\},\quad K\in\{0.2,\,0.8\};\nonumber\\
+&\text{fixed delays:} && \eta_Y=a_Y+b_Y\phi_X(\tau-\delta),\quad \delta\in\{0.02,\,0.05,\,0.10\};\nonumber\\
+&\text{kinetic delays:} && \mathrm{rate}_Y=e^{a_Y}\{c_Y+(1-c_Y)\,y(\tau)\},\quad 1/g\in\{0.02,\,0.05\},\nonumber\\
+& && y(\tau)=\int_0^\infty g\,e^{-gl}\,\frac{z_X(\tau-l)^4}{0.5^4+z_X(\tau-l)^4}\,dl;\nonumber\\
+&\text{unrelated curves:} && Y\text{ has an independent ordering-type shape and no coupling}.
+\end{align}
+%
+The linked targets (affine, Hill, delayed and kinetic) also receive a within-cell coupling to the factor,
+%
+\begin{equation}
+\eta_Y\ \text{or}\ \log\mathrm{rate}_Y\ \text{plus}\ 0.5\,e^{-d/0.02}\,\varepsilon_i,
+\end{equation}
+%
+with $d$ the delay or mean kinetic delay ($d=0$ for the instantaneous links).
+For identical curves $X$ and $Y$ are exchangeable given time and library, so the true $\theta_P$ and $\theta_S$ are zero exactly; for flat genes the pair is independent of time and donor.
+The affine link is affine in the log rate, not in the curve of $x$, so Proposition~\ref{prop:leadlag-symmetry}(iii) does not apply to it; its true $\theta_P$ is computed like that of every other mechanism and need not be zero.
+In the core and one-factor designs the focal genes have a common fixed detection rate (lowered to the screen threshold in one variant) and the median temporal $R^2$ of the lineage's screened factors and targets; in the mimics each factor and target set draws both from the real genes.
+
+\paragraph{Lineage mimics.}
+Donor $d$ holds a share of the $n$ cells proportional to its real lineage cells.
+Each simulated cell copies the pseudotime position $u$, diffusion pseudotime and library size of one real cell of its donor, drawn with replacement; its latent quantile time is that $u$ plus a small normal jitter.
+The ordering genes keep their shapes on the latent time $\tau$, which is the real lineage's quantile function of the diffusion pseudotime at the latent quantile time, so the real density of cells along the lineage, including its sparse window, shapes the estimated ordering; the focal curves are functions of the latent quantile time.
+A delay $\delta$ therefore shifts the latent quantile time in the mimics and the latent time $\tau$ in the core, one-factor and global-test designs, so that the same $\delta$ is a different shift of the cell ordering in the two families of designs.
+Of the focal factor centers, \LeadMimicGapShare\% lay in the sparse window of the B cell to plasma cell lineage.
+
+\paragraph{Pseudotime and halves.}
+True time is the quantile of the latent time.
+The estimated pseudotime follows the analysis protocol on the simulated ordering genes only: \LeadHVG{} variable genes, \LeadPCs{} principal components, an exact graph of \LeadNeighbors{} nearest neighbors, \LeadDCs{} diffusion components and the diffusion pseudotime from a root chosen among simulated root-state cells, the cells whose latent time lies below the real lineage's share of root-state cells.
+An in-sample mode (core design only) lets the focal genes enter the ordering.
+The mimics draw \LeadHalvesSim{} donor halves in complementary pairs, and each half re-estimates the pseudotime; the monocyte to macrophage mimic also draws \LeadCellHalvesSim{} cell halves.
+
+\paragraph{True values.}
+The truth curve of a gene is the expectation of $x$ at the latent quantile time at donor effect zero, computed by summing the negative binomial probabilities, by Gauss--Hermite quadrature over the normal terms and over classes of the library law; the primary truth applies the estimator's smoother to it, and $\theta_P$, $\theta_S$ and the difference in differences of the global test are the definitions of Section~\ref{sec:methods-leadlag} applied to the truth curves.
+Coverage is judged with the orientation that the procedure estimates from the data, so that an interval is checked against the quantity it estimates.
+
+\paragraph{Metrics and Monte Carlo error.}
+Rates are over screened pairs, whose two genes are detected in at least \LeadScreenDetectionPct\% of the cells and have a temporal $R^2$ of at least \LeadScreenRtwo{} on the dataset's own ordering; flat-gene pairs are always analyzed.
+Pooled rates count every screened pair of every dataset, with the Korn--Graubard interval at the effective number of tests that treats the dataset as a cluster; rates of one test per dataset have Clopper--Pearson intervals.
+A size is labeled calibrated, anti-conservative or conservative when its interval lies inside, above or below the band from \LeadBradleyLoPct\% to \LeadBradleyHiPct\% \citep{bradley1978}, and unclear otherwise; for designs on which no claim of calibration rests, the labels read ``within the band'' and ``not resolved'' at the number of datasets with tests.
+
+\subsection{Further results}
+Table~\ref{tab:S-leadlag-core} gives the rate of every method and mechanism of the core design, with the estimated pseudotime and with the true time.
+The one-factor variants (Table~\ref{tab:S-leadlag-ofat}) show which features of the design move the results.
+The sparse window cut the power of the cell bootstrap at delay \LeadDelayMid{} from \LeadBootDelFive\% in the core design to \LeadOfatSparseBootDelFive\%, and the design with fewer cells to \LeadOfatSmallBootDelFive\%, while a uniform density raised it to \LeadOfatUniformBootDelFive\%; with a single donor the cell bootstrap called \LeadOfatOneDonorBootUnrel\% of unrelated curves, and strong donor confounding raised the legacy pipeline's rate for flat genes to \LeadOfatStrongLegacyFlat\%.
+Adding the focal genes to the ordering moved the mean estimates by at most \LeadInSampleShiftMax{} in the core design.
+Table~\ref{tab:S-leadlag-mimic} gives the donor half-sample inference in the two B cell to plasma cell mimics by factor profile and mechanism.
+The cell bootstrap called \LeadMimicBootInstLo--\LeadMimicBootInstHi\% of instantaneous links in the quarter-size B cell to plasma cell mimic and its intervals missed their truth in \LeadMimicBootInstNoncovLo--\LeadMimicBootInstNoncovHi\%; the half-sample variance was \LeadMimicVarRatio{} times the cell-bootstrap variance with the estimated pseudotime and \LeadMimicVarRatioOracle{} times with the true time (Table~\ref{tab:S-leadlag-halfsample}).
+Among the reference distributions, the $t$ with Kish degrees of freedom ($\nu=\LeadMimicDf$ in this lineage) missed \LeadMimicNoncov\% of the truths of pairs without delay, the $t$ with $D-1$ degrees of freedom \LeadMimicNoncovDonors\%, the Satterthwaite-type count \LeadMimicNoncovSatt\% and the normal \LeadMimicNoncovNormal\%.
+In the monocyte to macrophage mimic, whose estimated pseudotime had a mean Spearman correlation of only \LeadMonoSpearmanTime{} with the true time, donor halves missed \LeadMonoNoncov\% and cell halves \LeadMonoNoncovCell\%.
+Table~\ref{tab:S-leadlag-global} gives the rejection rates and coverage of the matched global test and its comparators by scenario and lag window; with late-gene targets the matched test rejects in \LeadGlobalLate\% of datasets at $\Lambda=\LeadWindowPrimary$ and in \LeadGlobalLateLarge\% at $\Lambda=\LeadWindowLarge$.
+Under the plain global null only \LeadGlobalNullEvaluable\% of the pairs passed the screen, because on average \LeadGlobalFlatTargets{} of the \LeadGlobalTargets{} targets were simulated flat; the simulated graph kept the target sharing of the reference (\LeadGlobalDegOnePct\% of targets with a single factor, against \LeadRefDegOnePct\% in the reference).
+The estimated pseudotime correlated with sequencing depth (mean Spearman correlation \LeadCoreSpearmanDepth{} in the core design, \LeadMimicSpearmanDepth{} in the quarter-size mimic).
+Table~\ref{tab:S-leadlag-size} compares the predicted with the simulated size of the cell-level shuffle test, and Table~\ref{tab:S-leadlag-rules} gives every clause and outcome of the three switching rules of the component.
+
+\subsection{Not run}
+The plasmode spike-ins, which would add pairs with known delays to the real counts of single factors along a second ordering, were not run, and neither were the second-tier designs (a larger core design, the alveolar lineage of the lung data, a full-size monocyte to macrophage mimic and count splitting) nor Granger-type and information-based methods.
+
+\input{tables/tabS_leadlag_core}
+\input{tables/tabS_leadlag_ofat}
+\input{tables/tabS_leadlag_mimic}
+\input{tables/tabS_leadlag_halfsample}
+\input{tables/tabS_leadlag_global}
+\input{tables/tabS_leadlag_size}
+\input{tables/tabS_leadlag_rules}

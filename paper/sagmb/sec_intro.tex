@@ -1,28 +1,51 @@
 \section{Introduction}\label{sec:intro}
-% Planned content (planning/SAGMB_REFRAME_PLAN.md, section on the manuscript outline):
-% - The four beyond-pairwise questions asked of single-cell co-expression networks: does a
-%   transcription factor (TF)--target association differ between cell states; does the TF profile
-%   precede the target profile along pseudotime; does a thresholded network contain more
-%   feed-forward triangles or more TF--TF dyads than a null model predicts; are these per-edge
-%   properties related to each other.
-% - Working definition: a beyond-pairwise property of a TF--target pair is any property that is not
-%   a function of its single pooled association.  The term "higher-order" is avoided because scHOT
-%   uses it with another meaning.
-% - The dependence structure each standard test ignores: cells nested in runs, tissues and donors;
-%   smooth, autocorrelated pseudotime profiles with a pseudotime estimated from the same genes;
-%   symmetric and transitive correlation scores; edges that share nodes.
-% - Prior art, cited without priority claims: differential co-expression (DiffCorr, DGCA, Bhuva et
-%   al.); pseudoreplication (Zimmerman et al., Squair et al., muscat) and donor-aware co-expression
-%   (NEBULA, memento, Dozer, scGSCA); surrogate data (Theiler et al.); motif nulls (Milo et al.,
-%   Artzy-Randrup et al., Fosdick et al.); triangles in correlation networks (Zalesky et al., Masuda
-%   et al.); BEELINE.
-% - The structure of every component: theory (an exact identity or a size-distortion formula in
-%   estimable design quantities), simulation with known truth, and real-data placebos in which the
-%   claimed effect is absent by construction.  Calibration is the primary application quantity;
-%   comparisons of curated and matched control pairs are secondary.
-% - Contributions: the size-distortion results, the calibrated procedures assembled from existing
-%   tools, one procedure new in this setting (the factor-adjusted triangle-closure test), and two
-%   pitfalls new to this literature (states defined from the same expression; compositional
-%   normalisation).
-% - Scope: co-expression networks, not gene regulatory networks; references are benchmarks, not
-%   truth; no claims about direction or mechanism; not the first donor-aware co-expression test.
+% Numbers: macros of numbers_frame.tex (written by paper/sagmb/assets/frame.py from the committed tables).
+% Table: tables/tab_ladder.tex (the question ladder), written by the same script.
+
+Co-expression networks estimated from single-cell RNA sequencing are now routinely evaluated by questions that go beyond the single edge.
+Does the association of a transcription factor (TF) with a target gene differ between cell states?
+Does the profile of the TF precede that of the target along a pseudotime?
+Does a network thresholded from co-expression scores contain more feed-forward triangles, or more TF--TF dyads, than a null model predicts?
+Are these per-edge properties related to one another?
+We call a property of a TF--target pair \emph{beyond-pairwise} when it is not a function of the single pooled association of the pair, and avoid ``higher-order'', which \citet{ghazanfar2020} use for a different notion.
+
+This paper asks what the tests in common use for these questions actually test, and how to make them test what is claimed (\cref{tab:ladder}).
+Differential co-expression is usually tested by comparing Fisher-transformed cell-level correlations \citep{fisher1915,fukushima2013,mckenzie2016,bhuva2019}; when the comparator pools all other cells, the difference also contains the covariance of state and donor means, by the law of total covariance, and composition alone shifts co-expression \citep{farahbod2020}.
+Lead-lag is usually tested by shuffling the pseudotime order \citep{specht2017,qiu2020,deshpande2022}, which is exact for the hypothesis that expression does not depend on the ordering, not for the hypothesis that the TF leads: two curves that trend together reject without any lead \citep{yule1926,theiler1992}, and snapshots cannot separate a delay from a shared upstream input \citep{weinreb2018}.
+Motif enrichment is usually tested against degree-preserving rewiring \citep{milo2002,shen2002,maslov2002}, whose adequacy the motif literature itself questioned \citep{artzy2004,milo2004,fosdick2018}; correlation scores are symmetric and partly transitive \citep{langford2001,zalesky2012,masuda2018}, so shared expression programs close triangles that no rewiring null expects, and every TF--TF edge is mutual, so that the count of mutual dyads is fixed by the degrees.
+Associations among edge properties are usually read from a Spearman correlation \citep{spearman1904} with its usual standard error, with ``not significant'' read as ``unrelated'', although noise in the scores attenuates the correlation and edges that share TFs and targets are not independent.
+
+Beneath all four questions lies pseudoreplication \citep{hurlbert1984}: cells are nested in sequencing runs, tissues and donors, and a test that treats cells as replicates reports within-donor precision as evidence about donors \citep{zimmerman2021,squair2021,crowell2020}.
+Donor-aware models of co-expression exist \citep{he2021,kim2024,lu2023,su2023,jin2026}, and correlations at the level of cells and of populations differ in kind \citep{wu2022}; this paper does not offer the first donor-aware co-expression test.
+Two further dependencies are particular to beyond-pairwise questions: states and pseudotimes are often estimated from the expression that is then tested \citep{campbell2016,gao2024,neufeld2024}, and normalization by the library size ties every gene to the few genes that dominate a library.
+
+For each question we define the estimand; state an exact identity, or a formula in estimable design quantities that approximately predicts how far the common test drifts from its nominal level; assemble a calibrated alternative, mostly from existing tools, among them cluster-robust tests with small-sample corrections \citep{bell2002,pustejovsky2018}, donor half-samples, a parametric bootstrap from a latent factor model, and disattenuation with equivalence tests \citep{schuirmann1987}; and evaluate both procedures in simulations with known truth.
+The simulations of all four components are built on the real design of the Tabula Sapiens immune data \citep{tabula2022,ts2024}: its donors, cell states, lineages, depth layout and edge sets, taken from one-gene and design quantities only (\cref{sec:data}); synthetic scenarios beside them isolate one source of dependence at a time.
+One procedure is new in this setting, the factor-adjusted triangle-closure test, which asks whether the closing edge of a TF--TF--target triangle persists after conditioning on the third gene and on the latent expression programs.
+Two further pitfalls are simulated for state contrasts: states found by clustering the expression that is then tested (cluster-then-test), the case of estimated states above, and compositional normalization, in which a dominant gene set, such as the immunoglobulin genes of plasma cells, takes a share of the library that varies from cell to cell.
+The settings of a real-data analysis, such as the minimum number of donors per state, are chosen by switching rules on Monte Carlo confidence limits that were fixed in advance, and the simulation output sets them.
+
+The simulations give a definite result for every component, favorable or not.
+On the real donor and block design, with a latent correlation that is the same in every state, detection and depth still make the observed-scale contrasts between states small but not zero.
+The donor-level procedure finds such a difference in \FrameCondPlasmodeObsDiff{} of these contrasts and its interval misses the true observed-scale contrast in \FrameCondPlasmodeNonCov, whereas the two cell-level tests declare a state difference in \FrameCondPlasmodeCellLo{} to \FrameCondPlasmodeCellHi{} of them and memento \citep{kim2024} in \FrameCondPlasmodeMemento, far more often than a valid test of the same small contrasts; what the donor-level procedure estimates correctly here is the observed-scale contrast, not the latent correlation.
+For pairs without a delay the donor half-sample inference for lead-lag keeps its error rate: in a mimic of the B cell to plasma cell lineage at a quarter of its size, its interval misses the true asymmetry of \FrameLeadNoDelayMiss{} of the screened pairs.
+Under a delay it does not, and its power needs the true time: for screened pairs delayed by \FrameLeadDelay{} of the time axis behind a peaked TF profile, the interval excludes zero for \FrameLeadPowerTrueX{} of \FrameLeadPowerTrueN{} pairs (\FrameLeadPowerTrue) with the true time and for \FrameLeadPowerEstX{} of \FrameLeadPowerEstN{} (\FrameLeadPowerEst) with the estimated pseudotime, along which it misses the latent-time asymmetry of \FrameLeadDelayMissFive{} and \FrameLeadDelayMissTen{} of the peaked pairs delayed by \FrameLeadDelayFive{} and \FrameLeadDelay.
+A call means that the asymmetry is not zero, never that there is a delay.
+The per-lineage test against a decoy TF rejects in \FrameLeadNullRej{} of datasets whose targets are unrelated to the TFs and in \FrameLeadSelectRej{} when the targets are selected for their time signal (lower confidence limit \FrameLeadSelectRejLo, above the nominal \FrameAlphaPct), but in \FrameLeadLateRej{} when the targets are late genes and nothing follows the TF, at the lag window \FrameLeadWindow{} that its switching rule keeps (\FrameLeadLateRejWide{} at \FrameLeadWindowWide).
+For motifs, the copula null with the calibrated statistic labels a network without regulation ``excess'' in \FrameMotifCalFalse{} of \FrameMotifLabelN{} datasets, against \FrameMotifPlainFalse{} with the plain statistic.
+It never labels such a network ``explained'', but neither does it reach ``deficit (null misfit)'', the label of the true value of its estimand in all \FrameMotifNoRegN{} datasets without regulation: it calls \FrameMotifNoRegInconclusive{} of them ``inconclusive''.
+Its interval covers the true value in \FrameMotifCovX{} of \FrameMotifCovN{} datasets (\FrameMotifCovPct), an under-coverage concentrated in one design cell that every interval of the component carries as a flag.
+The closure test calls \FrameMotifClosureX{} of \FrameMotifClosureN{} true feed-forward triangles of the small count design with the largest planted excess ``FFL-compatible'', that is compatible with a feed-forward loop (\FrameMotifClosurePct), and on triangles whose null holds it exceeds its level without regulation (\FrameMotifClosureSizeNoReg{} in the small count design with \FrameMotifClosureSizeNoRegPrograms{} programs, and \FrameMotifClosureSizeGauss{} in a Gaussian design whose genes share no program).
+For the association among properties, the usual standard error gives a false association in \FrameAssocNaiveLo{} to \FrameAssocNaiveHi{} of replicates without association and with independent errors, and a TF-by-target bootstrap applied to attenuated scores declares the properties equivalent within $\Delta = \FrameAssocMargin$ in \FrameAssocEquivLo{} to \FrameAssocEquivHi{} of replicates with a true correlation of \FrameAssocEquivRho{} at reliabilities up to \FrameAssocEquivRel.
+The disattenuated estimator recovers the true correlation where the errors behave as it assumes, and its bootstrap is valid but very conservative.
+An error common to both halves of a donor split, of the kind that a pseudotime shared by the halves would give, inflates the split-half reliability by \FrameAssocSharedRelLo{} to \FrameAssocSharedRelHi{} in the simulation.
+The reliability floor of \FrameAssocFloor{} that the switching rule sets is caused by one pair of properties, lead-lag asymmetry and motif participation, in a scenario in which the errors come from the score formulas and the lag-zero correlation that orients the asymmetry is tied by design to motif participation; that pair is biased there.
+No replicate of that scenario reaches the floor, so the floor, which we keep, is a protection and not a reliability at which the pair was shown to be unbiased.
+
+The evidence of this paper is these simulation studies.
+One real-data example, the lead-lag analysis along the B cell to plasma cell lineage, illustrates the calibrated against the naive methods (\cref{sec:application}); the other real-data analyses of the plan, namely the placebos and the real-data analyses of the other three components and the spike-ins on the real lineages, were not run and are not part of this paper.
+We claim no regulation and no causal direction: the networks are co-expression networks, not gene regulatory networks \citep{chen2018,pratapa2020}, the curated references \citep{mullerdott2023} are benchmarks, not truth, and apart from the closure test the paper offers no new single-cell estimator.
+
+\Cref{sec:data,sec:methods,sec:simulation,sec:application,sec:discussion,sec:conclusion} give the data and its dependence structure, the methods, the simulations, the real-data example, the discussion and the conclusion; the Supplementary Material holds further simulation results, the analysis plan, every deviation from it and the machine time.
+
+\input{tables/tab_ladder}

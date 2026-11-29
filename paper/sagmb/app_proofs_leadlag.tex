@@ -1,0 +1,92 @@
+\subsection{Lead-lag along pseudotime}\label{app:proofs-leadlag}
+% Proofs of the propositions of the lead-lag Methods subsection; each names the unit test that checks it.
+
+Throughout, $\mathcal{T}_\Lambda$ is symmetric about zero, the grid $u_g$ of \eqref{eq:leadlag-theta} is symmetric about one half ($u_{G+1-g}=1-u_g$ with $G$ grid points), and a correlation over the grid does not depend on the order in which the grid points are listed.
+
+\paragraph{Proof of Proposition~\ref{prop:leadlag-symmetry}.}
+(i) Exchanging the roles of $X$ and $Y$ gives
+%
+\begin{equation}
+\rho_{YX}(\tau)=\operatorname{cor}_g\{m_Y(u_g-\tau/2),m_X(u_g+\tau/2)\}=\rho_{XY}(-\tau),
+\end{equation}
+%
+so the mean over the positive lags and the mean over the negative lags trade places and the asymmetry changes sign, while $\rho(0)$, and with it $s$, is unchanged.
+(ii) With $\tilde m(u)=m(1-u)$ for both genes, $\tilde\rho(\tau)=\operatorname{cor}_g\{m_X(1-u_g+\tau/2),m_Y(1-u_g-\tau/2)\}$; listing the grid points as $g'=G+1-g$ turns this into $\operatorname{cor}_{g'}\{m_X(u_{g'}+\tau/2),m_Y(u_{g'}-\tau/2)\}=\rho(-\tau)$, and again $\tilde\rho(0)=\rho(0)$.
+(iii) If $m_Y=a+b\,m_X$ with $b\neq0$, then $\rho_P(\tau)=\operatorname{sign}(b)\,\operatorname{cor}_g\{m_X(u_g-\tau/2),m_X(u_g+\tau/2)\}$, and exchanging the two arguments of the correlation shows $\rho_P(\tau)=\rho_P(-\tau)$; the two lag means are equal.
+(iv) Average ranks are unchanged by a strictly increasing map, so $\rho_S$ computed with $m_Y=f(m_X)$ equals $\rho_S$ computed with $m_Y=m_X$, which is symmetric in $\tau$ by the argument of (iii).
+The same arguments hold term by term for the finite sums that the code evaluates; the unit tests \nolinkurl{test_p1_swap_changes_the_sign_exactly}, \nolinkurl{test_p2_time_reversal_changes_the_sign_exactly}, \nolinkurl{test_p3_affine_image_has_theta_p_zero} and \nolinkurl{test_p5_increasing_image_has_theta_s_zero} of \nolinkurl{tests/sagmb/test_leadlag_theta.py} check them to the last bit. \hfill$\square$
+
+\paragraph{Proof of Proposition~\ref{prop:leadlag-shuffle}.}
+(a) Condition on $(d,z)$. Because $u$ is exchangeable and independent of $(d,z)$, $(\sigma u,d,z)$ has the law of $(u,d,z)$ for every fixed permutation $\sigma$, and therefore also for a uniform $\sigma$ drawn independently of everything else.
+Let $\pi_1,\dots,\pi_B$ be the uniform shuffles of the test.
+For a group, $\sigma,\pi_1\sigma,\dots,\pi_B\sigma$ are independent and uniform, so the statistics
+%
+\begin{equation}
+T(\sigma u,d,z),\ T(\pi_1\sigma u,d,z),\ \dots,\ T(\pi_B\sigma u,d,z)
+\end{equation}
+%
+are exchangeable, and they have the joint law of the observed statistic and its $B$ shuffle draws.
+The rank of the observed $|T|$ among the $B+1$ values is then uniform, with ties counted against the observed value, which gives $\Pr(p\le\alpha)\le\alpha$ for $p=\{1+\#(|T^*_b|\ge|T|)\}/(B+1)$ \citep{phipson2010}.
+When $T$ does not use the donor labels (curves without donor adjustment), $T$ does not depend on $d$, and the argument needs only that $u$ is exchangeable and independent of $z$.
+If $u$ depends on the donors, as when donors sit at different stages of the lineage, the shuffle breaks that dependence and the argument fails for donor-adjusted curves even when expression is unrelated to time.
+
+(b) Let $c$ be the $1-\alpha/2$ quantile of the shuffle distribution; under the stated approximation $c=z\sqrt{V_{\mathrm{null}}}$ as $B\to\infty$.
+The test rejects when $|\hat\theta_P|>c$, and with $\hat\theta_P\sim N(\mu,V_{\mathrm{tot}})$, $\Pr(\hat\theta_P>c)+\Pr(\hat\theta_P<-c)$ is \eqref{eq:leadlag-size}.
+At $\mu=0$ both terms equal $\Phi(-c/\sqrt{V_{\mathrm{tot}}})=\Phi(-z/\sqrt{\mathrm{DE}})$.
+The size is below $\alpha$ exactly when $\mathrm{DE}<1$.
+Unit tests: \nolinkurl{test_size_at_mu_zero} and \nolinkurl{test_predicted_size_general_form} of \nolinkurl{tests/sagmb/test_leadlag_size_formula.py}.
+
+(c) Write $X_{g\tau}=\tilde m_X(u_g-\tau/2)$ and $Y_{g\tau}=\tilde m_Y(u_g+\tau/2)$ for the curves centered at their means and scaled to unit variance, and $\tilde r(\tau)=G^{-1}\sum_g X_{g\tau}Y_{g\tau}$ for the cross-product form of $\rho_P(\tau)$.
+Since $u_g-u_{g'}=(g-g')\Delta$, the stationary autocorrelations give $E(X_{g\tau}X_{g'\tau'})=R_X\{(g-g')\Delta-(\tau-\tau')/2\}$ and $E(Y_{g\tau}Y_{g'\tau'})=R_Y\{(g-g')\Delta+(\tau-\tau')/2\}$.
+Independence of the two curves makes $E\tilde r(\tau)=0$ and
+%
+\begin{equation}
+\operatorname{Cov}\{\tilde r(\tau),\tilde r(\tau')\}=\frac{1}{G^2}\sum_{g,g'}E(X_{g\tau}X_{g'\tau'})\,E(Y_{g\tau}Y_{g'\tau'}).
+\end{equation}
+%
+Grouping the $G-|k|$ pairs with $g-g'=k$ and summing $c_\tau c_{\tau'}\operatorname{Cov}\{\tilde r(\tau),\tilde r(\tau')\}$ over the lags gives \eqref{eq:leadlag-bartlett} as the exact variance of $\sum_\tau c_\tau\tilde r(\tau)$, the cross-product form of $\theta_P/s$; no Gaussian assumption is used.
+The code evaluates the curves on a lattice of \LeadLatticePoints{} equally spaced points of $[0,1]$, which contains the grid $u_g$ and all its shifts by $\pm\tau/2$; for the three windows both $\Delta$ and the half-lag step of $(\tau-\tau')/2$ are whole numbers of lattice steps, so every argument of $R_X$ and $R_Y$ is one, and the autocorrelations of the lattice curves can be read off directly.
+The sample correlation $\rho_P(\tau)$ estimates the means and variances over the grid; for independent series this changes the variance only by terms of smaller order when the grid is long relative to the correlation length of the curves \citep{bartlett1946,brockwell1991}.
+Smooth curves on a fixed interval are not in that regime, which is why the formula is a working approximation.
+Unit tests: \nolinkurl{test_v_shape_is_the_variance_of_the_lagged_products} and \nolinkurl{test_v_shape_closed_form_for_white_noise} of \nolinkurl{tests/sagmb/test_leadlag_size_formula.py}. \hfill$\square$
+
+\paragraph{Proof of Proposition~\ref{prop:leadlag-monotone}.}
+(a) Take $m_X$ strictly increasing; the decreasing case is the same with every inequality reversed.
+A continuous strictly increasing $m_X$ has a continuous strictly increasing inverse on its range.
+Put $\gamma(v)=m_X\{m_X^{-1}(v)+\delta'-\delta\}$, a composition of strictly increasing maps, so strictly increasing; then $\gamma\{m_X(u-\delta')\}=m_X(u-\delta)$, and $f'=f\circ\gamma$ gives $m_Y(u)=f'\{m_X(u-\delta')\}$.
+With $\delta'=0$ the delayed link is an instantaneous link with another increasing function.
+For every lag $\tau$, the values $m_X(u_g-\tau/2)$ and $m_Y(u_g+\tau/2)=f\{m_X(u_g+\tau/2-\delta)\}$ are both strictly increasing in $g$, so they have the same ranks and $\rho_S(\tau)=1$; the two lag means are equal and $\theta_S=0$ whatever $\delta$ is.
+(b) As $f$ is strictly increasing, $m_Y(u)$ is largest where $m_X(u-\delta)$ is largest, which is at $u-\delta=u_0$ only.
+At the lag $\tau=\delta$, $m_Y(u_g+\delta/2)=f\{m_X(u_g-\delta/2)\}$ is a strictly increasing image of the factor's values at that lag, so the ranks coincide and $\rho_S(\delta)=1$.
+Unit tests: \nolinkurl{test_p4_shifted_curve} and \nolinkurl{test_p5_increasing_image_has_theta_s_zero} of \nolinkurl{tests/sagmb/test_leadlag_theta.py}. \hfill$\square$
+
+\paragraph{Delete-half identity.}
+The factor $D_h/(D-D_h)$ of \eqref{eq:leadlag-halves} is chosen so that, for a mean of donor values $\hat\theta=D^{-1}\sum_d v_d$, with $\theta_h$ the mean over the $D_h$ donors of half $h$,
+%
+\begin{equation}
+\binom{D}{D_h}^{-1}\sum_{h:\,|h|=D_h}\frac{D_h}{D-D_h}\,(\theta_h-\hat\theta)^2=\frac{s_v^2}{D},\qquad s_v^2=\frac{1}{D-1}\sum_d(v_d-\hat\theta)^2,
+\end{equation}
+%
+the usual variance estimate of a mean.
+\emph{Proof.} Over all halves with $D_h$ donors, each equally weighted, $\theta_h$ is the mean of a simple random sample of $D_h$ of the $D$ values $v_d$ drawn without replacement, and $\hat\theta$ is their population mean.
+The variance of such a sample mean is $(1-D_h/D)\,s_v^2/D_h$, the finite-population formula \citep{cochran1977},
+so the average of $(\theta_h-\hat\theta)^2$ is $(D-D_h)\,s_v^2/(D\,D_h)$, and multiplying by $D_h/(D-D_h)$ gives $s_v^2/D$.
+For a mean, the halves of a complementary pair average to $\hat\theta$, so the centering at $\bar\theta$ in \eqref{eq:leadlag-halves}, that of the delete-$d$ jackknife \citep{shao1989}, agrees with the centering at $\hat\theta$.
+Unit tests: \nolinkurl{test_delete_half_identity_over_all_balanced_halves} and \nolinkurl{test_delete_half_identity_on_drawn_complementary_pairs} of \nolinkurl{tests/sagmb/test_leadlag_halfsample.py}. \hfill$\square$
+
+\paragraph{Matched permutation test.}
+Under $H_{\mathrm{exch}}$ the permutation mean of $T^*$ given the data is zero, and $\Pr(p\le\alpha)\le\alpha$.
+\emph{Proof.} Given the data, the member $\pi(g)$ that plays target $g$ is uniform on $M_g$ and independent across targets.
+For a pair $j$ with factor $a$, target $g$ and $m=m_g$ controls, write $\Sigma_j=\sum_{k\in M_g}D(a,k)$; its term in $T^*$ is
+%
+\begin{equation}
+D\{a,\pi(g)\}-\frac{1}{m}\bigl[\Sigma_j-D\{a,\pi(g)\}\bigr]=\Bigl(1+\frac{1}{m}\Bigr)D\{a,\pi(g)\}-\frac{\Sigma_j}{m},
+\end{equation}
+%
+whose permutation mean is $(1+1/m)\,\Sigma_j/(m+1)-\Sigma_j/m=0$; $T^*$ is an average of such terms, so its permutation mean is zero.
+For validity, let $\mathcal{G}$ be the product over targets of the cyclic groups that rotate the $m_g+1$ members of each $M_g$.
+Each rotation group acts on its set without fixed points and moves the target role to every member exactly once, and $T$ depends on which member plays the target but not on the order of the controls, so a uniform element of $\mathcal{G}$ applied to the observed assignment gives the uniform draw of the test.
+$H_{\mathrm{exch}}$ states that the array of $D$ values with its target labels has the same law after any element of $\mathcal{G}$; the argument of Proposition~\ref{prop:leadlag-shuffle}(a), with $\mathcal{G}$ in place of the permutations of the cells, gives $\Pr(p\le\alpha)\le\alpha$.
+The sequential stopping used in the simulation keeps validity \citep{besag1991}.
+The conditioning on the pseudotime is harmless only because the pseudotime is computed from ordering genes that are never evaluated.
+Unit test: \nolinkurl{test_permutation_mean_is_zero_and_the_enumeration_gives_the_exact_p} of \nolinkurl{tests/sagmb/test_leadlag_m10.py}. \hfill$\square$

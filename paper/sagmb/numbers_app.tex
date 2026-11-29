@@ -1,0 +1,421 @@
+% Numbers of the real-data example (lead-lag along the B cell to plasma cell lineage).
+% Written by paper/sagmb/assets/app.py from data/sagmb/tables; do not edit by hand.
+
+% sim_leadlag_switch_outcomes.csv, rows entry=4/5/6, clause=entry, column value (rule 4)
+\newcommand{\AppWindow}{0.10}
+% PRESPECIFIED leadlag.grid_lags candidates
+\newcommand{\AppWindowSmall}{0.05}
+% PRESPECIFIED leadlag.grid_lags candidates
+\newcommand{\AppWindowLarge}{0.20}
+% design_lineages.csv, row lineage=B_plasma, column n_cells
+\newcommand{\AppCells}{31{,}779}
+% design_lineages.csv, row lineage=B_plasma, column cells_by_state
+\newcommand{\AppCellsB}{18{,}963}
+% design_lineages.csv, row lineage=B_plasma, column cells_by_state
+\newcommand{\AppCellsPlasma}{12{,}816}
+% design_lineages.csv, row lineage=B_plasma, column n_donors
+\newcommand{\AppDonors}{16}
+% design_lineages.csv, row lineage=B_plasma, column n_tissues
+\newcommand{\AppTissues}{17}
+% design_lineages.csv, row lineage=B_plasma, column kish_donors
+\newcommand{\AppKish}{8.07}
+% design_lineages.csv, row lineage=B_plasma, column kish_donors, minus 1 (leadlag.m7: df = D_Kish - 1)
+\newcommand{\AppDf}{7.07}
+% design_lineages.csv, row lineage=B_plasma, column n_donors_rule
+\newcommand{\AppDonorsRule}{11}
+% PRESPECIFIED leadlag.donor_rule.min_donors
+\newcommand{\AppMinDonors}{8}
+% design_lineages.csv, row lineage=B_plasma, column donor_halves_done
+\newcommand{\AppHalves}{200}
+% design_lineages.csv, row lineage=B_plasma, column donor_half_spearman_median
+\newcommand{\AppHalfRhoMedian}{0.91}
+% design_lineages.csv, row lineage=B_plasma, column donor_half_spearman_min
+\newcommand{\AppHalfRhoMin}{0.84}
+% design_lineages.csv, row lineage=B_plasma, column n_O
+\newcommand{\AppOrderingGenes}{3{,}052}
+% design_lineages.csv, row lineage=B_plasma, column proj_placebo_abs_spearman_median
+\newcommand{\AppProjRho}{0.37}
+% design_lineages.csv, row lineage=B_plasma, column libsize_placebo_spearman
+\newcommand{\AppLibRho}{0.36}
+% PRESPECIFIED leadlag.evaluability_screen.detection_primary
+\newcommand{\AppDetection}{0.10}
+% PRESPECIFIED leadlag.evaluability_screen.r2_t_min
+\newcommand{\AppRtwoMin}{0.01}
+% PRESPECIFIED leadlag.curves (h = 0.05)
+\newcommand{\AppBandwidth}{0.05}
+% PRESPECIFIED leadlag.robustness_core_set (i), the smaller bandwidth
+\newcommand{\AppBandwidthSmall}{0.025}
+% PRESPECIFIED leadlag.robustness_core_set (i), the larger bandwidth
+\newcommand{\AppBandwidthLarge}{0.10}
+% PRESPECIFIED leadlag.evaluability_screen.detection_sensitivity
+\newcommand{\AppDetectionLow}{0.05}
+% PRESPECIFIED leadlag.sensitivities, pair-set level (the second detection threshold)
+\newcommand{\AppDetectionHigh}{0.20}
+% PRESPECIFIED leadlag.confirmatory (BH q = 0.05; halfsample.Q_BH)
+\newcommand{\AppQ}{0.05}
+% PRESPECIFIED shared.alpha, as a percentage
+\newcommand{\AppAlpha}{5}
+% PRESPECIFIED shared.alpha (the level of an unadjusted rejection)
+\newcommand{\AppAlphaLevel}{0.05}
+% PRESPECIFIED shared.alpha: upper end 1.5 alpha of Bradley's band, in percent
+\newcommand{\AppBradleyHi}{7.5}
+% design_lineages.csv, row lineage=B_plasma, column gap
+\newcommand{\AppGap}{0.21}
+% PRESPECIFIED leadlag.gap_flag.threshold
+\newcommand{\AppGapThreshold}{0.20}
+% PRESPECIFIED leadlag.gap_flag.window_cell_frac, in percent
+\newcommand{\AppGapCellShare}{0.5}
+% PRESPECIFIED leadlag.m10, Interval (B = 2,000; m10.B_BOOTSTRAP)
+\newcommand{\AppGlobalBBoot}{2{,}000}
+% PRESPECIFIED leadlag.placebo_details (iv), Besag-Clifford h (m10.H_STOP)
+\newcommand{\AppBCh}{20}
+% PRESPECIFIED leadlag.placebo_details (iv), B_max
+\newcommand{\AppBCBmax}{9{,}999}
+% app_leadlag_pair_sets.csv, rows lineage=B_plasma, pair_set=e2, step=mapped, column n_pairs
+\newcommand{\AppPairsMapped}{41{,}066}
+% app_leadlag_pair_sets.csv, rows lineage=B_plasma, pair_set=e2, step=lineage detection, column n_pairs
+\newcommand{\AppPairsDetected}{9{,}145}
+% app_leadlag_pair_sets.csv, rows lineage=B_plasma, pair_set=e2, step=lineage detection, column design_n_pairs
+\newcommand{\AppPairsDesign}{9{,}146}
+% app_leadlag_pair_sets.csv, rows lineage=B_plasma, pair_set=e2, step=lineage detection, |design_n_pairs - n_pairs|
+\newcommand{\AppPairsDesignDiff}{1}
+% app_leadlag_pair_sets.csv, row lineage=B_plasma, pair_set=e2_det005, step=lineage detection, n_pairs - design_n_pairs (positive: the rebuilt set is larger)
+\newcommand{\AppPairsDesignDiffDetLow}{157}
+% app_leadlag_pair_sets.csv, row lineage=mono_macro, pair_set=e2, step=lineage detection, n_pairs - design_n_pairs (positive: the rebuilt set is larger)
+\newcommand{\AppPairsDesignDiffMono}{15}
+% app_leadlag_pair_sets.csv, rows lineage=B_plasma, pair_set=e2, step=fails R2_t only, column n_pairs
+\newcommand{\AppPairsRtwoFail}{2{,}990}
+% app_leadlag_pair_sets.csv, rows lineage=B_plasma, pair_set=e2, step=screened (evaluable), column n_pairs
+\newcommand{\AppPairs}{6{,}155}
+% app_leadlag_pair_sets.csv, rows lineage=B_plasma, pair_set=e2, step=screened (evaluable), column n_tfs
+\newcommand{\AppPairsTFs}{234}
+% app_leadlag_pair_sets.csv, rows lineage=B_plasma, pair_set=e2, step=screened (evaluable), column n_targets
+\newcommand{\AppPairsTargets}{1{,}708}
+% app_leadlag_pair_sets.csv, rows lineage=B_plasma, pair_set=dorothea_ab, step=screened (evaluable), column n_pairs
+\newcommand{\AppPairsDorothea}{2{,}863}
+% app_leadlag_pair_sets.csv, rows lineage=B_plasma, pair_set=trrust, step=screened (evaluable), column n_pairs
+\newcommand{\AppPairsTrrust}{1{,}203}
+% app_leadlag_pair_sets.csv, rows lineage=B_plasma, pair_set=e2_det005, step=screened (evaluable), column n_pairs
+\newcommand{\AppPairsDetLow}{7{,}485}
+% app_leadlag_diagnostics.csv, row lineage=B_plasma, state=all, quantity=monotone_tf_pair_share, column value
+\newcommand{\AppMonotoneTFShare}{49.2}
+% app_leadlag_diagnostics.csv, row lineage=B_plasma, state=all, quantity=landmark_tf_pair_share, column value
+\newcommand{\AppLandmarkShare}{50.8}
+% app_leadlag_diagnostics.csv, row lineage=B_plasma, state=all, quantity=both_monotone_pair_share, column value
+\newcommand{\AppBothMonotoneShare}{34.0}
+% app_leadlag_diagnostics.csv, row lineage=B_plasma, state=all, quantity=n_reference_genes, column value
+\newcommand{\AppReferenceGenes}{3{,}814}
+% app_leadlag_methods.csv, row method=M1, side=one-sided, column rate05 (share of tested pairs with p <= 0.05)
+\newcommand{\AppRateLegacy}{32.5}
+% app_leadlag_methods.csv, row method=M1, side=one-sided, column n_bh
+\newcommand{\AppBHLegacy}{1{,}568}
+% app_leadlag_methods.csv, row method=M13, window=0.1, column rate05 (share of tested pairs with p <= 0.05)
+\newcommand{\AppRateLeap}{62.1}
+% app_leadlag_methods.csv, row method=M13, window=0.1, column n_bh
+\newcommand{\AppBHLeap}{3{,}763}
+% app_leadlag_methods.csv, row method=M4, window=0.1, column rate05 (share of tested pairs with p <= 0.05)
+\newcommand{\AppRateShift}{6.5}
+% app_leadlag_methods.csv, row method=M4, window=0.1, column n_bh
+\newcommand{\AppBHShift}{273}
+% app_leadlag_methods.csv, row method=M5z, window=0.1, column rate05 (share of tested pairs with p <= 0.05)
+\newcommand{\AppRatePhase}{79.3}
+% app_leadlag_methods.csv, row method=M5z, window=0.1, column n_bh
+\newcommand{\AppBHPhase}{4{,}793}
+% app_leadlag_methods.csv, row method=M6, window=0.1, column rate05 (share of tested pairs with p <= 0.05)
+\newcommand{\AppRateBoot}{84.9}
+% app_leadlag_methods.csv, row method=M3, window=0.1, column rate05 (share of tested pairs with p <= 0.05)
+\newcommand{\AppRateShuffle}{0.6}
+% app_leadlag_methods.csv, row method=M7, window=0.1, column rate05 (share of tested pairs with p <= 0.05)
+\newcommand{\AppRateHalves}{27.4}
+% app_leadlag_methods.csv, row method=M7, window=0.1, column n_bh
+\newcommand{\AppBHHalves}{0}
+% app_leadlag_methods.csv, row method=M8, window=0.1, column rate05 (share of tested pairs with p <= 0.05)
+\newcommand{\AppRateHalvesS}{17.1}
+% app_leadlag_methods.csv, row method=M8, window=0.1, column n_bh
+\newcommand{\AppBHHalvesS}{0}
+% app_leadlag_methods.csv, row method=M7, window=0.1, column n_bh_lead
+\newcommand{\AppLeadHalves}{0}
+% app_leadlag_methods.csv, row method=M7, window=0.1, column n_bh_lag
+\newcommand{\AppLagHalves}{0}
+% app_leadlag_methods.csv, row method=M7, window=0.1, column n_pairs
+\newcommand{\AppTestedHalves}{6{,}155}
+% app_leadlag_methods.csv, row method=M8, window=0.1, column n_bh_lead
+\newcommand{\AppLeadHalvesS}{0}
+% app_leadlag_methods.csv, row method=M8, window=0.1, column n_bh_lag
+\newcommand{\AppLagHalvesS}{0}
+% app_leadlag_methods.csv, row method=M8, window=0.1, column n_pairs
+\newcommand{\AppTestedHalvesS}{3{,}129}
+% app_leadlag_methods.csv, row method=M1, side=one-sided, column n_bh_lead (BH and the peak-lag rule)
+\newcommand{\AppBHLegacyConsistent}{1{,}393}
+% app_leadlag_methods.csv, row method=M1, side=two-sided, column rate05
+\newcommand{\AppRateLegacyTwo}{62.4}
+% app_leadlag_methods.csv, row method=M7, window=0.05, column n_bh
+\newcommand{\AppBHHalvesSmall}{0}
+% app_leadlag_methods.csv, row method=M7, window=0.2, column n_bh
+\newcommand{\AppBHHalvesLarge}{0}
+% app_leadlag_calls.csv, row method=M7, pair_set=e2, window=0.1, analysis=h0025, column n_lead + n_lag
+\newcommand{\AppBHHalvesHSmall}{0}
+% app_leadlag_calls.csv, row method=M7, pair_set=e2, window=0.1, analysis=h01, column n_lead + n_lag
+\newcommand{\AppBHHalvesHLarge}{0}
+% app_leadlag_calls.csv, row method=M7, pair_set=e2, window=0.1, analysis=unadjusted, column n_lead + n_lag
+\newcommand{\AppBHHalvesUnadj}{0}
+% app_leadlag_calls.csv, rows lineage=B_plasma, pair_set=e2 (methods M7 and M8, every analysis and window), sum of n_lead + n_lag
+\newcommand{\AppCallsPrimaryAll}{0}
+% app_leadlag_calls.csv, rows lineage=B_plasma, pair_set other than e2, maximum of n_lead + n_lag over the rows (all of them pair_set=trrust, window=0.2)
+\newcommand{\AppCallsOtherMax}{9}
+% app_leadlag_calls.csv, row method=M7, pair_set=e2, window=0.1, analysis=primary, column n_not_estimable
+\newcommand{\AppNotEstimable}{0}
+% app_leadlag_calls.csv, row method=M7, pair_set=e2, window=0.1, analysis=primary, column p_min
+\newcommand{\AppPMinHalves}{\ensuremath{1.2\times10^{-4}}}
+% app_leadlag_calls.csv, row method=M7, pair_set=e2, window=0.1, analysis=primary, column bh_first_threshold (q / n_pairs)
+\newcommand{\AppBHFirst}{\ensuremath{8.1\times10^{-6}}}
+% app_leadlag_calls.csv, row method=M8, pair_set=e2, window=0.1, analysis=primary, column p_min
+\newcommand{\AppPMinHalvesS}{\ensuremath{1.0\times10^{-4}}}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M1, test=tf_leads, column rate
+\newcommand{\AppTwoGroupLegacy}{9.2}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M1, test=tf_leads, column lo
+\newcommand{\AppTwoGroupLegacyLo}{8.5}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M1, test=tf_leads, column hi
+\newcommand{\AppTwoGroupLegacyHi}{10.0}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M1, test=tf_leads, column label (Bradley rule)
+\newcommand{\AppTwoGroupLegacyLabel}{anti-conservative}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M3, test=two_sided, window=0.1, column rate
+\newcommand{\AppTwoGroupShuffle}{0.0}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M3, test=two_sided, window=0.1, column lo
+\newcommand{\AppTwoGroupShuffleLo}{0.0}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M3, test=two_sided, window=0.1, column hi
+\newcommand{\AppTwoGroupShuffleHi}{19.0}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M3, test=two_sided, window=0.1, column label (Bradley rule)
+\newcommand{\AppTwoGroupShuffleLabel}{of unclear calibration}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M7, test=theta_expected, window=0.1, column rate
+\newcommand{\AppTwoGroupHalves}{0.2}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M7, test=theta_expected, window=0.1, column lo
+\newcommand{\AppTwoGroupHalvesLo}{0.2}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M7, test=theta_expected, window=0.1, column hi
+\newcommand{\AppTwoGroupHalvesHi}{0.3}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M7, test=theta_expected, window=0.1, column label (Bradley rule)
+\newcommand{\AppTwoGroupHalvesLabel}{conservative}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M7, test=theta_zero, window=0.1, column rate
+\newcommand{\AppTwoGroupHalvesZero}{0.1}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M13, test=tf_leads, window=0.1, column rate
+\newcommand{\AppTwoGroupLeap}{61.0}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M13, test=tf_leads, window=0.1, column lo
+\newcommand{\AppTwoGroupLeapLo}{60.3}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M13, test=tf_leads, window=0.1, column hi
+\newcommand{\AppTwoGroupLeapHi}{61.8}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M13, test=tf_leads, window=0.1, column label (Bradley rule)
+\newcommand{\AppTwoGroupLeapLabel}{anti-conservative}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M13, test=tf_leads, window=0.1, column n_draws
+\newcommand{\AppTwoGroupLeapDraws}{5}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M1, test=tf_leads, column n_draws
+\newcommand{\AppTwoGroupDraws}{20}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M7, test=theta_expected, window=0.1, column mean_abs_theta_expected
+\newcommand{\AppTwoGroupThetaExpected}{0.003}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=stored, method=M10, test=two_sided, window=0.1, column n_events
+\newcommand{\AppTwoGroupGlobalRej}{0}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=all, method=M10, test=two_sided, window=0.1, column n_events
+\newcommand{\AppTwoGroupGlobalAllRej}{60}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=all, method=M10, test=two_sided, window=0.1, column n_draws
+\newcommand{\AppTwoGroupGlobalAllDraws}{1{,}000}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=all, method=M10, test=two_sided, window=0.1, column rate
+\newcommand{\AppTwoGroupGlobalAll}{6.0}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=all, method=M10, test=two_sided, window=0.1, column lo
+\newcommand{\AppTwoGroupGlobalAllLo}{4.6}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=all, method=M10, test=two_sided, window=0.1, column hi
+\newcommand{\AppTwoGroupGlobalAllHi}{7.7}
+% app_leadlag_placebo.csv, row placebo=two_group, draw_set=all, method=M10, test=two_sided, window=0.1, column label
+\newcommand{\AppTwoGroupGlobalAllLabel}{of unclear calibration}
+% app_leadlag_placebo.csv, rows placebo=two_group, method=M10, test=two_sided, window=0.1, column n_draws: draw_set=all minus draw_set=stored (the draws with Besag-Clifford stopping)
+\newcommand{\AppBCDraws}{980}
+% app_leadlag_placebo.csv, row placebo=random_projection, draw_set=stored, method=M1, test=tf_leads, column rate
+\newcommand{\AppProjLegacy}{28.6}
+% app_leadlag_placebo.csv, row placebo=library_size, draw_set=stored, method=M1, test=tf_leads, column rate
+\newcommand{\AppLibLegacy}{40.2}
+% app_leadlag_placebo.csv, row placebo=random_projection, draw_set=stored, method=M3, test=two_sided, window=0.1, column rate
+\newcommand{\AppProjShuffle}{0.6}
+% app_leadlag_placebo.csv, row placebo=library_size, draw_set=stored, method=M3, test=two_sided, window=0.1, column rate
+\newcommand{\AppLibShuffle}{2.1}
+% app_leadlag_placebo.csv, row placebo=random_projection, draw_set=stored, method=M7, test=theta_zero, window=0.1, column rate
+\newcommand{\AppProjHalves}{16.1}
+% app_leadlag_placebo.csv, row placebo=library_size, draw_set=stored, method=M7, test=theta_zero, window=0.1, column rate
+\newcommand{\AppLibHalves}{44.4}
+% app_leadlag_placebo.csv, row placebo=random_projection, draw_set=stored, method=M10, test=two_sided, window=0.1, column n_events
+\newcommand{\AppProjGlobal}{1}
+% app_leadlag_placebo.csv, row placebo=library_size, draw_set=stored, method=M10, test=two_sided, window=0.1, column n_events
+\newcommand{\AppLibGlobal}{1}
+% app_leadlag_placebo.csv, row placebo=random_projection, draw_set=stored, method=M1, test=tf_leads, column n_draws
+\newcommand{\AppProjDraws}{20}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.1, column T
+\newcommand{\AppGlobalT}{\ensuremath{-0.0108}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.1, column lo_T
+\newcommand{\AppGlobalTLo}{\ensuremath{-0.0202}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.1, column hi_T
+\newcommand{\AppGlobalTHi}{\ensuremath{-0.0012}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.1, column Theta_TF
+\newcommand{\AppGlobalThetaTF}{\ensuremath{-0.0130}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.1, column lo_Theta_TF
+\newcommand{\AppGlobalThetaTFLo}{\ensuremath{-0.0278}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.1, column hi_Theta_TF
+\newcommand{\AppGlobalThetaTFHi}{0.0018}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.1, column Theta_decoy
+\newcommand{\AppGlobalThetaDecoy}{\ensuremath{-0.0022}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.1, column lo_Theta_decoy
+\newcommand{\AppGlobalThetaDecoyLo}{\ensuremath{-0.0157}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.1, column hi_Theta_decoy
+\newcommand{\AppGlobalThetaDecoyHi}{0.0102}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.1, column p_T
+\newcommand{\AppGlobalP}{\ensuremath{p<0.001}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.1, column p_Theta_TF
+\newcommand{\AppGlobalPTF}{\ensuremath{p=0.022}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.1, column p_Theta_decoy
+\newcommand{\AppGlobalPDecoy}{\ensuremath{p=0.655}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.1, column J
+\newcommand{\AppGlobalJ}{6{,}155}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.1, column B
+\newcommand{\AppGlobalB}{10{,}000}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.1, column p_holm
+\newcommand{\AppGlobalPHolm}{\ensuremath{p<0.001}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.05, column T
+\newcommand{\AppGlobalTWSmall}{\ensuremath{-0.0080}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.05, column p_T
+\newcommand{\AppGlobalPWSmall}{\ensuremath{p<0.001}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.05, column lo_T
+\newcommand{\AppGlobalTLoWSmall}{\ensuremath{-0.0134}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.05, column hi_T
+\newcommand{\AppGlobalTHiWSmall}{\ensuremath{-0.0024}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.05, column p_holm
+\newcommand{\AppGlobalPHolmWSmall}{\ensuremath{p<0.001}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.2, column T
+\newcommand{\AppGlobalTWLarge}{\ensuremath{-0.0023}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.2, column p_T
+\newcommand{\AppGlobalPWLarge}{\ensuremath{p=0.561}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.2, column lo_T
+\newcommand{\AppGlobalTLoWLarge}{\ensuremath{-0.0165}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.2, column hi_T
+\newcommand{\AppGlobalTHiWLarge}{0.0137}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u, Lambda=0.2, column p_holm
+\newcommand{\AppGlobalPHolmWLarge}{\ensuremath{p=1.000}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u.h0025, Lambda=0.1, column T
+\newcommand{\AppGlobalTHSmall}{\ensuremath{-0.0076}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u.h0025, Lambda=0.1, column p_T
+\newcommand{\AppGlobalPHSmall}{\ensuremath{p=0.003}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u.h0025, Lambda=0.1, column lo_T
+\newcommand{\AppGlobalTLoHSmall}{\ensuremath{-0.0163}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u.h0025, Lambda=0.1, column hi_T
+\newcommand{\AppGlobalTHiHSmall}{0.0016}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u.h0025, Lambda=0.1, column p_holm
+\newcommand{\AppGlobalPHolmHSmall}{\ensuremath{p=0.006}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u.h01, Lambda=0.1, column T
+\newcommand{\AppGlobalTHLarge}{\ensuremath{-0.0103}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u.h01, Lambda=0.1, column p_T
+\newcommand{\AppGlobalPHLarge}{\ensuremath{p<0.001}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u.h01, Lambda=0.1, column lo_T
+\newcommand{\AppGlobalTLoHLarge}{\ensuremath{-0.0189}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u.h01, Lambda=0.1, column hi_T
+\newcommand{\AppGlobalTHiHLarge}{\ensuremath{-0.0018}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2.u.h01, Lambda=0.1, column p_holm
+\newcommand{\AppGlobalPHolmHLarge}{\ensuremath{p<0.001}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2_halfrise.u, Lambda=0.1, column T
+\newcommand{\AppGlobalTHalfrise}{\ensuremath{-0.0036}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2_halfrise.u, Lambda=0.1, column p_T
+\newcommand{\AppGlobalPHalfrise}{\ensuremath{p=0.152}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2_halfrise.u, Lambda=0.1, column lo_T
+\newcommand{\AppGlobalTLoHalfrise}{\ensuremath{-0.0112}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2_halfrise.u, Lambda=0.1, column hi_T
+\newcommand{\AppGlobalTHiHalfrise}{0.0041}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=dorothea_ab.u, Lambda=0.1, column T
+\newcommand{\AppGlobalTDorothea}{0.0033}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=dorothea_ab.u, Lambda=0.1, column p_T
+\newcommand{\AppGlobalPDorothea}{\ensuremath{p=0.404}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=dorothea_ab.u, Lambda=0.1, column lo_T
+\newcommand{\AppGlobalTLoDorothea}{\ensuremath{-0.0243}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=dorothea_ab.u, Lambda=0.1, column hi_T
+\newcommand{\AppGlobalTHiDorothea}{0.0315}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=trrust.u, Lambda=0.1, column T
+\newcommand{\AppGlobalTTrrust}{\ensuremath{-0.0052}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=trrust.u, Lambda=0.1, column p_T
+\newcommand{\AppGlobalPTrrust}{\ensuremath{p=0.374}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=trrust.u, Lambda=0.1, column lo_T
+\newcommand{\AppGlobalTLoTrrust}{\ensuremath{-0.0244}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=trrust.u, Lambda=0.1, column hi_T
+\newcommand{\AppGlobalTHiTrrust}{0.0128}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2_det005.u, Lambda=0.1, column T
+\newcommand{\AppGlobalTDetLow}{\ensuremath{-0.0077}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2_det005.u, Lambda=0.1, column p_T
+\newcommand{\AppGlobalPDetLow}{\ensuremath{p<0.001}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2_det005.u, Lambda=0.1, column lo_T
+\newcommand{\AppGlobalTLoDetLow}{\ensuremath{-0.0153}}
+% app_leadlag_m10.csv, row lineage=B_plasma, analysis=e2_det005.u, Lambda=0.1, column hi_T
+\newcommand{\AppGlobalTHiDetLow}{\ensuremath{-0.0001}}
+% app_leadlag_m10.csv, row lineage=mono_macro, analysis=e2.u, Lambda=0.1, column T
+\newcommand{\AppMonoT}{0.0012}
+% app_leadlag_m10.csv, row lineage=mono_macro, analysis=e2.u, Lambda=0.1, column p_T
+\newcommand{\AppMonoP}{\ensuremath{p=0.693}}
+% app_leadlag_m10.csv, row lineage=mono_macro, analysis=e2.u, Lambda=0.1, column J
+\newcommand{\AppMonoJ}{8{,}026}
+% app_leadlag_m10.csv, row lineage=mono_macro, analysis=e2.u, Lambda=0.1, column p_holm
+\newcommand{\AppMonoPHolm}{\ensuremath{p=0.693}}
+% app_leadlag_robustness.csv, row lineage=B_plasma, member=primary, column label
+\newcommand{\AppRobustLabel}{sensitive to the lag window 0.20; the in-sample pseudotime not computed}
+% app_leadlag_matching_balance.csv, row lineage=B_plasma, analysis=e2.u, side=targets, variable=q, column smd
+\newcommand{\AppBalanceQ}{\ensuremath{-0.06}}
+% app_leadlag_matching_balance.csv, row lineage=B_plasma, analysis=e2.u, side=tfs, variable=q, column smd
+\newcommand{\AppBalanceQTF}{0.01}
+% app_leadlag_matching_balance.csv, row lineage=B_plasma, analysis=e2.u, side=targets, variable=q, column mean_units (mean half-rise position of the targets)
+\newcommand{\AppBalanceQTargets}{0.711}
+% app_leadlag_matching_balance.csv, row lineage=B_plasma, analysis=e2.u, side=targets, variable=q, column mean_matched (mean half-rise position of their controls)
+\newcommand{\AppBalanceQControls}{0.724}
+% app_leadlag_matching_balance.csv, row lineage=B_plasma, analysis=e2_halfrise.u, side=targets, variable=q, column smd
+\newcommand{\AppBalanceQHalfrise}{\ensuremath{-0.01}}
+% app_leadlag_pairs_named.csv, row tf=IRF4, target=PRDM1, column theta_p
+\newcommand{\AppNamedIrfPrdm}{0.002}
+% app_leadlag_pairs_named.csv, row tf=IRF4, target=PRDM1, column lo
+\newcommand{\AppNamedIrfPrdmLo}{\ensuremath{-0.042}}
+% app_leadlag_pairs_named.csv, row tf=IRF4, target=PRDM1, column hi
+\newcommand{\AppNamedIrfPrdmHi}{0.047}
+% app_leadlag_pairs_named.csv, row tf=IRF4, target=PRDM1, column call
+\newcommand{\AppNamedIrfPrdmCall}{undetermined}
+% app_leadlag_pairs_named.csv, row tf=PRDM1, target=XBP1, column theta_p
+\newcommand{\AppNamedPrdmXbp}{0.015}
+% app_leadlag_pairs_named.csv, row tf=PRDM1, target=XBP1, column lo
+\newcommand{\AppNamedPrdmXbpLo}{\ensuremath{-0.028}}
+% app_leadlag_pairs_named.csv, row tf=PRDM1, target=XBP1, column hi
+\newcommand{\AppNamedPrdmXbpHi}{0.058}
+% app_leadlag_pairs_named.csv, row tf=PRDM1, target=XBP1, column call
+\newcommand{\AppNamedPrdmXbpCall}{undetermined}
+% sim_leadlag_switch_outcomes.csv, row entry=4, clause=reported, cell_id=H0_late, window=0.1, column rate
+\newcommand{\AppSimLate}{24.5}
+% sim_leadlag_switch_outcomes.csv, row entry=4, clause=reported, cell_id=H0_late, window=0.2, column rate
+\newcommand{\AppSimLateLarge}{7.4}
+% sim_leadlag_switch_outcomes.csv, row entry=4, clause=reported, cell_id=H0_late, window=0.1, column lower (Clopper-Pearson)
+\newcommand{\AppSimLateLo}{22.0}
+% sim_leadlag_switch_outcomes.csv, row entry=4, clause=reported, cell_id=H0_late, window=0.1, column upper (Clopper-Pearson)
+\newcommand{\AppSimLateHi}{27.2}
+% sim_leadlag_switch_outcomes.csv, cell_id H1_0.02 (the delay of the cell, the smallest simulated one)
+\newcommand{\AppSimDelayTwo}{0.02}
+% sim_leadlag_switch_outcomes.csv, row entry=4, clause=reported, cell_id=H1_0.02, window=0.1, column rate
+\newcommand{\AppSimPowerGlobalTwo}{22.5}
+% sim_leadlag_switch_outcomes.csv, row entry=4, clause=reported, cell_id=H1_0.02, window=0.2, column rate
+\newcommand{\AppSimPowerGlobalTwoLarge}{17.5}
+% sim_leadlag_m10.csv, row cell=H0_late, mode=gene-split, method=M10, Lambda=0.1, quantity=mean_Theta_TF, column value (mean over datasets)
+\newcommand{\AppSimLateThetaTF}{0.033}
+% sim_leadlag_m10.csv, row cell=H0_late, mode=gene-split, method=M10, Lambda=0.1, quantity=mean_Theta_decoy, column value (mean over datasets)
+\newcommand{\AppSimLateThetaDecoy}{0.049}
+% sim_leadlag_switch_outcomes.csv, row entry=4, clause=reported, cell_id=H0_null, window=0.1, column rate
+\newcommand{\AppSimNull}{5.3}
+% sim_leadlag_mimic.csv, rows design=fullmimic_B_plasma, mode=gene-split, method=M7, halves=donor, reference=kish, pair_set=screened, kind=power, Lambda=0.1, h=0.05, profile=pulse, mechanism in {M_del002, M_del005, M_del010}, column rate (minimum)
+\newcommand{\AppSimPowerLo}{8.5}
+% sim_leadlag_mimic.csv, rows design=fullmimic_B_plasma, mode=gene-split, method=M7, halves=donor, reference=kish, pair_set=screened, kind=power, Lambda=0.1, h=0.05, profile=pulse, mechanism in {M_del002, M_del005, M_del010}, column rate (maximum)
+\newcommand{\AppSimPowerHi}{12.3}
+% sim_leadlag_mimic.csv, rows design=fullmimic_B_plasma, mode=gene-split, method=M7, halves=donor, reference=kish, pair_set=screened, kind=power, Lambda=0.1, h=0.05, profile=pulse, mechanism in {M_del002, M_del005, M_del010}, column n_tests (minimum)
+\newcommand{\AppSimPowerTestsLo}{35}
+% sim_leadlag_mimic.csv, rows design=fullmimic_B_plasma, mode=gene-split, method=M7, halves=donor, reference=kish, pair_set=screened, kind=power, Lambda=0.1, h=0.05, profile=pulse, mechanism in {M_del002, M_del005, M_del010}, column n_tests (maximum)
+\newcommand{\AppSimPowerTestsHi}{81}
+% sim_leadlag_mimic.csv, rows design=fullmimic_B_plasma, mode=gene-split, method=M7, halves=donor, reference=kish, pair_set=screened, kind=power, Lambda=0.1, h=0.05, profile=pulse, mechanism in {M_del002, M_del005, M_del010}, column R (datasets per delay)
+\newcommand{\AppSimPowerR}{100}
+% sim_leadlag_mimic.csv, rows design=mimic_B_plasma, mode=oracle, method=M7, halves=donor, reference=kish, pair_set=screened, kind=power, Lambda=0.1, h=0.05, profile=pulse, mechanism in {M_del002, M_del005, M_del010}, column rate (minimum)
+\newcommand{\AppSimPowerTrueLo}{47.1}
+% sim_leadlag_mimic.csv, rows design=mimic_B_plasma, mode=oracle, method=M7, halves=donor, reference=kish, pair_set=screened, kind=power, Lambda=0.1, h=0.05, profile=pulse, mechanism in {M_del002, M_del005, M_del010}, column rate (maximum)
+\newcommand{\AppSimPowerTrueHi}{99.5}
+% sim_leadlag_mimic.csv, rows design=mimic_B_plasma, mode=oracle, method=M7, halves=donor, reference=kish, pair_set=screened, kind=power, Lambda=0.1, h=0.05, profile=pulse, mechanism in {M_del002, M_del005, M_del010}, column R (datasets per delay)
+\newcommand{\AppSimPowerTrueR}{250}

@@ -1,0 +1,52 @@
+\subsection{Association among edge properties}\label{sec:methods-assoc}
+% Numbers: macros \Assoc... of numbers_assoc.tex (paper/sagmb/assets/assoc.py).  Proofs: app_proofs_assoc.tex.
+
+The last question asks whether per-edge properties are related across TF--target edges: for example, do edges whose co-expression differs more between cell states have a larger lead-lag asymmetry?
+For an edge $e=(a,c)$ of an edge set $E$ of $n$ edges, with TF $a$ and target $c$, three properties are scored: $C_e$, the bias-corrected between-state variance of the donor-level state means of the cell-state model (Section~\ref{sec:methods-cond}); $L_e$, the lead-lag asymmetry of Section~\ref{sec:methods-leadlag}, oriented by the sign of the lag-zero correlation; and $M_e$, motif participation, the indicator that $e$ closes a triangle of the thresholded network of Section~\ref{sec:methods-motifs} (the share of possible triangles closed is a descriptive second part).
+Each score, computed from finitely many donors and cells, measures with error a population value $T^X_e$, $X\in\{C,L,M\}$.
+
+\paragraph{Estimand.}
+The estimand is the model correlation $\rho_{XY}=\operatorname{corr}(T^X_e,T^Y_e)$ of the population values of an edge under a Gaussian copula: $C$ and $L$ on the rank-inverse-normal (RIN) scale, $M$ on the latent Gaussian scale of its participation propensity.
+It is a parameter of the working model in which TFs, targets and edges are exchangeable draws (see the bootstrap below), not the finite-population correlation over the $n$ fixed edges.
+The three marginal pairs form the primary family; the partial correlation of $(C,L)$ is secondary, given gene-level covariates computed within each half (the log mean expression and the detection of each gene, the absolute pooled correlation of the two genes over the half's cells, and the reference out-degree of the TF and in-degree of the target, each entered as a natural cubic spline with three degrees of freedom).
+
+\paragraph{Why the usual analysis fails.}
+The usual analysis computes Spearman's correlation of the full-data scores, tests it with the variance $v_0$ of \citet{fieller1957},
+%
+\begin{equation}\label{eq:assoc-naive}
+v_0 = 1.06/(n-3), \qquad \mathrm{deff} = 1 + \frac{P_T}{n}\,s^X_T s^Y_T + \frac{P_G}{n}\,s^X_G s^Y_G, \quad P_T=\sum_a n_a(n_a-1),\; P_G=\sum_c n_c(n_c-1),
+\end{equation}
+%
+and reads a non-significant result as `unrelated'.
+Two features of the setting break both steps.
+Measurement error attenuates: the scores correlate as $\rho_{XY}(R^f_X R^f_Y)^{1/2}$, where $R^f$ is the reliability of a full-data score \citep{spearman1904}, so a test of the scores, an equivalence test included, addresses a correlation shrunk toward zero (Proposition~\ref{prop:assoc-atten}).
+And edges share TFs and targets: when each score is a sum of TF, target and edge components with variance shares $s_T$ and $s_G$ and the two properties are uncorrelated, a correlation over the edges has variance $\mathrm{deff}/n$ to first order, with $n_a$ and $n_c$ the edges of TF $a$ and target $c$ (Proposition~\ref{prop:assoc-deff}); on the simulated edge set $\mathrm{deff}=\AssocDeff$ at the shares $s_T=\AssocShareT$ and $s_G=\AssocShareG$ of the main simulation and $\AssocDeffStrong$ at $\AssocShareTStrong$ and $\AssocShareGStrong$, and $v_0$ ignores it.
+
+\paragraph{Estimator.}
+The donors are split into two halves $S=\AssocNSplits$ times: in a seeded order, each donor joins the half that gives the smaller relative imbalance of cells summed over cell states, until a half holds $\lceil J/2\rceil$ of the $J$ donors.
+The rule fixes the donor counts of the halves but balances their cell counts only as far as the donors' sizes allow: with the very unequal donors of the immune design one half held between \AssocHalfShareMin\% and \AssocHalfShareMax\% of the cells in a stored draw of the splits (Section~\ref{sec:sim-assoc}).
+Every score is recomputed in each half from its donors only, pseudotime and network included.
+In split $s$, with the continuous half-scores $X^{(1)},X^{(2)}$ RIN-transformed over the edges,
+%
+\begin{equation}\label{eq:assoc-rhohat}
+\hat R_{X,s}=\operatorname{corr}(X^{(1)},X^{(2)}),\qquad
+\hat r_{XY,s}=\frac{1}{2}\bigl\{\operatorname{corr}(X^{(1)},Y^{(2)})+\operatorname{corr}(X^{(2)},Y^{(1)})\bigr\},\qquad
+\hat\rho_{XY}=\frac{\hat r_{XY}}{(\hat R_X\hat R_Y)^{1/2}},
+\end{equation}
+%
+where $\hat R_X$ and $\hat r_{XY}$ are the averages over the splits on Fisher's $z$ scale \citep{fisher1915}; $\hat\rho_{XY}$ is clipped at $\pm\AssocClip$ and $\hat z=\operatorname{atanh}\hat\rho_{XY}$.
+For $M$, $\hat R_{M,s}$ is the tetrachoric correlation of the two half indicators, and its cross-half correlation with a continuous score is the biserial coefficient $r_{pb}\{p(1-p)\}^{1/2}/\phi\{\Phi^{-1}(p)\}$ at half prevalence $p$, where $r_{pb}$ is the point-biserial (Pearson) correlation of the binary indicator of one half with the continuous score of the other (Proposition~\ref{prop:assoc-biserial}); a rank transform of the zero-inflated score is not used.
+Cross-fitting correlates halves with disjoint donors, so errors that two properties share within a donor drop out, and the division removes the attenuation (Proposition~\ref{prop:assoc-atten}); within one split, unequal halves multiply the single-split ratio by a factor of at least one, a bias away from zero (Proposition~\ref{prop:assoc-split}); the estimator averages the numerator and the reliabilities over the splits before it divides, a form the proposition does not cover and whose bias the simulation measures (Section~\ref{sec:sim-assoc}); and an error common to both halves would inflate $\hat R$ and bias $\hat\rho$ toward zero (Proposition~\ref{prop:assoc-shared}).
+
+\paragraph{Uncertainty and tests.}
+Each of $B=\AssocB$ bootstrap replicates draws $J$ donors with replacement, splits the distinct drawn donors twice by the same rule (all copies of a donor in one half), recomputes the half-scores with multiplicities, and weights edge $e$ by $w_aw_c$, with TF and target counts from uniform multinomials \citep[the pigeonhole bootstrap of][]{owen2007}; donors, TFs and targets are thus treated as exchangeable draws, a working model rather than a sampling design.
+A replicate with a non-positive bootstrap reliability (or, for pairs with $L$, an unusable lineage) is left out, and a pair with more than $\AssocExclMax$ such replicates is not assessable.
+Intervals are order statistics of the $B'$ kept values $z^*_b$: the $(1-\alpha)$ interval, whose coverage the simulation reports, is $[\tanh z^*_{(k')},\tanh z^*_{(B'+1-k')}]$ with $k'=\lfloor\alpha(B'+1)/2\rfloor$, and the $(1-2\alpha)$ interval uses $k=\lfloor\alpha(B'+1)\rfloor$.
+From the same values, the association test has $p_A=\min[1,2\{1+\min(b_-,b_+)\}/(B'+1)]$ with $b_-=\#\{z^*_b\le 0\}$ and $b_+=\#\{z^*_b\ge 0\}$, and the equivalence test, two one-sided tests \citep{schuirmann1987} against $|\rho_{XY}|\ge\Delta$ with $\Delta=\AssocDelta$ and $a=\operatorname{atanh}\Delta$, has $p_E=[1+\max\{\#(z^*_b\le -a),\#(z^*_b\ge a)\}]/(B'+1)$, which is at most $\alpha$ exactly when the order-statistic $(1-2\alpha)$ interval lies in $(-a,a)$ (Proposition~\ref{prop:assoc-tost}).
+Holm's procedure \citep{holm1979} runs over the three pairs, separately for the two tests; a pair that is not assessable enters with $p=1$.
+A pair is `associated', `equivalent within $\pm\Delta$', `associated but within $\pm\Delta$', `inconclusive' or `not assessable'; only `equivalent' supports a claim of near-zero association, and a non-significant association never supports `unrelated'.
+
+\paragraph{Reliability floor and gate.}
+A pair is assessable only when both split-half reliabilities reach a floor that a switching rule chooses from the simulation among \AssocFloorCands{} (Section~\ref{sec:sim-assoc}); a pair with $M$ also needs $\hat R_M\ge\AssocGateMRel$ and a prevalence the rule allows.
+Before any quantity that combines two properties is computed, an outcome-blind gate uses within-property quantities only: the $\hat R_X$, and $\widehat{\mathrm{deff}}$ from \eqref{eq:assoc-naive} with $s_T$ and $s_G$ replaced by the intraclass correlations of each half-score within TFs and within targets, the moment estimates $\widehat{\mathrm{icc}}_T=\sum_a\{(\sum_{e\in a}x_e)^2-\sum_{e\in a}x_e^2\}/(P_Ts_x^2)$ for the centered half-score $x$ (set to zero if negative; the same over targets), averaged over the halves and the splits.
+It projects $\mathrm{SE}_z=\kappa\{\widehat{\mathrm{deff}}/(n-3)\}^{1/2}(\hat R_X\hat R_Y)^{-1/2}$ (times the biserial factor for pairs with $M$), with $\kappa$ calibrated on the simulation, and the projected power of the equivalence test at $\rho_{XY}=0$, $\max[0,2\Phi\{\operatorname{atanh}(\Delta)/\mathrm{SE}_z-z_q\}-1]$ with $z_q=\Phi^{-1}(1-\alpha/3)$, the first Holm step over three pairs; the association analysis runs only if $n\ge\AssocGateMinEdges$, at most one property is below the floor and the projected power of the equivalence test reaches $\AssocGatePower$ for some assessable pair; otherwise the reliabilities and the needed sample size are reported.

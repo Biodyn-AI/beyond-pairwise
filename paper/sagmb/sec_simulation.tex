@@ -1,29 +1,9 @@
 \section{Simulation studies with known truth}\label{sec:simulation}
-% Planned content: one design per component; size, power and coverage with Monte Carlo standard
-% errors; adjectives ("calibrated", "anti-conservative", "conservative", "unclear") assigned by the
-% Bradley rule on Monte Carlo intervals; switching rules written on Monte Carlo confidence limits.
+Each component was simulated on the real design of Section~\ref{sec:data}, beside synthetic designs that isolate one source of dependence at a time: in the former the donors, runs, cell states, lineages, sequencing depths and edge sets of the immune data enter the generators, while the expression values are simulated with a known truth. Every replicate draws its random numbers from a stream named after its scenario and replicate, so any replicate can be regenerated on its own. Rejection and coverage rates are reported with \FrameMCLevelPct{} Clopper--Pearson intervals \citep{clopper1934}; a rate pooled over several tests of one replicate takes the Clopper--Pearson interval at the effective sample size of \citet{korn1998}, with the replicate as the cluster, and a false-discovery rate with false hypotheses present is a mean false-discovery proportion with a bootstrap interval over replicates. A rejection rate at the nominal level \FrameAlphaPct{} is called calibrated (``within the band''), or said to hold its level, when this interval lies inside $[\FrameBradleyLoPct, \FrameBradleyHiPct]$, the liberal criterion of \citet{bradley1978}; anti-conservative when its lower limit exceeds \FrameBradleyHiPct; conservative when its upper limit is below \FrameBradleyLoPct; and unclear (``not resolved'') otherwise. A coverage is calibrated when its interval lies inside $[\FrameCoverageLoPct, \FrameCoverageHiPct]$. The band tolerates a size of up to one and a half times the nominal level, and with a few hundred replicates many rates are unclear, so a calibrated rate bounds a distortion rather than showing that there is none. Table~\ref{tab:oc} collects the headline operating characteristics; the full tables are in the supplement.
 
-\subsection{Cell-state contrasts}\label{sec:sim-cond}
-% Poisson-lognormal counts with donor and run effects: strict null over the number of donors
-% (including few-donor designs), cells per unit, heterogeneity and correlation; latent null with
-% marginal differences; mixture null; sub-state mixtures with donor-varying proportions; power;
-% multi-edge FDR at application multiplicity with CollecTRI-like TF and target sharing; plasmode on
-% the real design; cluster-then-test (states found by clustering the simulated data, with pair
-% genes among the markers); a compositional arm.  memento as comparator.
+\input{tables/tab_oc}
 
-\subsection{Lead-lag along pseudotime}\label{sec:sim-leadlag}
-% Delayed Hill, sigmoid and pulse kinetics; a shared upstream input; non-uniform and gapped cell
-% density, including donor-confounded density; negative binomial counts with dropout; pseudotime
-% re-estimated (oracle, gene split, in sample); unequal donor sizes matched to the real lineages;
-% pseudotime correlated with depth; a compositional trend arm.
-
-\subsection{Motifs}\label{sec:sim-motifs}
-% Known-truth linear-Gaussian structural model with planted feed-forward excess, mutual pairs,
-% latent programs, donors and negative binomial counts: size against "no TF--target structure" and
-% against "TF--target structure without feed-forward loops", power for the planted excess, the
-% provenance of each triangle, and the operating characteristics of the label rule at
-% application-like gene counts, cell counts and numbers of programs.
-
-\subsection{Association among edge properties}\label{sec:sim-assoc}
-% False-"unrelated" rate of the naive rule across latent associations and reliabilities; bias and
-% coverage of the cross-fitted, disattenuated estimator; zero-inflated and shared-error arms.
+\input{sec_sim_cond}
+\input{sec_sim_leadlag}
+\input{sec_sim_motifs}
+\input{sec_sim_assoc}

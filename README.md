@@ -1060,6 +1060,35 @@ The reference values of the stage-2 tests come from the R package clubSandwich
 (`tests/sagmb/fixtures/cond_stage2/make_fixtures.R` writes `clubsandwich_cr2.json`; the tests read the JSON and
 need no R).
 
+## Manuscript and the real-data example
+
+The manuscript (`paper/sagmb/`) reports the four simulation studies and one real-data example, the lead-lag
+analysis along the B cell to plasma cell lineage. The other real-data analyses of the plan are not part of the
+paper; the supplement lists them with the deviations.
+
+Real-data example (reads only the internal copies of the screened counts and the pseudotimes of the data stage,
+`outputs/sagmb/pinned/B_plasma/` and `outputs/sagmb/pseudotime/B_plasma/`; about 3.3 process-hours on two
+processes; writes `outputs/sagmb/app/leadlag_example/` and `data/sagmb/tables/app_leadlag_*.csv`):
+
+```bash
+# from the repository root
+PYTHONPATH=src OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 caffeinate -i nice -n 10 \
+  python -m sagmb.leadlag.app_example run --lineage B_plasma
+PYTHONPATH=src python -m sagmb.leadlag.app_example tables
+```
+
+Number macros, figures and tables of the manuscript, one script per part (each reads the committed tables and
+writes `paper/sagmb/numbers_<part>.tex`, its figure and its tables):
+
+```bash
+for part in frame cond leadlag motifs assoc app; do PYTHONPATH=src python paper/sagmb/assets/$part.py; done
+PYTHONPATH=src python -m sagmb.make_paper_assets refs     # reference lists of the manuscript and the supplement
+PYTHONPATH=src python -m sagmb.make_paper_assets check    # literal numbers, references, floats
+```
+
+Then compile as `paper/sagmb/README.md` describes (supplement and manuscript alternately). Tests:
+`python -m pytest -q tests/sagmb/test_manuscript_skeleton.py tests/sagmb/test_checker.py tests/sagmb/test_app_leadlag_example.py`.
+
 ## License
 
 MIT; see [LICENSE](LICENSE).

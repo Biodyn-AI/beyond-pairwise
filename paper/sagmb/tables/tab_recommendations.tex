@@ -1,0 +1,26 @@
+% Main table: recommendations checklist. Numbers are macros written by assets/*.py from the simulation tables.
+\begin{table}[tp]
+\centering
+\caption{Recommendations for evaluating single-cell co-expression networks beyond single edges. ``Consequence'' is the behavior measured in the simulations of Section~\ref{sec:simulation} (nominal level \FrameAlphaPct{} unless stated); ranges are over the simulated scenarios named.}
+\label{tab:recommendations}
+\footnotesize
+\begin{tabular}{@{}p{4.2cm}p{5.4cm}p{5.6cm}@{}}
+\toprule
+Pitfall & Consequence in the simulations & Remedy\\
+\midrule
+Cells treated as replicates in a state contrast & Size of the cell-level test over the simulated grid: median \CondNullPooledMed\%, up to \CondNullPooledMax\% & Block-level estimates, donor-clustered test with small-sample degrees of freedom; report the design effect\\
+States estimated from the same expression (cluster-then-test) & Rejection rate shifted by \FrameCondClusterDiffMin{} to +\FrameCondClusterDiffMax{} percentage points against the true states & Define states from independent information, or treat them as estimated\\
+Library total that includes a dominant gene set (compositional normalization) & With a latent correlation equal in every state, a true observed-scale contrast of \FrameCondCompTrueLo--\FrameCondCompTrueHi{} (Fisher $z$), found by the donor-level test in \FrameCondCompRateLo--\FrameCondCompRateHi & Library over the protein-coding genes outside the dominant classes\\
+Pseudotime shuffle used as a lead-lag null & ``Factor leads'' in \LeadLegacyNoDelayLo--\LeadLegacyNoDelayHi\% of pairs with no delay (legacy pipeline) & Antisymmetric asymmetry statistic; donor half-samples with pseudotime re-estimated in each half\\
+Matched global test read as evidence of lead-lag & Rejection in \LeadGlobalLate\% with late-gene targets (\LeadGlobalLateLarge\% at the wider window) and \LeadGlobalSelect\% with targets selected for time signal & Report target timing with every rejection; decoy factors\\
+Estimated pseudotime treated as known (cell bootstrap) & Calls for \LeadMimicBootInstLo--\LeadMimicBootInstHi\% of instantaneous links; interval misses the truth in \LeadMimicBootInstNoncovLo--\LeadMimicBootInstNoncovHi\% (quarter-size lineage mimic) & Donor half-samples with the pseudotime re-estimated in each half\\
+Power of lead-lag judged on the true time & Half-sample interval excludes zero for \LeadMimicPowerPeakTen\% of peaked pairs delayed by \FrameLeadDelay{} along the estimated pseudotime, \LeadMimicPowerPeakTenOracle\% along the true time & Report power from a simulation on the same design; never read ``not detected'' as absence\\
+Degree-preserving rewiring of a correlation network & Block rewiring rejects in \FrameMotifRwNoRegLo{} to \FrameMotifRwNoRegHi{} of networks without regulation (count scenarios) & Copula null with latent programs and the calibrated statistic; report the coverage flag\\
+Plain log ratio against the copula null & ``Excess'' for \MotifAOneExcessPlain\% of networks without regulation, the label of its estimand (true value \MotifAOneTruthPlain) but not the answer to the question; calibrated statistic \MotifAOneExcessCal\% (nominal \MotifNominalExcessPct\%) & Calibrated statistic as primary\\
+Triangles read as feed-forward loops & Closure test ``FFL-compatible'' for \FrameMotifClosureSizeLarge{} (large design) and \FrameMotifClosureSizeSmall{} (small design) of null triangles, but \FrameMotifClosureSizeNoReg{} (small count design) and \FrameMotifClosureSizeGauss{} (Gaussian design) without regulation; power \MotifClosurePower\% (small design), none of \FrameMotifClosurePowerLargeN{} (large design) & ``Closure-explained'' means only that one test did not reject; ``FFL-compatible'' is not evidence of a loop\\
+Spearman correlation of edge scores with the usual standard error & False association in \AssocNaiveFalseAssocMin--\AssocNaiveFalseAssocMax\% with independent errors, \AssocCorrNaiveAssocMin--\AssocCorrNaiveAssocMax\% with errors correlated within donors & Bootstrap over donors and over TFs and targets\\
+Attenuated scores read as ``unrelated'' & False equivalence in \AssocPigFalseEqQuarter\% at a true correlation of \AssocRhoTwo{} and reliability \AssocRelQuarter{} (TF$\times$target bootstrap) & Split-half reliabilities, disattenuation, and a reliability floor (\AssocFloor)\\
+Error common to both halves of a split, as from a shared pseudotime & Split-half reliability inflated by \FrameAssocSharedRelLo--\FrameAssocSharedRelHi & Re-estimate the pseudotime in each half\\
+\bottomrule
+\end{tabular}
+\end{table}

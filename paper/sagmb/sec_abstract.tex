@@ -1,10 +1,7 @@
-% Abstract (SAGMB: at most two hundred words, counted after macro expansion by the checker).
-% Fixed text at most one hundred and fifteen words; each result slot is a guarded short variant of
-% at most twelve words, chosen by script from the number macros.  Placeholder: no results yet.
-Single-cell co-expression networks are increasingly evaluated beyond single edges: does a transcription factor--target association differ between cell states, does the factor's profile precede the target's along pseudotime, does a thresholded network contain excess feed-forward triangles, and are these properties related?
-Common tests can target a different hypothesis or ignore dependence: cells are nested in donors, pseudotime is estimated from the same genes, correlation scores are symmetric and transitive, and edges share nodes.
-For each question we define an estimand, predict the size distortion of the standard test, and assemble a calibrated alternative from existing tools.
-We evaluate size and power in simulations with known truth, and real-data size in Tabula Sapiens immune-cell placebos.
-\TODO{result sentences, one per component, filled from the number macros.}
-% Result slots (guarded short variants, chosen by the prose-numbers script):
-% [cell-state contrasts] [lead-lag] [motifs] [association among properties] [implication]
+% Abstract (SAGMB: at most two hundred words). Numbers are macros written by assets/*.py.
+Single-cell co-expression networks are evaluated beyond single edges: do transcription factor--target associations differ between cell states, does the factor precede the target along pseudotime, do thresholded networks hold excess feed-forward triangles, and are these properties related?
+The tests in common use answer weaker questions; for each question we define an estimand, predict the common test's size distortion, and evaluate a calibrated alternative in simulations with known truth, partly on the real design of the Tabula Sapiens immune data.
+Cell-level state contrasts reach a size of \CondNullPooledMax\%; a pseudotime-shuffle pipeline reports a lead for up to \LeadLegacyNoDelayHi\% of pairs without delay; block degree-preserving rewiring rejects in up to \FrameMotifRwNoRegHi{} of networks without regulation; naive edge-property correlations find associations in \AssocNaiveFalseAssocMin--\AssocNaiveFalseAssocMax\% of null datasets with independent errors.
+The calibrated methods mostly hold their level and cost power: the lead-lag interval excludes zero for \LeadMimicPowerPeakTen\% of pairs delayed by a tenth of the time axis along an estimated pseudotime, against \LeadMimicPowerPeakTenOracle\% along the true time.
+Along the B cell to plasma cell lineage, the shuffle pipeline calls \AppBHLegacy{} of \AppPairs{} pairs; calibrated per-pair tests, none.
+Analyses should report the unit of inference, a null matched to the question, and the design's power.

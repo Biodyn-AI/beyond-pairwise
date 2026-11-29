@@ -1,0 +1,53 @@
+lineage,state,quantity,value
+B_plasma,all,n_cells,31779.0
+B_plasma,all,n_donors,16.0
+B_plasma,all,kish_donors,8.0703
+B_plasma,all,n_donors_rule,11.0
+B_plasma,all,donor_rule_pass,1.0
+B_plasma,all,donor_half_spearman_median,0.909722
+B_plasma,all,donor_half_spearman_min,0.839905
+B_plasma,all,proj_placebo_abs_spearman_median,0.369031
+B_plasma,all,libsize_placebo_spearman,0.364802
+B_plasma,all,gap,0.214735
+B_plasma,all,gap_flag,1.0
+B_plasma,all,n_e2,6155.0
+B_plasma,all,n_e2_tfs,234.0
+B_plasma,all,n_e2_targets,1708.0
+B_plasma,all,monotone_tf_pair_share,0.4916328188464663
+B_plasma,all,landmark_tf_pair_share,0.5083671811535337
+B_plasma,all,both_monotone_pair_share,0.3395613322502031
+B_plasma,all,monotone_target_pair_share,0.6955320877335499
+B_plasma,all,n_reference_genes,3814.0
+B_plasma,all,monotone_share_tfs,0.6888888888888889
+B_plasma,all,monotone_share_nontf,0.7072455265473746
+B_plasma,B cell,donor_share,0.09043209914882785
+B_plasma,B cell,n_cells,18963.0
+B_plasma,plasma cell,donor_share,0.0848553709533822
+B_plasma,plasma cell,n_cells,12816.0
+mono_macro,all,n_cells,18641.0
+mono_macro,all,n_donors,12.0
+mono_macro,all,kish_donors,7.61326
+mono_macro,all,n_donors_rule,6.0
+mono_macro,all,donor_rule_pass,0.0
+mono_macro,all,donor_half_spearman_median,0.975164
+mono_macro,all,donor_half_spearman_min,0.898099
+mono_macro,all,proj_placebo_abs_spearman_median,0.381793
+mono_macro,all,libsize_placebo_spearman,-0.105049
+mono_macro,all,gap,0.172245
+mono_macro,all,gap_flag,0.0
+mono_macro,all,n_e2,8026.0
+mono_macro,all,n_e2_tfs,261.0
+mono_macro,all,n_e2_targets,1820.0
+mono_macro,all,monotone_tf_pair_share,0.707450784948916
+mono_macro,all,landmark_tf_pair_share,0.292549215051084
+mono_macro,all,both_monotone_pair_share,0.41963618240717665
+mono_macro,all,monotone_target_pair_share,0.5935708945925742
+mono_macro,all,n_reference_genes,4090.0
+mono_macro,all,monotone_share_tfs,0.6611374407582938
+mono_macro,all,monotone_share_nontf,0.6365866957470011
+mono_macro,classical monocyte,donor_share,0.4915549835661089
+mono_macro,classical monocyte,n_cells,7248.0
+mono_macro,intermediate monocyte,donor_share,0.5780944869826404
+mono_macro,intermediate monocyte,n_cells,3366.0
+mono_macro,macrophage,donor_share,0.22344807604053382
+mono_macro,macrophage,n_cells,8027.0

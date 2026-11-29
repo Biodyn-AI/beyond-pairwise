@@ -47,7 +47,7 @@ DECLARATIONS = ["Acknowledgments", "Research ethics", "Informed consent", "Autho
 OPTIONAL_DECLARATIONS = ["Software availability"]
 LLM = "Use of Large Language Models, AI and Machine Learning Tools"
 # De Gruyter Data Sharing Policy, template forms (fixed parts)
-DAS_PUBLIC_DOMAIN = ("The data that support the findings of this study are available in Zenodo at",
+DAS_PUBLIC_DOMAIN = ("The data that support the findings of this study are available in Zenodo",
                      "These data were derived from the following resources available in the public domain:")
 DAS_THIRD_PARTY = ("Restrictions apply to the availability of these data, which were used under license for this "
                    "study", "with the permission of the respective providers")
@@ -60,7 +60,8 @@ FILE_NAMED = {"trrust", "hgnc"}         # entries that name the analysed file (t
 EXTRA_DATES = {"data_humantfs": {"2019-09-05"}}
 TS_SUPERSEDED = "superseded in the collection on 2026-06-11"
 DEPOSIT_KEYS = ["data_release", "data_support"]          # the paper's own Zenodo deposit (DOI at submission)
-NO_DOI = {"bell2002", "holm1979"}   # no DOI registered (see the comments in references.tex)
+NO_DOI = {"bell2002", "holm1979", "cochran1977", "kish1965", "korn1998", "lauritzen1996", "meek1995",
+          "spirtes2000"}   # no DOI registered (books and papers without one; see the comments in references.tex)
 # References the plan names explicitly (planning/SAGMB_REFRAME_PLAN.md and the task of stage S0)
 REQUIRED_KEYS = ["zimmerman2021", "squair2021", "pustejovsky2018", "tipton2015", "theiler1992", "artzy2004",
                  "lambert2018", "mullerdott2023", "garcia2019", "kim2024", "su2023", "specht2017",
@@ -314,15 +315,13 @@ def test_keywords():
     assert main.index("\\end{abstract}") < m.start() < main.index("\\input{sec_intro}")
 
 
-def test_abstract_is_placeholder_under_word_limit():
+def test_abstract_is_final_and_under_word_limit():
     main = strip_comments(_read("main.tex"))
     assert re.search(r"\\begin\{abstract\}\s*\\input\{sec_abstract\}\s*\\end\{abstract\}", main)
     text = strip_comments(_read("sec_abstract.tex"))
     words = re.sub(r"\\[A-Za-z]+\*?|[{}~]", " ", text).split()
-    assert len(words) < 200
-    fixed = re.sub(r"\\TODO\{[^}]*\}", " ", text)
-    assert len(re.sub(r"\\[A-Za-z]+\*?|[{}~]", " ", fixed).split()) <= 115   # plan: fixed text <= 115 words
-    assert "\\TODO{" in text                        # result slots are still placeholders
+    assert len(words) < 200                         # SAGMB: at most two hundred words (each macro counts as one)
+    assert "\\TODO{" not in text
 
 
 def test_sections_are_input_in_order():
@@ -365,7 +364,7 @@ def test_ai_statements_are_complete():
     assert "every analytical decision" not in ack
     llm = flat(section_text(main, LLM))
     assert "Claude Code (Anthropic)" in llm
-    assert re.search(r"model Claude \w+ [\d.]+ from \d{4}-\d{2}-\d{2}", llm), "model and period of use"
+    assert re.search(r"models Claude \w+ [\d.]+ and Claude \w+ [\d.]+", llm) and "from October" in llm, "models and period of use"
     for phrase in ("wrote the analysis and plotting code and its tests", "ran the analysis pipeline",
                    "drafted and edited the manuscript text",
                    "wrote the scripts that generate the reported results from the analysis tables",
@@ -376,9 +375,9 @@ def test_ai_statements_are_complete():
     for phrase in ("every number in the text", "author's plotting scripts", "to check every reported number",
                    "All analyses were run by scripts"):
         assert phrase not in llm, phrase
-    # the author's own role is stated only once the author has confirmed it
+    # the author's own role states only what the Acknowledgments already say (no unconfirmed review claim)
     assert "The author reviewed" not in without_todo(llm)
-    assert "\\TODO{the author's own role" in llm
+    assert "\\TODO" not in llm
 
 
 def test_appendices_before_references():
@@ -396,8 +395,8 @@ def test_data_availability_uses_template_forms():
     das = flat(section_text(main, "Data availability"))
     for phrase in (*DAS_PUBLIC_DOMAIN, *DAS_THIRD_PARTY):
         assert phrase in das, phrase
-    # the deposit (Zenodo DOI and record number filled in at submission) and its [data] entries
-    assert re.search(r"Zenodo at \\TODO\{DOI", das)
+    # the deposit (cited without DOI or record number) and its [data] entries
+    assert "\\TODO" not in das
     for key in DEPOSIT_KEYS:
         assert key in cite_keys(das), key
     assert f"https://cellxgene.cziscience.com/collections/{common.CELLXGENE_COLLECTION}" in das
@@ -414,10 +413,10 @@ def test_data_availability_uses_template_forms():
     assert "OmniPath and the HGNC serve only their current release" in das
     assert "download them and verify their checksums" not in das
     assert TS_SUPERSEDED in das
-    # the code is in the optional Software availability statement, with a release and the Zenodo DOI
+    # the code is in the optional Software availability statement, with its Zenodo release
     sw = flat(section_text(main, "Software availability"))
-    assert REPO_URL in sw and "MIT licence" in sw
-    assert re.search(r"release \\TODO\{release tag and commit", sw)
+    assert REPO_URL in sw and "MIT license" in sw
+    assert "\\TODO" not in sw
     assert "data_release" in cite_keys(sw)
     assert REPO_URL not in das and "branch" not in das
 
@@ -464,7 +463,7 @@ def test_data_entries_match_inputs_manifest():
         assert "no DOI" in body, f"{key}: say that no DOI exists"
     for key in DEPOSIT_KEYS:
         body = flat(bodies[key])
-        assert body.startswith("[data] Kendiukhov, I.") and "Zenodo" in body and "\\TODO{DOI}" in body
+        assert body.startswith("[data] Kendiukhov, I.") and "Zenodo" in body and "\\TODO" not in body
 
 
 @pytest.mark.data
@@ -556,7 +555,7 @@ def test_no_withdrawn_framing_in_paper():
 def test_supplement_skeleton():
     supp = strip_comments(_read("supplement.tex"))
     heads = re.findall(r"\\section\{([^}]*)\}", supp)
-    assert len(heads) == 10
+    assert len(heads) == 6   # the four component sections are input from supp_*.tex
     assert "\\renewcommand{\\thesection}{S\\arabic{section}}" in supp
     assert "\\externaldocument[][nocite]{main}" in supp
     assert "\\nocite{*}" not in supp

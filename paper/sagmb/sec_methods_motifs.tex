@@ -1,0 +1,111 @@
+\subsection{Motif enrichment in a thresholded network}\label{sec:methods-motifs}
+
+\paragraph{Network and statistics.}
+Let $V$ be the genes of a dataset, $|V|=p$, with transcription factors (TFs) $T\subset V$ from the Human TFs list \citep{lambert2018}, and let $\mathcal{C}=\{\{a,b\}\subset V: a\neq b,\ \{a,b\}\cap T\neq\emptyset\}$ be the candidate pairs; two non-TFs are never paired.
+A pair's score $s_{ab}=|r^{S}_{ab}|$ is the absolute Spearman correlation over cells of the log-normalized expression, zeros forming one tie block, and the co-expression network $G_K$ holds the $K=\lfloor\kappa|T|+1/2\rfloor$ pairs of largest score ($\kappa=\MotifKappa$ primary; ties broken by a key drawn once per dataset).
+With adjacency matrix $A$, degrees $d_v$, and TF--TF and TF--non-TF degrees $d^{TT}_a$ and $d^{TN}_a$ of a TF $a$,
+%
+\begin{equation}
+\mathrm{Tri}=\tfrac{1}{6}\operatorname{tr}(A^{3})=T_2+T_3,\qquad M=\bigl|E(G_K)\cap\{\{a,b\}\subset T\}\bigr|,
+\end{equation}
+%
+where $T_j$ counts triangles with $j$ TFs (every triangle has at least two).
+The question is whether $G_K$ holds more triangles or TF--TF dyads than a world without regulation: $H_0^{\mathrm{prog}}$, in which genes share latent programs (cell type, sequencing depth, other common factors) and none regulates another, or $H_0^{\mathrm{FFL}}$, in which TFs regulate targets but feed-forward loops (FFLs) occur only at the rate the degrees imply.
+No edge of $G_K$ is a claim beyond co-expression.
+
+\paragraph{Counting identities.}
+Motif counts are defined on directed graphs \citep{milo2002,shen2002,alon2007}; for a symmetric score they need a digraph $D(G)$ carrying each TF--TF edge as two opposite arcs and each TF--non-TF edge as the arc from the TF.
+\begin{proposition}\label{prop:motif-counting}
+Let $G$ have edge set $E\subseteq\mathcal{C}$, $|E|=K$.
+(a) $M=K-\sum_{c\in V\setminus T}d_c$.
+(b) In $D(G)$ the number of reciprocated pairs is $M$, and the number of feed-forward patterns (a TF $a$, a TF successor $b$ of $a$, and a common successor of both, counted as subgraphs that need not be induced) is
+%
+\begin{equation}
+\mathrm{FFL}\bigl(D(G)\bigr)=2T_2+6T_3.
+\end{equation}
+%
+(c) Let $D^{*}$ arise from $D(G)$ by arc swaps that keep every in- and out-degree, with $L^{*}$ self-loops and $U^{*}$ arcs between TFs without a reverse arc.
+Then $D^{*}$ has at most $M$ reciprocated pairs, and its undirected simple projection has $K+(U^{*}-L^{*})/2$ edges.
+\end{proposition}
+Thus $M$ is constant under a null that keeps $K$ and the non-TF degrees; ``feedback'' is $M$ and feed-forward counts are triangle counts, so neither informs about direction; and a directed swap null breaks the reciprocity that the representation creates, so its test of $M$ rejects with or without regulation and its projected null graphs need not have $K$ edges.
+The feed-forward count of (b) is not the induced count of motif-detection software: in $D(G)$ the TF--TF pair of every such pattern is reciprocated, so the induced subgraph on its three genes is a different three-node pattern.
+Proofs are in Appendix~\ref{app:proofs-motifs}.
+
+\paragraph{Graph nulls.}
+N1 is a directed swap on $D(G)$ that keeps in- and out-degrees and allows self-loops; N1b forbids them; N3 is the undirected double-edge swap that keeps every degree within $\mathcal{C}$ \citep{maslov2002}; N3b swaps within the TF--TF and within the TF--non-TF block, keeping $d^{TT}_a$ and $d^{TN}_a$.
+A directed null that also keeps each node's two-way arcs reduces to N3b.
+Each null graph ends a lazy swap chain started from $G_K$ with its own seed; N3 and N3b have symmetric transition matrices and so are uniform on the graphs they reach \citep{fosdick2018}.
+$R_N=\mathrm{Tri}/E_N[\mathrm{Tri}\mid G_K]$ is estimated from $B$ null graphs and tested with $p=(1+\#\{\mathrm{Tri}^{*}\ge\mathrm{Tri}\})/(B+1)$ \citep{besag1991,phipson2010}.
+They hold the degrees and nothing else, while shared programs alone make a thresholded correlation network transitive \citep{zalesky2012}.
+\begin{proposition}\label{prop:motif-transitivity}
+(a) For any three variables, $\rho_{bc}\ge\rho_{ab}\rho_{ac}-\{(1-\rho_{ab}^{2})(1-\rho_{ac}^{2})\}^{1/2}$.
+(b) Under the configuration-model approximation of the expected triangle count \citep{newman2003}, a graph of $k$ disjoint cliques of $m$ genes has observed-to-expected ratio
+%
+\begin{equation}
+\frac{\mathrm{Tri}}{E[\mathrm{Tri}]}=\frac{km(m-1)}{(m-2)^{2}},\qquad E[\mathrm{Tri}]\approx\frac{(\langle d^{2}\rangle-\langle d\rangle)^{3}}{6\langle d\rangle^{3}}.
+\end{equation}
+%
+\end{proposition}
+In this approximation every program adds to the excess, which grows linearly in their number; it explains why a degree-preserving null can report an excess where nothing is regulated, but it is not a statement about the swap nulls themselves, and in the simulations the excess they reported depended on the number of programs but not monotonically (Section~\ref{sec:sim-motifs}).
+That motif calls depend on the null ensemble was argued for other networks by \citet{artzy2004} \citep[see also][]{milo2004}.
+
+\paragraph{A null with latent programs.}
+The copula null N4$_k$ fits a world of $k$ programs without regulation and reruns the pipeline on draws from it.
+For gene $j$ with zero fraction $\pi_j$ and midranks $r_{ij}$, the normal scores $w_{ij}=\Phi^{-1}\{r_{ij}/(n+1)\}$ have correlation matrix $R_W$, whose entries are mapped to latent correlations $\tilde\rho_{ij}$ by inverting the bridge $h(\rho;\pi_i,\pi_j)=\operatorname{Corr}\{g_i(Z_i),g_j(Z_j)\}$, with $(Z_i,Z_j)$ standard bivariate normal with correlation $\rho$, $g_j(z)=z\,\mathbb{1}\{z>q_j\}+\Phi^{-1}(\pi_j/2)\,\mathbb{1}\{z\le q_j\}$ and $q_j=\Phi^{-1}(\pi_j)$.
+Principal-axis factoring of $\tilde\rho$ gives loadings $\Lambda$ and uniquenesses $\Psi$.
+A replicate draws $Z^{*}=F\Lambda^{\top}+E\Psi^{1/2}$ with standard normal $F$ and $E$, rescales the columns, zeroes the entries $z^{*}_{ij}\le q_j$, ranks each column, and recomputes the scores, $G_K^{*}$ and $\mathrm{Tri}^{*}$.
+The number of programs is $k^{*}=\max(\hat k,k_{\mathrm{ct}})$, with $\hat k$ the eigenvalue-ratio estimate on $\tilde\rho$ \citep{ahn2013} and $k_{\mathrm{ct}}$ the number of cell states with at least one percent of the cells, never chosen from triangle counts.
+The plain and the calibrated estimand are
+%
+\begin{equation}
+\theta_k=\log\mathrm{Tri}-\log E_{\mathrm{N4}_k}[\mathrm{Tri}^{*}],\qquad
+\theta_k^{\mathrm{cal}}=\log\frac{\mathrm{Tri}}{E_{\mathrm{N3b}}[\mathrm{Tri}\mid G_K]}-E_{\mathrm{N4}_k}\Bigl[\log\frac{\mathrm{Tri}^{*}}{E_{\mathrm{N3b}}[\mathrm{Tri}\mid G_K^{*}]}\Bigr];
+\end{equation}
+%
+$\theta^{\mathrm{cal}}_k$ removes each graph's degree sequence before comparing the data with the program world, and $\theta^{M}_k$ is $\theta_k$ with $M$ in place of $\mathrm{Tri}$.
+Both are written with the observed counts; the target of inference is their population version, in which $\log\mathrm{Tri}$ is replaced by $\log E[\mathrm{Tri}]$ (for $\theta^{\mathrm{cal}}_k$, by $\log E\{\mathrm{Tri}/E_{\mathrm{N3b}}[\mathrm{Tri}\mid G_K]\}$) under the distribution of the data and N4$_k$ is fitted to that distribution.
+Because $G_K$ is the thresholded network of a sample of $n$ cells, this target depends on $n$ and $\kappa$; the true values of the simulation are defined in Supplementary Section~\ref{sec:S-motifs}.
+
+\paragraph{Donor jackknife and labels.}
+Cells of one donor are dependent, so the interval is built over donors: each leave-one-donor-out estimate $\hat\theta_{(-d)}$, $d=1,\dots,D$, recomputes the scores, $G_K$, the N3b expectation and the N4 fit (started from the full-data uniquenesses, loadings rotated onto the full-data loadings by a Procrustes rotation), with the same random draws in every fold, and
+%
+\begin{align}
+V&=\max\bigl(V_J-V_{MC}-V^{g}_{MC},\,V_J/2\bigr)+\frac{s_y^{2}}{B_{\mathrm{full}}}+\frac{c_0^{2}}{B_{g,0}},\qquad
+V_J=\frac{D-1}{D}\sum_{d=1}^{D}\bigl(\hat\theta_{(-d)}-\bar\theta\bigr)^{2},\nonumber\\
+(L,U)&=\hat\theta\pm t_{\nu,0.975}\,V^{1/2},\qquad \nu=\lfloor D_{\mathrm{Kish}}\rfloor-1,\qquad D_{\mathrm{Kish}}=1\Big/\sum_{d}w_d^{2},
+\end{align}
+%
+where $\bar\theta$ is the mean of the $D$ fold estimates; $V_{MC}$ and $V^{g}_{MC}$ are the parts of $V_J$ due to the finite numbers of N4 replicates and degree-null graphs per fold, estimated from the replicates and graphs; the floor $V_J/2$ keeps $V$ positive when these estimates absorb most of $V_J$; $s_y^{2}$ is the sample variance of the null term $y_b$ over the $B_{\mathrm{full}}$ N4 replicates $b$ of the full data, with $y_b=\log\{\mathrm{Tri}^{*}_b/E_{\mathrm{N3b}}[\mathrm{Tri}\mid G_{K,b}^{*}]\}$ for $\theta^{\mathrm{cal}}_k$ and $y_b=\mathrm{Tri}^{*}_b/\overline{\mathrm{Tri}^{*}}$ for $\theta_k$ (the delta method for the log of a mean); $c_0^{2}$ is the sample variance, over the $B_{g,0}$ degree-null graphs $g$ of the full data, of $\mathrm{Tri}_g$ divided by its mean over these graphs ($\theta^{\mathrm{cal}}_k$ only; zero for $\theta_k$), so that the last two terms of $V$ are the Monte Carlo variance of the full-data estimate; and $w_d$ is donor $d$'s share of cells.
+Against the margin $\delta=\log\MotifMarginRatio$ the interval is labeled `explained' if $-\delta<L$ and $U<\delta$, `excess' if $L>\delta$, `deficit (null misfit)' if $U<-\delta$, and `inconclusive' otherwise.
+\begin{proposition}\label{prop:motif-labels}
+If $P(L>\theta)\le\alpha/2$ and $P(U<\theta)\le\alpha/2$, then $P(\text{`excess'})\le\alpha/2$ whenever $\theta\le\delta$, $P(\text{`deficit'})\le\alpha/2$ whenever $\theta\ge-\delta$, and $P(\text{`explained'})\le\alpha/2$ whenever $|\theta|\ge\delta$.
+\end{proposition}
+Each label's nominal error is thus \MotifNominalExcessPct\%, for an interval that covers; Section~\ref{sec:sim-motifs} measures both.
+
+\paragraph{Factor-adjusted triangle-closure test.}
+A triangle excess over a program world does not show FFLs, because cascades $u\to w\to v$ and TF pairs with a common target also close triangles; the closure test asks, per triangle, whether the third gene accounts for an edge, in a latent linear-Gaussian structural model with programs,
+%
+\begin{equation}
+x_i=\tilde\Lambda f_i+u_i,\qquad u_i=(I-B^{\top})^{-1}\varepsilon_i,\qquad \varepsilon_i\sim N(0,\Omega),
+\end{equation}
+%
+with $B$ supported on a directed acyclic graph $G^{*}$, $\Omega$ diagonal, and programs $f_i$ independent of $\varepsilon_i$ with any distribution (for example a mixture over cell states).
+With $R^{U}=\tilde\rho-\Lambda\Lambda^{\top}$ the residual latent correlation after the $k^{*}$ fitted programs and $r^{U}_{uv}=R^{U}_{uv}/(R^{U}_{uu}R^{U}_{vv})^{1/2}$,
+%
+\begin{equation}
+r_{uv\mid w}=\frac{r^{U}_{uv}-r^{U}_{uw}r^{U}_{vw}}{\{(1-(r^{U}_{uw})^{2})(1-(r^{U}_{vw})^{2})\}^{1/2}}.
+\end{equation}
+%
+In a triangle $\{u,v,w\}$ each pair is tested given the programs ($r^{U}_{uv}=0$) and given the programs and the third gene ($r_{uv\mid w}=0$), except the TF--TF pair of a two-TF triangle, whose third gene, a non-TF, can only be a common child and would open a collider path; a two-TF triangle has five tests and a three-TF triangle six.
+Each test uses $z=\operatorname{atanh}r$ \citep{fisher1915}, its leave-one-donor-out jackknife standard error and the $t_\nu$ reference; the triangle is `FFL-compatible' if the largest $p$-value of its tests is at most $\alpha$, and `closure-explained' otherwise.
+\begin{proposition}\label{prop:motif-closure}
+In the model above, let the fitted program part be the true one, $\Lambda\Lambda^{\top}=\tilde\Lambda\operatorname{Cov}(f)\tilde\Lambda^{\top}$, on the scale on which $\tilde\rho=\operatorname{Corr}(x)$.
+(a) $r^{U}_{uv}$ and $r_{uv\mid w}$ are the partial correlations of $x_u$ and $x_v$ given $f$ and given $(f,x_w)$.
+(b) If $u$ and $v$ are d-separated in $G^{*}$ by $\emptyset$, or by $\{w\}$, the corresponding partial correlation is zero \citep{spirtes2000}.
+(c) If $\{u,v,w\}$ is an FFL of $G^{*}$, every pair is adjacent in $G^{*}$, and for Lebesgue-almost every $(B,\Omega)$ every tested partial correlation is non-zero \citep{meek1995,spirtes2000}.
+(d) For a fixed triangle and tests of level $\alpha$, the call `FFL-compatible' has level $\alpha$ for the null that at least one tested partial correlation is zero \citep{berger1982}.
+\end{proposition}
+The test is a closure check, not an FFL detector.
+`FFL-compatible' says that every tested partial correlation was found non-zero, so that neither the programs nor the third gene accounts for any edge of the triangle; an FFL implies this (c), but other structures, such as paths through genes outside the triangle or programs that the fit misses, can produce it too.
+`Closure-explained' says only that at least one test did not reject: the data are compatible with an edge carried by the programs or by the third gene, but a non-rejection is no evidence that it is, and at the power seen in the simulations it was the usual outcome for true FFLs (Section~\ref{sec:sim-motifs}).
+In practice the programs are estimated (principal-axis factors can absorb part of $B$), the triangles are selected from $G_K$ on the same cells, whereas (d) holds for a fixed triangle, and the latent scale is reached through a copula approximation of counts, so realized size and power come from the simulation, not from the proposition.

@@ -1,38 +1,71 @@
-\section{Application to Tabula Sapiens}\label{sec:application}
-% Planned content: calibration first.  The primary quantity of every component is the real-data
-% size of the naive and the proposed procedures in placebos where the claimed effect is absent by
-% construction, compared with the size predicted by the formula.  Biological comparisons (curated
-% against matched control pairs) are secondary.  Only sentences licensed by the guards of the
-% prose-numbers script are used; estimates are compared, never call counts between procedures of
-% different power.
+\section{Application: lead-lag along the B cell to plasma cell lineage}\label{sec:application}
+% Numbers: macros of numbers_app.tex (written by assets/app.py from data/sagmb/tables/app_leadlag_*.csv, which
+% sagmb.leadlag.app_example writes from the internal copies of the pseudotime stage and the pinned counts).
 
-\subsection{Cell-state contrasts}\label{sec:app-cond}
-% Real-data size of the naive cell-level tests and of the donor-level procedure in cell-split,
-% run-split (pseudo-states are runs within one block) and donor-split placebos, against the
-% formula.  Secondary: paired effect estimates on the observed and the measurement-corrected scales
-% on a common eligible set (slope with intervals); curated-minus-control contrasts within
-% association-strength strata with TF-by-target pigeonhole intervals; the nested
-% variance-component table ("what is the unit of replication for co-expression?").
+\paragraph{Data and pairs.}
+The example applies the settings fixed by the simulation rules (Section~\ref{sec:sim-leadlag}) to the lineage that the mimics copied: \AppCells{} cells of the Tabula Sapiens immune data \citep{tabula2022,ts2024} (\AppCellsB{} B cells, \AppCellsPlasma{} plasma cells; \AppDonors{} donors, $D_{\mathrm{Kish}}=\AppKish$).
+It is a smaller version of the planned lead-lag application, computed from stored copies of the pseudotime and of the screened counts; Supplementary Section~\ref{sec:S-app} lists its departures from the plan and the planned analyses it leaves out.
+The time axis is the quantile diffusion pseudotime \citep{haghverdi2016} from \AppOrderingGenes{} ordering genes, with \AppHalves{} donor halves that carry their own pseudotime; no evaluated gene entered an ordering.
+The lineage is gap-flagged: its longest stretch of diffusion pseudotime that holds fewer than \AppGapCellShare\% of the cells spans \AppGap{} of the pseudotime range, above the prespecified threshold \AppGapThreshold.
+The pairs are CollecTRI pairs \citep{mullerdott2023} with a listed transcription factor \citep{lambert2018} whose two genes pass the evaluability screen on the lineage's cells (detection in at least $\AppDetection$ of the cells, $R^2_t\ge\AppRtwoMin$): \AppPairs{} pairs of \AppPairsTFs{} factors and \AppPairsTargets{} targets (Table~\ref{tab:tabS_app_pairsets}).
+The prespecified set also requires both genes in the dataset's gene universe, a list not among the copied inputs, and the example does not apply it.
+After the detection step the rebuilt primary set has \AppPairsDesignDiff{} pair fewer than the committed design count, a difference that the omitted filter does not explain, since omitting a filter can only add pairs; the rebuilt set at detection $\AppDetectionLow$ has \AppPairsDesignDiffDetLow{} pairs more than its design count, and that of the monocyte to macrophage lineage \AppPairsDesignDiffMono{} more.
+The window is $\Lambda=\AppWindow$ ($\AppWindowSmall$ and $\AppWindowLarge$ as robustness variants), per-pair calls are allowed, and $\theta_S$ is tested for the \AppTestedHalvesS{} pairs whose factor curve is not monotone.
 
-\subsection{Lead-lag along pseudotime}\label{sec:app-leadlag}
-% Lineages: B cell to plasma cell; classical monocyte to intermediate monocyte to macrophage
-% (restricted to tissues containing every stage, or the tissue confound stated).  Real-data size
-% of the shuffle-null pipeline and of the proposed procedures on placebo orderings (random
-% projections and the library-size rank).  Secondary: the decoy-TF difference-in-differences per
-% lineage; plasmode spike-ins from an ordering independent of the analysis pseudotime, giving the
-% minimal detectable delay as a lower bound; the fraction of monotone pairs.
+\paragraph{What was computed.}
+For every pair we estimated $\theta_P$, and for the \AppTestedHalvesS{} pairs with a landmark factor also $\theta_S$, on donor-adjusted curves ($h=\AppBandwidth$), took the half-sample variance~\eqref{eq:leadlag-halves} with the reference $t_{\AppDf}$, and called pairs by the Benjamini--Hochberg procedure at level $\AppQ$ \citep{benjamini1995}.
+Below, a rejection at $p\le\AppAlphaLevel$ is a per-pair test without multiplicity adjustment, and a call is a Benjamini--Hochberg call.
+The naive procedures of Section~\ref{sec:methods-leadlag} ran on the same pairs.
+Their behavior without lead-lag structure was measured along \AppTwoGroupDraws{} two-group placebo orderings (B cells first, plasma cells after, each group in random order), along which every pair of expected curves is close to an affine image (Proposition~\ref{prop:leadlag-symmetry}(iii)), and along \AppProjDraws{} random projections of the ordering genes, which have no temporal meaning but correlate with the pseudotime (median $|\rho|=\AppProjRho$).
+The matched global test~\eqref{eq:leadlag-did} used three controls per target and three decoys per factor, $B=\AppGlobalB$ permutations and the pigeonhole interval \citep{owen2007} with \AppGlobalBBoot{} bootstrap draws.
+The controls and decoys were drawn from one-gene quantities only (detection, mean expression, $R^2_t$, monotonicity class and half-rise position), but in the run of the example itself, not once before any analysis as the plan prescribes.
 
-\subsection{Motifs}\label{sec:app-motifs}
-% Real-data size of the graph nulls and of the factor-model null on the factor-model placebo; the
-% label of the immune network at the prespecified number of programs, with the curve over the
-% number of programs; the closure test on the immune network; the legacy counting identities as a
-% worked example.  The reference-precision curve is in the supplement.
+\paragraph{Naive against calibrated procedures.}
+On the real ordering the legacy pipeline, the LEAP-style statistic, the zero-cross-phase surrogate and the cell bootstrap reported many lead-lag relations, the circular shift and the cell-level shuffle few (Table~\ref{tab:app-naive-calibrated}, Figure~\ref{fig:app-leadlag}a).
+The legacy pipeline found ``the factor leads'' at $p\le\AppAlphaLevel$ for \AppRateLegacy\% of the pairs and called \AppBHLegacy{} at false-discovery rate $\AppQ$ (\AppBHLegacyConsistent{} of them also with the peak of the signed cross-correlation at a positive lag, a further rule of the original pipeline); the LEAP-style statistic called \AppBHLeap, the zero-cross-phase surrogate \AppBHPhase{} of either sign, the circular shift \AppBHShift, and the cell bootstrap excluded zero for \AppRateBoot\% of the pairs.
+These rates do not measure order: along the two-group placebos, where the expected asymmetry is close to zero by construction (mean absolute value \AppTwoGroupThetaExpected), the legacy pipeline reported a lead for \AppTwoGroupLegacy\% of the pairs (\AppTwoGroupLegacyLo--\AppTwoGroupLegacyHi\%, \AppTwoGroupLegacyLabel) and the LEAP-style statistic, computed on the first \AppTwoGroupLeapDraws{} of these orderings only, for \AppTwoGroupLeap\%; along the random projections the legacy pipeline reported one for \AppProjLegacy\% (along the pseudotime: \AppRateLegacy\%).
+The cell-level shuffle gave $p\le\AppAlphaLevel$ for \AppRateShuffle\% of the pairs, as Proposition~\ref{prop:leadlag-shuffle}b predicts for related curves.
+The donor half-sample interval excluded zero for \AppRateHalves\% of the pairs ($\theta_S$: \AppRateHalvesS\% of the landmark pairs), yet no pair was called, for $\theta_P$ or $\theta_S$: with $\AppDf$ degrees of freedom the smallest $p$-value, \AppPMinHalves, stayed above the first Benjamini--Hochberg threshold, \AppBHFirst.
+Over the three windows, the two other bandwidths and unadjusted curves the primary pairs gave \AppCallsPrimaryAll{} calls; of the other pair sets only the TRRUST pairs gave any, at $\Lambda=\AppWindowLarge$ (at most \AppCallsOtherMax).
+Along the two-group placebos the test of the expected placebo asymmetry gave $p\le\AppAlphaLevel$ for \AppTwoGroupHalves\% of the pairs (\AppTwoGroupHalvesLo--\AppTwoGroupHalvesHi\%, \AppTwoGroupHalvesLabel).
+An interval without zero states that the asymmetry along the ordering is not zero, which holds also along orderings without temporal meaning (\AppProjHalves\% of the pairs along the random projections); it is not a delay.
+Three transcription factors of the plasma-cell program \citep{nutt2015}, IRF4, PRDM1 and XBP1, have monotone curves, along which order is not identified (Proposition~\ref{prop:leadlag-monotone});
+IRF4--PRDM1 gave $\hat\theta_P=\AppNamedIrfPrdm$ $[\AppNamedIrfPrdmLo,\AppNamedIrfPrdmHi]$ and PRDM1--XBP1 $\AppNamedPrdmXbp$ $[\AppNamedPrdmXbpLo,\AppNamedPrdmXbpHi]$, both undetermined (Table~\ref{tab:tabS_app_named}).
+These labels carry no information specific to the two pairs, since every pair of the lineage is undetermined; they match the plan's expectation for these pairs, which it stated as a hypothesis about the low cell density in the sparse stretch of the pseudotime, not as a test.
 
-\subsection{Association among edge properties}\label{sec:app-assoc}
-% Main text: simulation only.  The application is reported in the supplement only if the
-% outcome-blind gate (reliability and design-effect pilot plus power) passes; otherwise the
-% supplement reports the sample size and reliability that an application would need.
+\paragraph{The global test.}
+At $\Lambda=\AppWindow$ the matched test rejects its null (Table~\ref{tab:tabS_app_m10}, Figure~\ref{fig:app-leadlag}b): $T=\AppGlobalT$ over $J=\AppGlobalJ$ pairs, \LeadConfPct\% interval $[\AppGlobalTLo,\AppGlobalTHi]$, \AppGlobalP; Holm's adjustment \citep{holm1979} over this lineage and the monocyte to macrophage lineage ($T=\AppMonoT$, \AppMonoP) gives \AppGlobalPHolm.
+The sign is negative: relative to their controls, curated targets agree better with their factor shifted earlier than later; in the descriptive decomposition the difference runs through the factors ($\Theta_{\mathrm{TF}}=\AppGlobalThetaTF$, interval $[\AppGlobalThetaTFLo,\AppGlobalThetaTFHi]$) rather than the decoys ($\Theta_{\mathrm{decoy}}=\AppGlobalThetaDecoy$).
+The rejection holds at $\Lambda=\AppWindowSmall$ (Holm-adjusted \AppGlobalPHolmWSmall), at the bandwidths $h=\AppBandwidthSmall$ (Holm-adjusted \AppGlobalPHolmHSmall) and $h=\AppBandwidthLarge$ (Holm-adjusted \AppGlobalPHolmHLarge), and for the pairs of the screen at detection $\AppDetectionLow$ (\AppGlobalPDetLow).
+It does not hold at $\Lambda=\AppWindowLarge$ ($T=\AppGlobalTWLarge$, \AppGlobalPWLarge, Holm-adjusted \AppGlobalPHolmWLarge), so the prespecified robustness label is ``\AppRobustLabel''.
+Nor does it hold with controls matched also on the time of their half-rise, a sensitivity that by the plan changes no label and that removes a small timing imbalance between targets and controls (standardized difference \AppBalanceQ{} before, \AppBalanceQHalfrise{} after): $T=\AppGlobalTHalfrise$ (\AppGlobalPHalfrise).
+The DoRothEA~A/B and TRRUST pairs gave \AppGlobalPDorothea{} and \AppGlobalPTrrust.
+The non-rejections are losses of significance, not evidence that the global asymmetry is zero: the primary $T$ lies inside the interval at $\Lambda=\AppWindowLarge$, $[\AppGlobalTLoWLarge,\AppGlobalTHiWLarge]$, and inside that with half-rise-matched controls, $[\AppGlobalTLoHalfrise,\AppGlobalTHiHalfrise]$.
+In the simulation the test rejects in \AppSimLate\% of datasets whose targets are late-rising genes that follow no factor (\LeadConfPct\% interval \AppSimLateLo--\AppSimLateHi\%, entirely above the upper end \AppBradleyHi\% of Bradley's band) at $\Lambda=\AppWindow$ and in \AppSimLateLarge\% at $\Lambda=\AppWindowLarge$, so the rejection is not shown to exceed what the test's excess rejections produce, and we do not read it as evidence that factors precede or follow their targets.
+The data do not resemble that simulated null in every respect: there the negative $T$ came from the decoys (mean $\Theta_{\mathrm{TF}}=\AppSimLateThetaTF$, $\Theta_{\mathrm{decoy}}=\AppSimLateThetaDecoy$), here it comes from the factors, and here the curated targets rise slightly earlier than their controls (mean half-rise position \AppBalanceQTargets{} against \AppBalanceQControls).
+Nor does the loss at the wider window single out such a confound, because under true delays the simulated power was also lower there (at a delay of \AppSimDelayTwo{} of the time axis, \AppSimPowerGlobalTwo\% at $\Lambda=\AppWindow$ and \AppSimPowerGlobalTwoLarge\% at $\Lambda=\AppWindowLarge$).
+The example therefore cannot separate an effect of the targets' timing from a weak order of factors and targets.
+Along the two-group placebos the test had $p\le\AppAlphaLevel$ in \AppTwoGroupGlobalRej{} of the \AppTwoGroupDraws{} stored orderings and in \AppTwoGroupGlobalAllRej{} of \AppTwoGroupGlobalAllDraws{} orderings in all (\AppTwoGroupGlobalAll\%; \LeadConfPct\% interval \AppTwoGroupGlobalAllLo--\AppTwoGroupGlobalAllHi\%, \AppTwoGroupGlobalAllLabel); on the \AppBCDraws{} orderings beyond the stored ones the test used Besag--Clifford sequential stopping ($h=\AppBCh$, at most \AppBCBmax{} permutations) in place of $B=\AppGlobalB$, which the plan allows only when a timing projection, recorded before the draws, exceeds the approved budget; no such projection was recorded.
+The plan fixes the wording of each outcome of the example in sentence templates; the reading of the rejection above follows its template for this outcome, and the other outcomes are worded without the templates.
 
-\subsection{Lung: the few-donor bound}\label{sec:app-lung}
-% Descriptive only: why an exact donor-level test cannot reach the usual significance level with
-% the available donors.
+\paragraph{Limitations.}
+The example is one lineage with an estimated pseudotime, where the simulation found the per-pair procedure valid but weak: in the mimic of this lineage at its full size, its interval excluded zero (unadjusted, at the nominal \AppAlpha\% level) for \AppSimPowerLo--\AppSimPowerHi\% of the pairs whose target follows a peaked factor with a fixed delay (\AppSimPowerR{} datasets per delay, with only \AppSimPowerTestsLo{} to \AppSimPowerTestsHi{} decided tests), against \AppSimPowerTrueLo--\AppSimPowerTrueHi\% with the true time at a quarter of the size.
+The absence of calls is no evidence against an order.
+In \AppMonotoneTFShare\% of the pairs the factor curve is monotone and a delay is not identified without restricting the link.
+The curves describe co-expression along an ordering of snapshot cells: a nonzero asymmetry fits a response of the target, a common driver or differences in mRNA turnover alike, and CollecTRI is a benchmark, not the truth for these cells.
+Not run, among others: the in-sample pseudotime of the robustness set (its genes are not among the copied counts), spike-ins of known delays into real counts, the comparison of the size formula with the placebo rates, the remaining curve-level, ordering-level and pair-set sensitivities, the secondary estimands, and the pooled global statistic over the two lineages; the monocyte to macrophage lineage enters only through its global test.
+Supplementary Section~\ref{sec:S-app} lists every planned analysis that the example leaves out.
+
+\input{tables/tab_app_naive_calibrated}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_app_leadlag}
+\caption{Lead-lag along the B cell to plasma cell lineage, lag window \AppWindow.
+(a)~Percentage of the \AppPairs{} curated pairs with an unadjusted $p\le\AppAlphaLevel$ for each procedure ($\theta_S$: the \AppTestedHalvesS{} pairs with a landmark factor; cell bootstrap: an interval without zero) along the real pseudotime (filled circles), pooled over the \AppTwoGroupDraws{} stored two-group placebo orderings (open squares; the LEAP-style statistic over the first \AppTwoGroupLeapDraws) and over the \AppProjDraws{} random-projection orderings (triangles); dotted line, the nominal \AppAlpha\%.
+On the two-group orderings the donor half-samples test the expected placebo asymmetry, every other procedure zero.
+(b)~Matched global test: $T$ with its \LeadConfPct\% pigeonhole interval for the primary analysis, the robustness variants (window $\Lambda$, bandwidth $h$), controls matched also on half-rise, and the DoRothEA and TRRUST pairs (filled marker: $p\le\AppAlphaLevel$; the interval resamples genes and the test permutes targets with their controls, so at $h=\AppBandwidthSmall$ the interval contains zero although $p\le\AppAlphaLevel$); bottom row, $T$ along the \AppTwoGroupGlobalAllDraws{} two-group placebo orderings, \AppBCDraws{} of them with Besag--Clifford stopping.
+The legacy pipeline and the LEAP-style statistic reject above the nominal level also along orderings without lead-lag structure, and the donor half-samples call no pair.
+The global test rejects at the primary and the narrower window and at both other bandwidths, but not at $\Lambda=\AppWindowLarge$ or with timing-matched controls; since in the simulation it rejects in \AppSimLate\% of datasets with late-gene targets at $\Lambda=\AppWindow$, its rejection is not shown to exceed what these excess rejections produce.}
+\label{fig:app-leadlag}
+\end{figure}

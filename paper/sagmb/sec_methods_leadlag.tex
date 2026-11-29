@@ -1,0 +1,113 @@
+\subsection{Lead-lag along pseudotime}\label{sec:methods-leadlag}
+% Numbers: macros of numbers_leadlag.tex (written by assets/leadlag.py); proofs in app_proofs_leadlag.tex.
+
+\paragraph{What the pseudotime shuffle tests.}
+A common analysis orders the cells of a lineage by an estimated pseudotime \citep{trapnell2014,haghverdi2016}, smooths a transcription factor $X$ and a target $Y$ along it, measures how their lagged cross-correlation leans to one side, and takes a $p$-value from shuffling the ordering \citep[compare][]{specht2017}.
+The shuffle tests whether expression is unrelated to the ordering (Proposition~\ref{prop:leadlag-shuffle}), which is false for any two genes that change along the lineage, whichever changes first; against the null of no asymmetry it can err in either direction.
+We therefore define an estimand of the two expected curves and take its uncertainty from the donors.
+
+\paragraph{Estimand.}
+Let $u_i=(\mathrm{rank}_i-1/2)/n$ be the quantile pseudotime of cell $i$, $\ell_i$ its library size, $d(i)$ its donor and $c_{Xi}$ the count of gene $X$ in it.
+The curve $m_X$ is a local-linear Gaussian-kernel smooth with donor effects fitted by backfitting,
+%
+\begin{equation}\label{eq:leadlag-curve}
+x_i=\log\bigl(1+10^4\,c_{Xi}/\ell_i\bigr)=m_X(u_i)+\alpha_{X,d(i)}+\varepsilon_i,\qquad \textstyle\sum_d n_d\,\alpha_{X,d}=0,
+\end{equation}
+%
+with bandwidth $h=\LeadBandwidth$ on \LeadBins{} bins of $u$; empty bins get weight zero, never zeros.
+The pseudotime is a diffusion pseudotime \citep{haghverdi2016,wolf2018} computed from a random half of the genes, and only the other genes are evaluated, so that no evaluated gene shapes its own time axis \citep[compare][]{neufeld2024}.
+For a lag window $\Lambda$,
+%
+\begin{gather}
+u_g=\frac{\Lambda}{2}+(1-\Lambda)\,\frac{g-1}{100}\quad(g=1,\dots,101),\qquad \mathcal{T}_\Lambda=\{-\Lambda,-\Lambda+0.01,\dots,\Lambda\},\nonumber\\
+\rho_P(\tau)=\operatorname{cor}_g\bigl\{m_X(u_g-\tau/2),\,m_Y(u_g+\tau/2)\bigr\},\qquad
+\theta_P=s\,\Bigl\{\frac{1}{n_+}\sum_{\tau\in\mathcal{T}_\Lambda,\,\tau>0}\rho_P(\tau)-\frac{1}{n_+}\sum_{\tau\in\mathcal{T}_\Lambda,\,\tau<0}\rho_P(\tau)\Bigr\},\label{eq:leadlag-theta}
+\end{gather}
+%
+with $n_+$ the number of positive lags and $s=\operatorname{sign}\rho_P(0)$ ($s=1$ at zero), kept on every resample.
+A positive $\theta_P$ means that the curve of $Y$ agrees better with that of $X$ shifted later than shifted earlier; $\theta_S$ uses the Spearman correlation.
+The estimand is $\theta_P$ of the expected curves of the two genes as functions of the quantile time of the lineage; in the simulations its true value is computed on the latent quantile time (Supplementary Section~\ref{sec:S-leadlag}).
+With an estimated pseudotime the estimator targets the asymmetry of the expected curves along that estimated ordering, which equals the latent-time $\theta_P$ only when the ordering recovers the order of the cells; this quantity depends on the pseudotime method and is not computed in this paper.
+The window is $\Lambda=\LeadWindowPrimary$, kept by a simulation rule against $\LeadWindowSmall$ and $\LeadWindowLarge$ (Section~\ref{sec:sim-leadlag}); $\theta_S$ is estimated for landmark factors, whose curve is not monotone (isotonic $R^2$ below \LeadMonotoneRtwo), and tested only where a second simulation rule allows it.
+
+\begin{proposition}[Symmetries]\label{prop:leadlag-symmetry}
+For curves with non-zero variance on the grid: (i) exchanging $X$ and $Y$ changes the sign of $\theta_P$ and $\theta_S$; (ii) so does reversing time, $m(u)\mapsto m(1-u)$; (iii) $\theta_P=0$ if $m_Y=a+b\,m_X$ with $b\neq0$; (iv) $\theta_S=0$ if $m_Y=f(m_X)$ with $f$ strictly increasing.
+\end{proposition}
+
+\noindent So $\theta=0$ is the null of no asymmetry, an instantaneous affine link satisfies it, and a reversed pseudotime is not a null ordering.
+
+\paragraph{Per-pair inference.}
+Balanced donor halves are drawn in complementary pairs (\LeadHalvesApp{} halves in an application, \LeadHalvesSim{} in the simulation); each half re-estimates the whole pseudotime, then the curves and $\theta_h$ with the full-data orientation.
+With $D$ donors of $n_d$ cells, $D_h$ donors in half $h$ and $S'$ halves on which $\theta_h$ is defined,
+%
+\begin{equation}\label{eq:leadlag-halves}
+V=\frac{1}{S'}\sum_h\frac{D_h}{D-D_h}\,(\theta_h-\bar\theta)^2,\qquad
+\hat\theta_P\pm t_{\nu,\,0.975}\sqrt{V},\qquad \nu=D_{\mathrm{Kish}}-1,\quad D_{\mathrm{Kish}}=\frac{(\sum_d n_d)^2}{\sum_d n_d^2},
+\end{equation}
+%
+and a pair with $S'<\LeadEstimableShare\,S$ is not estimable.
+For a mean of donor values the factor makes $V$ the delete-half jackknife variance (Appendix~\ref{app:proofs-leadlag}), and the halves' own orderings put the variability of the pseudotime into $V$, which a cell bootstrap with a fixed ordering omits \citep{campbell2016,song2021}.
+The simulation compares the Kish count \citep{kish1965} with $t_{D-1}$, a Satterthwaite-type count \citep{satterthwaite1946} and the normal.
+Calls use the Benjamini--Hochberg procedure at level \LeadQBH{} within a lineage \citep{benjamini1995}.
+A call states that $\theta_P\neq0$, not that $X$ changes before $Y$ (Proposition~\ref{prop:leadlag-monotone}) and not that $X$ acts on $Y$.
+A lineage with fewer than \LeadMinDonors{} donors that have at least \LeadMinTertileCells{} cells in every pseudotime tertile gets cell halves and no calls.
+
+\paragraph{The matched global test.}
+Whether curated targets follow their factors more than comparable genes do concerns a set of pairs.
+Each target $g$ forms a set $M_g$ with $m_g\le\LeadControls$ controls, and each factor $a$ has $r_a\le\LeadDecoys$ decoys $d_{a\rho}$: non-factor genes outside the factors' reference targets, matched on detection, mean, temporal $R^2$ and monotonicity class (decoys also on the time of their half-rise).
+Over the $J$ evaluable pairs $(a_j,g_j)$,
+%
+\begin{equation}\label{eq:leadlag-did}
+D(a,k)=\theta_P(a,k)-\frac{1}{r_a}\sum_{\rho=1}^{r_a}\theta_P(d_{a\rho},k),\qquad
+T=\frac{1}{J}\sum_{j=1}^{J}\Bigl\{D(a_j,g_j)-\frac{1}{m_{g_j}}\sum_{k\in M_{g_j}\setminus\{g_j\}}D(a_j,k)\Bigr\},
+\end{equation}
+%
+a difference in differences: factor against decoys, target against controls.
+Its target $T_0$ is $T$ with every $\theta_P$ computed from the expected curves of its pair.
+The null $H_{\mathrm{exch}}$ is that, given the pseudotime, the matched sets and the decoys, the joint law of all $D$ values is unchanged when the target role in every $M_g$ is moved, simultaneously for all targets, to another member of the set; because a gene can be a control of several targets, this joint statement is stronger than the exchangeability of each target with its own controls.
+Each of $B=\LeadPermB$ draws lets one member of every $M_g$, chosen independently, play the target, and $p=\{1+\#(|T^*_b|\ge|T|)\}/(B+1)$ \citep{phipson2010}; the permutation mean of $T^*$ is zero and the test is exact for $H_{\mathrm{exch}}$ (Appendix~\ref{app:proofs-leadlag}).
+In the simulation the test stops at the \LeadSimStopH{}th exceedance, with at most \LeadSimPermBMax{} draws \citep{besag1991}; the global tests of the two lineages of Section~\ref{sec:data} form a family with the Holm correction \citep{holm1979}.
+An interval for $T_0$ comes from the two-way pigeonhole bootstrap over factors and targets \citep{owen2007}.
+$H_{\mathrm{exch}}$ is not the null of no lead-lag: when the targets are late genes that follow no factor, $T_0$ is not zero, and in the simulation the test's rejection rate was \LeadGlobalLate\% in such datasets at $\Lambda=\LeadWindowPrimary$ and \LeadGlobalLateLarge\% at $\Lambda=\LeadWindowLarge$; a likely cause is that decoys matched on one-gene summaries, half-rise time included, do not reproduce the factors' timing relative to late targets.
+
+\paragraph{Methods compared.}
+The legacy pipeline (\LeadLegacyBins{} equal-width bins of the rescaled pseudotime with empty bins set to zero, Spearman cross-correlations at lags of up to \LeadLegacyLags{} bins signed by the reference sign, a cell shuffle and a one-sided test of ``the factor leads''); the same pipeline on a velocity proxy, the central difference of the bin means after a Gaussian smooth of \LeadVelocitySigma{} bins (simulation only); a LEAP-style maximum lagged correlation with permuted target values, one-sided for the factor leading \citep{specht2017}; $\theta_P$ against surrogate curves with the same amplitude spectra \citep{theiler1992}, from circular shifts, IAAFT \citep{schreiber1996} and zero cross-phase; $\theta_P$ with a Poisson cell bootstrap and the pseudotime fixed; and $\theta_P$ with a cell shuffle.
+Granger-type methods \citep{qiu2020,deshpande2022} were not run.
+
+\paragraph{Theory.}
+Proofs are in Appendix~\ref{app:proofs-leadlag}.
+
+\begin{proposition}[What the shuffle tests]\label{prop:leadlag-shuffle}
+Let a statistic $T$ depend on the ordering $u$, donor labels $d$ and expression $z$ of the cells, and let the shuffle draw $T(\pi u,d,z)$ for uniform permutations $\pi$.
+(a) If $u$ is exchangeable and independent of $(d,z)$, the shuffle $p$-value satisfies $\Pr(p\le\alpha)\le\alpha$; for a statistic that does not use the donor labels (curves without donor adjustment), independence of $u$ and $z$ suffices.
+(b) If $\hat\theta_P$ is approximately $N(\mu,V_{\mathrm{tot}})$ and the shuffle draws approximately $N(0,V_{\mathrm{null}})$, the two-sided shuffle test at level $\alpha$ rejects with probability
+%
+\begin{equation}\label{eq:leadlag-size}
+\Phi\Bigl(\frac{\mu-z\sqrt{V_{\mathrm{null}}}}{\sqrt{V_{\mathrm{tot}}}}\Bigr)+\Phi\Bigl(\frac{-\mu-z\sqrt{V_{\mathrm{null}}}}{\sqrt{V_{\mathrm{tot}}}}\Bigr),\qquad z=z_{1-\alpha/2},
+\end{equation}
+%
+which is $2\Phi(-z/\sqrt{\mathrm{DE}})$, $\mathrm{DE}=V_{\mathrm{tot}}/V_{\mathrm{null}}$, at $\mu=0$.
+(c) If the two curves on the grid are independent stationary series with autocorrelation functions $R_X$ and $R_Y$, the cross-product form of $\theta_P/s$ has variance
+%
+\begin{equation}\label{eq:leadlag-bartlett}
+V_{\mathrm{shape}}=\frac{1}{G}\sum_{k=-(G-1)}^{G-1}\Bigl(1-\frac{|k|}{G}\Bigr)\sum_{\tau,\tau'\in\mathcal{T}_\Lambda}c_\tau c_{\tau'}\,R_X\Bigl(k\Delta-\frac{\tau-\tau'}{2}\Bigr)R_Y\Bigl(k\Delta+\frac{\tau-\tau'}{2}\Bigr),
+\end{equation}
+%
+\begin{equation}
+G=101,\qquad \Delta=\frac{1-\Lambda}{G-1},\qquad c_\tau=\frac{\operatorname{sign}\tau}{n_+}.
+\end{equation}
+%
+\end{proposition}
+
+\noindent By (b) the shuffle is anti-conservative against $\mu=0$ when $\mathrm{DE}>1$ and conservative when $\mathrm{DE}<1$.
+For unrelated curves $\mathrm{DE}\approx V_{\mathrm{shape}}/V^*_{\mathrm{shape}}$, $V^*_{\mathrm{shape}}$ taken from shuffled curves (smoothed noise), an approximation that inherits that of part (c); it moves with bandwidth, window and the curves' correlation length \citep[compare][]{yule1926} and averages one for flat genes.
+For an affine link $V_{\mathrm{tot}}$ is small: the shuffle is conservative and weak.
+Part (c) treats the grid as part of a long stationary series \citep{bartlett1946}, which smooth curves on a fixed interval are not.
+
+\begin{proposition}[Delay and monotone profiles]\label{prop:leadlag-monotone}
+Let $m_Y(u)=f\{m_X(u-\delta)\}$ with $f$ strictly increasing.
+(a) If $m_X$ is continuous and strictly monotone on an interval containing every argument used, then for every $\delta'$ there is a strictly increasing $f'$ with $m_Y(u)=f'\{m_X(u-\delta')\}$: delayed and instantaneous monotone links give the same curves, and $\delta$ is not identified unless $f$ is restricted; moreover $\theta_S=0$ for every $\delta$.
+(b) If $m_X$ has a unique interior maximum at $u_0$ (a landmark), $m_Y$ has its unique maximum at $u_0+\delta$, so $\delta$ is identified, and $\rho_S(\delta)=1$ when $\delta\in\mathcal{T}_\Lambda$.
+\end{proposition}
+
+\noindent Curve statistics see only the two expected curves, and an upstream signal that acts on $X$ at once and on $Y$ after $\delta$ gives the same curves; snapshots cannot separate a response from a common driver \citep{weinreb2018}.

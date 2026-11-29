@@ -1,0 +1,72 @@
+\section{Cell-state contrasts: simulation design and full results}\label{sec:S-cond}
+% Numbers: numbers_cond.tex; tables: tables/tabS_cond_*.tex; all written by paper/sagmb/assets/cond.py.
+
+This section gives the design of the cell-state simulations (Section~\ref{sec:sim-cond}) in full and the complete summary tables.
+Every number comes from the committed tables \texttt{data/sagmb/tables/sim\_cond\_*.csv}.
+
+\subsection{Generator}
+Each design cell simulates one TF--target pair per replicate unless a scenario says otherwise, in $K=\CondK$ states.
+Each state is observed in exactly $J$ donors drawn without replacement from a pool of $\lceil J/\CondPoolFrac\rceil$ donors, so a donor holds about three states, and each donor-state has one unit (one tissue, one label block, one sequencing run) unless the run arm adds runs.
+A unit has $n=\min\{\CondBlockCap,\max(\CondBlockMin,\mathrm{round}(\bar n L))\}$ cells with $\log L\sim N(0,\CondUnitSD^2)$.
+The depth of cell $i$ of donor $j$ is $\log s_i=\log S+\eta_j+N(0,\sigma_{\mathrm{lib}}^2)$ with $\eta_j\sim N(0,\sigma_\eta^2)$; $S$ is the median over the immune analysis states of the state median library size over non-dominant genes (\CondDepth), and $\sigma_{\mathrm{lib}}$ and $\sigma_\eta$ are the medians over these states of the within-block and between-donor standard deviations of log library size.
+The latent log rates are $\log\lambda_{ig}=m_{gk}+\alpha_{jg}+\sigma_g\epsilon_{ig}$ with $\alpha_{jg}\sim N(0,\CondAlphaSD^2)$ and $(\epsilon_{ia},\epsilon_{ib})$ bivariate standard normal with correlation $\rho_{jk}=\tanh\{\operatorname{atanh}(\rho_k)+b_j+u_{jk}\}$, where $b_j$ (shared by the states of a donor) and $u_{jk}$ each have variance $\tau_{\mathrm{lat}}^2/2$.
+Counts are $Y_{ig}\sim\mathrm{Poisson}(s_i\lambda_{ig})$, and the rest of the library is $\mathrm{Poisson}(s_i)$.
+
+Before any cell runs, $\sigma_g$ and $m_g$ of the TF and of the target are solved (\CondGHNodes-node Gauss--Hermite quadrature, bisection for $\sigma_g$ in $[\CondSigmaLo,\CondSigmaHi]$) so that the detection probability and the pooled within-unit reliability $R_g$ of Proposition~\ref{prop:cond-att} equal targets taken from the immune data: the medians over the \CondEdgeStates\ eligible edge-states of the TF's and the target's detection (\CondDetTF, \CondDetTarget) and reliability (\CondRelTF, \CondRelTarget).
+The low and high detection pairs are the \CondLowPctile{}th and \CondHighPctile{}th percentiles of the same distributions (\CondDetLowTF\ and \CondDetLowTarget; \CondDetHighTF\ and \CondDetHighTarget).
+These are one-gene and design quantities; no statistic of two genes of the data enters any simulation.
+The heterogeneity $\tau$ of a cell is the between-donor standard deviation of the scale-O $z$ of a large unit, and $\tau_{\mathrm{lat}}$ is solved by bisection on common random numbers so that it is reached.
+A unit in which a gene fails the block detection rule of the application is redrawn (at most \CondRedrawMax\ times).
+
+The true state means and contrasts of a cell are computed on every scale before its replicates run: on scale L in closed form where Proposition~\ref{prop:cond-att} applies, otherwise by Monte Carlo with one \CondTruthCells-cell unit per donor on common random numbers shared by all states, starting with \CondTruthDonors\ donors and doubling (up to \CondTruthDonorsMax) until the Monte Carlo standard error of every contrast is at most \CondTruthSE.
+Effect sizes stated on scale O are reached by bisection on the latent effect.
+A target above the largest reachable scale-O contrast (the attenuation ceiling: \CondCeilLow, \CondCeilMedian\ and \CondCeilHigh\ at the low, median and high detection pairs, for a latent correlation moved to its bound) is recorded as unreachable and not run; this applied to \CondUnreachable\ power cells.
+
+\subsection{Scenarios and methods}
+Table~\ref{tab:S-cond-scenarios} lists the scenario families, design cells and replicates, and Table~\ref{tab:S-cond-methods} the methods.
+Every method of a cell is applied to the same replicates.
+Rates count the decided replicates; for the donor-level test a contrast with $\nu<\CondDfMin$ is not testable and is left out of numerator and denominator, and the testable share is reported.
+Calibration labels use the criterion of \citet{bradley1978} on the Monte Carlo interval of a size and the band from \CondCovBandLo\% to \CondCovBandHi\% for a coverage; rows with fewer replicates than the rule needs read `not resolved'.
+Where a scenario changes the estimand on the observed scale (a latent null with marginal differences, the plasmode, mixtures, cluster-then-test), a rejection rate against zero is a rate of true observed-scale differences, reported next to the true contrast, and never a size.
+
+The plasmode takes \CondPlasProfiles\ profile pairs drawn uniformly from the eligible pairs of the immune data at $J_{\min}=\CondJmin$; replicate $r$ uses profile $r$ modulo \CondPlasProfiles.
+A profile keeps the real eligible edge-states, donors, tissues, label blocks, sequencing runs and per-cell libraries; marginals are solved per gene and state from the profile genes' real detection and reliability, and only the counts are simulated.
+Its true contrasts are computed per label block of a real donor of each state, with that block's libraries, and combined with the weights of the analysis; with truth units that pool the libraries of all blocks of a state the pooled non-coverage would read \CondPlasNoncovLiteral\% instead of \CondPlasNoncov\%.
+This choice of truth units departs from the plan, which computed the truths from one pooled unit per donor and state; the change was made before any plasmode replicate ran and is recorded as a deviation (Section~\ref{sec:S-deviations}).
+
+The application-scale multiplicity study uses the real incidence of the \CondEdges\ eligible pairs (\CondEdgeStates\ edge-states): every pair, its eligible states, donors, units and block sizes.
+Unit values are simulated at summary level, with errors that share a component of share \CondDepShare\ between pairs of a common TF or target and heterogeneity $\tau=\CondTauSFour$, and the stage-two input variances are drawn around the jackknife variance calibrated in the variance study.
+The dependence share is an assumption.
+
+\subsection{Rules for an application}
+Tables~\ref{tab:S-cond-jmin}, \ref{tab:S-cond-lscale} and \ref{tab:S-cond-fdrrule} give every cell that the three prespecified rules read.
+At $J=\CondPowJFour$ almost no contrast reaches $\nu\geq\CondDfMin$ (at most \CondJfourTestableMax\% testable), so that rung reads the CR2 $t$ below the floor of the application; when this rung passes, the rule sets $J_{\min}=\CondJmin$, the next simulated value.
+
+\subsection{Tables}
+Strict null: Tables~\ref{tab:S-cond-null}, \ref{tab:S-cond-null-comp} and \ref{tab:S-cond-formula}; variance calibration: Table~\ref{tab:S-cond-dvar}; latent null with marginal differences: Table~\ref{tab:S-cond-latent}; mixture, compositional, run and misspecification arms: Table~\ref{tab:S-cond-arms}; sub-state mixture: Table~\ref{tab:S-cond-substate}; power: Table~\ref{tab:S-cond-power}; multiplicity: Tables~\ref{tab:S-cond-multiedge} and \ref{tab:S-cond-mult}; plasmode: Table~\ref{tab:S-cond-plasmode}; cluster-then-test: Table~\ref{tab:S-cond-cluster}.
+
+Four results of these tables qualify the main text.
+In the run and compositional arms the donor-level test kept its size (\CondRunDonorMin--\CondRunDonorMax\% and \CondCompDonorMin--\CondCompDonorMax\%) while the within-state cell-level test reached \CondRunWithinMax\% in the run arm; Proposition~\ref{prop:cond-size} placed the observed size of that test within its prediction band in \CondRunConsistent\ of the \CondRunCells\ run cells.
+In the variance study the analytic variance $1/(n-3)$ underestimates the variance of the block $z$ (median ratio \CondVarInvMed, range \CondVarInvMin--\CondVarInvMax\ on scale O), and on scale L every analytic form is far too small (median ratio \CondVarInvLMed), while the grouped jackknife before its floor is close (median \CondVarRawMed, range \CondVarRawMin--\CondVarRawMax); the floor raises the median ratio to \CondVarFloorMed, which probably explains why the donor-level sizes lie slightly below the nominal level.
+In the sub-state mixture the annotated state carries a true contrast, and the donor-level test detects it; this is correct for the annotated state, and a reader who wants the latent sub-state contrast, which is zero, would call it an artifact.
+In the multi-edge check, an edge that shares its target with a shifted edge acquires a small true contrast through the bound on the target's coefficients; its rejection rate is therefore not a size.
+
+\FloatBarrier
+\input{tables/tabS_cond_scenarios}
+\input{tables/tabS_cond_methods}
+\input{tables/tabS_cond_jmin}
+\input{tables/tabS_cond_lscale}
+\input{tables/tabS_cond_fdrrule}
+\input{tables/tabS_cond_null}
+\input{tables/tabS_cond_null_comp}
+\input{tables/tabS_cond_formula}
+\input{tables/tabS_cond_dvar}
+\input{tables/tabS_cond_latent}
+\input{tables/tabS_cond_arms}
+\input{tables/tabS_cond_substate}
+\input{tables/tabS_cond_power}
+\input{tables/tabS_cond_multiedge}
+\input{tables/tabS_cond_mult}
+\input{tables/tabS_cond_plasmode}
+\input{tables/tabS_cond_cluster}
+\FloatBarrier

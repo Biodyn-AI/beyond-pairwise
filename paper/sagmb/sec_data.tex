@@ -1,28 +1,84 @@
 \section{Data, notation and dependence structure}\label{sec:data}
-% Planned content:
-% - Datasets and roles: the Tabula Sapiens immune file is primary for all components (cells of the
-%   primary droplet chemistry; the second droplet chemistry is a separate sensitivity stratum and
-%   is never pooled); the non-immune compartments of the lung file are descriptive only and
-%   illustrate the few-donor bound; the single-donor kidney file enters only as a run-split placebo
-%   in the supplement.  Cite the CELLxGENE dataset versions actually analysed ([data] entries) and
-%   the consortium papers; the earlier figshare release is not the data analysed.
-% - Deduplication: each cell (observation join id) belongs to at most one analysis dataset; the lung
-%   and kidney immune cells are already in the immune file.
-% - Counts and scales: ambient-corrected counts for the log scale, raw counts for the
-%   measurement-corrected scale; size factors from a frozen list of non-dominant genes
-%   (immunoglobulin, haemoglobin, mitochondrial and ribosomal genes excluded); anucleate states
-%   excluded.
-% - States and blocks: leaf cell-type labels at one ontology level; a block is a donor, tissue and
-%   cell type with a minimum number of cells and a seeded cap; tissues equally weighted within a
-%   donor; nested levels cell, run, tissue, donor; the donor is the resampling unit.
-% - Genes and pair sets: protein-coding genes; TFs from the Human TFs list (Lambert et al.);
-%   CollecTRI as the primary pair population, DoRothEA, TRRUST and ChIP-derived sets as
-%   sensitivities; every pair oriented by its own sign of association; matched controls with the TF
-%   fixed, permuted at the gene level so that the matched test is exact.
-% - ChIP-derived sets (PRESPECIFIED shared reference sensitivities: ReMap, ENCODE): the ReMap set
-%   can be taken from the ChIP-seq evidence flag of the registered DoRothEA file (cite Cheneby et
-%   al., key cheneby2018); an ENCODE set needs its own row in the inputs registry and a [data]
-%   entry.  Whichever set is not registered by the data freeze is dropped with a decision-log row,
-%   and this paragraph names only the sets actually used.
-% - Notation table, and a units-of-inference table per component (unit of observation, unit of
-%   replication, resampling unit).
+% Numbers: macros of numbers_frame.tex (paper/sagmb/assets/frame.py, from the design tables of data/sagmb/tables).
+% Tables: tables/tab_data.tex and tables/tab_units.tex, written by the same script.
+
+\subsection{The design of the immune data}\label{sec:data-design}
+
+The simulations take their design from the immune file of the Tabula Sapiens collection on CZ CELLxGENE Discover \citep{tabula2022,ts2024,data_ts_immune}, which holds \FrameCellsFile{} cells (\cref{tab:data}).
+We use the \FrameCellsThree{} cells of the primary droplet chemistry (\FrameAssayPrimary); the \FrameCellsFive{} cells of the second droplet chemistry (\FrameAssaySecondary) are never pooled with them and, like the \FrameCellsOther{} cells of other assays, do not enter the simulations.
+Removing the anucleate states (erythrocytes and platelets, \FrameCellsAnucleate{} cells) leaves \FrameCellsQC{} cells; the quality-control filters removed no further cell.
+A cell state is a label of the consortium annotation at one level of the cell ontology; naive and activated subtypes of the CD4- and CD8-positive alpha-beta T cells are merged into their parents, and generic labels are dropped.
+A block is the set of cells of one donor, tissue and state; it is eligible with at least \FrameBlockMin{} cells, and a seeded random subsample of at most \FrameBlockCap{} of them enters the analysis.
+A state enters when at least \FrameRegimeDonors{} donors have an eligible block of it.
+This leaves \FrameStates{} states (\FrameStateList) in \FrameBlocks{} blocks from \FrameDonors{} donors and \FrameTissues{} tissues, with \FrameCellsAnalysis{} analysis cells.
+Each state has between \FrameStateDonorsLo{} and \FrameStateDonorsHi{} donors, so the donor, not the cell, limits every comparison between states.
+The blocks come from \FrameRuns{} sequencing runs, and \FrameBlocksMultiRun{} of them span more than one run.
+
+Counts are the ambient-corrected counts of the release \citep{yang2020}; raw counts enter only the measurement-corrected scale of the cell-state component.
+The library $\ell_i$ of cell $i$ sums its counts over the protein-coding genes outside four dominant classes (immunoglobulin, hemoglobin, mitochondrial and ribosomal genes), and the expression of gene $g$ with count $Y_{ig}$ is
+%
+\begin{equation}\label{eq:logscale}
+  x_{ig} = \log\bigl(1 + 10^{4}\, Y_{ig} / \ell_i\bigr).
+\end{equation}
+%
+The median library ranges from \FrameLibLo{} counts (\FrameLibLoState) to \FrameLibHi{} (\FrameLibHiState), and the median share of counts outside the library genes from \FrameNonLibLo{} (\FrameNonLibLoState) to \FrameNonLibHi{} (\FrameNonLibHiState).
+A library total over all genes would therefore move with the share of the excluded genes, which is largest in plasma cells, where the immunoglobulin genes are the likely main contributor (the design tables do not separate the four classes); this is the compositional pitfall in the data themselves.
+
+The TFs are those of the curated list of \citet{lambert2018}, in its database extract \citep{data_humantfs}.
+The universe $U_k$ of state $k$ holds the protein-coding genes detected in at least \FrameDetectUniverse{} of its cells, and $U = \bigcup_k U_k$ holds \FrameGenesUniverse{} genes, \FrameTFsUniverse{} of them TFs.
+Of the \FrameEdgesCollecTRI{} TF--target pairs of CollecTRI \citep{mullerdott2023,data_collectri}, the reference set $E_{\mathrm{ref}}$ keeps the \FrameEdgesRef{} whose TF is listed and whose genes are in $U$.
+The cell-state set $E_1$ keeps the pairs eligible in at least two states, a pair being eligible in state $k$ when both genes are in $U_k$ and at least $J_{\min}$ donors have an eligible block of $k$ in which each gene is detected in at least \FrameBlockGeneMin{} cells and \FrameBlockGeneFrac{} of the cells; at $J_{\min} = \FrameJStar$, the outcome of a switching rule of the cell-state simulation, it holds \FrameEdgesOne{} pairs.
+The lead-lag set $E_2$ of a lineage keeps the pairs whose genes are detected in at least \FrameScreenDetect{} of its cells and have a temporal $R^2$ of at least \FrameScreenRTwo; along the B cell to plasma cell lineage it holds \FrameEdgesTwo{} pairs.
+
+The lineage from B cell to plasma cell has \FrameLinBplasmaCells{} cells from \FrameLinBplasmaDonors{} donors in \FrameLinBplasmaTissues{} tissues, with a Kish effective number of \FrameLinBplasmaKish{} donors and \FrameLinBplasmaTopShare{} of the cells from the largest donor.
+It passes the donor rule, which asks for at least \FrameDonorRuleMin{} donors with at least \FrameDonorRuleCells{} cells in every pseudotime tertile, with \FrameLinBplasmaRuleDonors{} qualifying donors.
+The lineage from classical monocyte through intermediate monocyte to macrophage has \FrameLinMonoCells{} cells from \FrameLinMonoDonors{} donors in \FrameLinMonoTissues{} tissues; only \FrameLinMonoRuleDonors{} donors qualify, so its inference falls back to cell halves and makes no per-pair calls.
+The pseudotime is a diffusion pseudotime \citep{haghverdi2016} from one half of a random gene split, so that no evaluated gene is an ordering gene, recomputed in every donor half-sample.
+
+The simulations read the data only through one-gene and design quantities: counts of cells, blocks, runs, donors and states, libraries, per-gene detection and temporal $R^2$, pseudotimes, and edge sets built from one-gene indicators, pinned in \FramePinnedFiles{} files with checksums.
+No statistic of two genes of the real data was computed for a simulation, with two exceptions disclosed in the decision log: the grid of between-donor heterogeneity of the cell-state simulation, and the node shares, design effect, reliability grid and prevalence grid of the association simulation, were set from looks at a subset of the data made before the analysis plan was frozen. Two further looks before the freeze worked with two-gene quantities on stored outputs of earlier analyses of the atlas and set no simulation input (\cref{sec:methods-prespec}).
+
+\subsection{Notation}\label{sec:data-notation}
+
+Cells are indexed by $i$, donors by $j = 1, \dots, J$, tissues by $t$, sequencing runs by $r$ and states by $k = 1, \dots, K$; a block $b = (j, t, k)$ holds $n_b$ analysis cells.
+An edge $e = (a, c)$ joins a TF $a$ to a target $c$; in an edge set $E$, TF $a$ has out-degree $d_a$ and target $c$ in-degree $d_c$.
+The association of an edge in a block is the Spearman correlation $r_{eb}$, the Pearson correlation of midranks, with Fisher transform $z_{eb} = \operatorname{atanh} r_{eb}$.
+Along a lineage, $u_i \in [0, 1]$ is the quantile pseudotime of cell $i$.
+The per-edge properties of the association component are the state contrast $C_e$, the lead-lag asymmetry $L_e$ and the motif participation $M_e$.
+Further symbols are defined where they are used and listed in Appendix~\ref{app:symbols}.
+
+\subsection{Dependence structure}\label{sec:data-dependence}
+
+Three kinds of dependence recur.
+First, cells are nested in runs, tissues and donors.
+In the model
+%
+\begin{equation}\label{eq:nested}
+  z_{eb} = \mu_{ek} + \beta_{ej} + \gamma_{er} + \varepsilon_{eb}, \qquad
+  \operatorname{Var}(\beta_{ej}) = \tau^2_{D}, \quad \operatorname{Var}(\gamma_{er}) = \tau^2_{R}, \quad
+  \operatorname{Var}(\varepsilon_{eb}) \approx \frac{1.06}{n_b - 3},
+\end{equation}
+%
+with the last variance that of a Fisher-transformed Spearman correlation of untied data \citep{fieller1957}, which the tie blocks of zero counts enlarge, a test that treats cells as replicates keeps only the last term; \cref{sec:methods} turns the omitted terms into the design effect and the size of the cell-level test.
+Second, the states come from an annotation made on expression and the pseudotime from ordering genes.
+The gene split removes the overlap between ordering and evaluated genes, not a dependence of the ordering on sequencing depth, which the lead-lag simulations include as a design factor.
+Third, edges share nodes.
+Let two edge properties $X$ and $Y$ have independent TF, target and edge effects, with shares $\omega_T$ and $\omega_G$ of the TF and target effects in their variances.
+Under independence of $X$ and $Y$, the variance of their correlation over $E$ is approximately that of independent edges multiplied by
+%
+\begin{equation}\label{eq:deff-edges}
+  \mathrm{DE} = 1 + \omega^X_T \omega^Y_T \frac{P_T}{|E|} + \omega^X_G \omega^Y_G \frac{P_G}{|E|}, \qquad
+  P_T = \sum_a d_a (d_a - 1), \quad P_G = \sum_c d_c (d_c - 1).
+\end{equation}
+%
+On the \FrameEdgesFour{} pairs of $E_1$ that lie in the $E_2$ of at least one of the two lineages (the edge set of the association component), $P_T / |E| = \FrameShareTF$ and $P_G / |E| = \FrameShareTarget$: averaged over edges, an edge shares its TF with \FrameShareTF{} other edges, although the median TF has \FrameTFDegreeMedian{} targets, because the average weights each TF by its number of edges and the largest TF has \FrameTFDegreeMax{}.
+With the shares of the main association scenario, \FrameNodeShareTF{} for TFs and \FrameNodeShareTarget{} for targets in both properties, \cref{eq:deff-edges} gives a design effect of \FrameDesignEffectAssoc.
+
+\subsection{Units of inference}\label{sec:data-units}
+
+The unit of replication of every proposed procedure is the donor, or the target gene for the comparison of curated with matched genes (\cref{tab:units}).
+The run is a variance component and a placebo unit, never a resampling unit, and no interval of a proposed procedure resamples cells, except the labeled cell-half fallback of a lineage that fails the donor rule.
+Every inference is conditional on the annotation and on the pair sets.
+
+\input{tables/tab_data}
+\input{tables/tab_units}

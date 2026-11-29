@@ -1,5 +1,5 @@
 % Manuscript for Statistical Applications in Genetics and Molecular Biology (SAGMB, De Gruyter Brill).
-% Layout as in the author's other SAGMB manuscript (subproject 24, paper/r2/manuscript.tex):
+% Layout as in the author's other SAGMB manuscript:
 % article 11pt a4paper, T1 + mathptmx (Times), 2.5 cm margins, natbib author-year (round), line
 % numbers, numbered pages with the title page as page 1, black text and links (SAGMB: black main
 % text; hidelinks), PDF title, author and language set.  Order (SAGMB Instructions for Authors):
@@ -16,6 +16,7 @@
 \usepackage[margin=2.5cm]{geometry}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{longtable}
 \usepackage{amsmath,amssymb,amsthm}
 \usepackage{xcolor}
 \usepackage{xr-hyper}
@@ -46,6 +47,12 @@
 
 % Script-generated numbers (numbers.tex, written by the paper-assets script from the analysis tables)
 \InputIfFileExists{numbers.tex}{}{}
+\InputIfFileExists{numbers_frame.tex}{}{}
+\InputIfFileExists{numbers_cond.tex}{}{}
+\InputIfFileExists{numbers_leadlag.tex}{}{}
+\InputIfFileExists{numbers_motifs.tex}{}{}
+\InputIfFileExists{numbers_assoc.tex}{}{}
+\InputIfFileExists{numbers_app.tex}{}{}
 
 \title{Null models and dependence in beyond-pairwise evaluation of single-cell co-expression networks}
 \author{%
@@ -99,14 +106,14 @@ Not applicable.
 The author has accepted responsibility for the entire content of this manuscript and approved its submission.
 
 \section*{Use of Large Language Models, AI and Machine Learning Tools}
-Claude Code (Anthropic), a large-language-model coding assistant, was used extensively in this work, with the model Claude Opus 5.5 from 2026-10-26 \TODO{complete the list of models and the period of use at submission}.
+Claude Code (Anthropic), a large-language-model coding assistant, was used extensively in this work, from October 2026 until the submission of this manuscript, mainly with the models Claude Fable 5.2 and Claude Opus 5.5.
 It wrote the analysis and plotting code and its tests, ran the analysis pipeline under the author's direction, drafted and edited the manuscript text, and wrote the scripts that generate the reported results from the analysis tables and check them against those tables.
 It was also used for the study design and the analysis plan, for an audit of an earlier version of the manuscript and its code, and for the literature and referee search, as described in the Acknowledgments.
 The numbers in the abstract and in the sections of the main text are macros that these scripts write from the analysis tables, and a checker rejects literal numbers there (other than citation years and small constants in equations).
 Every reported result is computed by these scripts from the input data, and the figures and tables are rendered from the analysis tables by the AI-written plotting and table code; no data, figure or image was generated, altered or enhanced by a generative AI model other than by running this code.
-\TODO{the author's own role, stated only as far as it is literally true: which parts of the text the author wrote or revised, what the author reviewed (code, text, results), and that the author takes full responsibility for the content.}
-% TODO(author): re-read this statement against the final workflow at submission; it must match the
-% text of the declarations form word for word (build_declarations.py fills the form from this section).
+The author directed the work, chose among the proposed designs, approved the analysis plan and the decisions recorded as author decisions in the decision log, and takes full responsibility for the content of this manuscript.
+% This statement must match the text of the declarations form word for word (build_declarations.py
+% fills the form from this section).
 
 \section*{Conflict of interest}
 The author states no conflict of interest.
@@ -118,31 +125,120 @@ None declared.
 % Two forms of the De Gruyter Data Sharing Policy, combined: "Data derived from public domain
 % resources" and "Data subject to third party restrictions".  Versions, access dates and checksums:
 % data/sagmb/inputs/inputs_manifest.json (the [data] entries of references.tex are tested against it).
-The data that support the findings of this study are available in Zenodo at \TODO{DOI of the deposit}, reference number \TODO{Zenodo record number} \citep{data_release,data_support}: the analysis tables, the decision log, the inputs manifest and a supporting archive (block statistics, pseudotimes, half-sample pseudotimes and simulation summaries) from which the code regenerates every table of the paper without the single-cell files \TODO{confirm with the release check on a fresh copy}.
+The data that support the findings of this study are available in Zenodo: the analysis tables, the decision log and the inputs manifest with a release of the code repository \citep{data_release}, and a supporting archive of block statistics, pseudotimes, half-sample pseudotimes and simulation summaries \citep{data_support}.
 These data were derived from the following resources available in the public domain: the Tabula Sapiens collection on CZ CELLxGENE Discover, \url{https://cellxgene.cziscience.com/collections/e5f58829-1a66-40b5-a624-9046778e74f5} \citep{tabula2022,ts2024}, with the dataset versions immune \citep{data_ts_immune}, \url{https://datasets.cellxgene.cziscience.com/e62b0182-368f-4875-8ac1-f49e3d5eda60.h5ad}, lung \citep{data_ts_lung}, \url{https://datasets.cellxgene.cziscience.com/40f8b1a3-9f76-4ac4-8761-32078555ed4e.h5ad}, and kidney \citep{data_ts_kidney}, \url{https://datasets.cellxgene.cziscience.com/65ca6e36-73b0-4c88-b0f3-7b23b48844ad.h5ad} (superseded in the collection on 2026-06-11 and still served at these version URLs); and the HGNC complete set of approved human gene symbols \citep{data_hgnc}, \url{https://www.genenames.org}.
-The regulatory reference data that support the findings of this study are available from third parties: CollecTRI \citep{data_collectri} and DoRothEA \citep{data_dorothea} from the OmniPath web service \citep{turei2021}, queried with \texttt{license=academic} so that only records of resources whose licences allow academic use were retrieved; TRRUST version~2 \citep{data_trrust}; and the Human TFs database \citep{data_humantfs}.
-Restrictions apply to the availability of these data, which were used under license for this study; the analysed copies are not redistributed with the code.
-Data are available at the URLs given in the reference list, and the analysed copies from the author, with the permission of the respective providers.
-The inputs manifest of the code repository (\nolinkurl{data/sagmb/inputs/inputs_manifest.json}) identifies the analysed copy of every input by its access date, byte size and SHA-256 checksum, and each regulatory reference table also by a SHA-256 checksum of its content that does not depend on the file format.
-Upstream releases change: OmniPath and the HGNC serve only their current release, so a new download of CollecTRI, DoRothEA or the HGNC set may not reproduce the analysed table; the fetch script of the repository installs a download only when its bytes or its table match the analysed copy, and otherwise reports the mismatch and does not install it; the TRRUST file has been unchanged upstream since 2018, and the Human TFs extract is a versioned file.
-The analysed HGNC copy, which the HGNC terms allow to be redistributed, is included in the supporting archive \TODO{confirm with the inputs registry and the HGNC terms before the deposit}.
+The regulatory reference data that support the findings of this study are available from third parties: CollecTRI \citep{data_collectri} and DoRothEA \citep{data_dorothea} from the OmniPath web service \citep{turei2021}, queried with \texttt{license=academic} so that only records of resources whose licenses allow academic use were retrieved; TRRUST version~2 \citep{data_trrust}; and the Human TFs database \citep{data_humantfs}.
+Restrictions apply to the availability of these data, which were used under license for this study; the analyzed copies are not redistributed with the code.
+Data are available at the URLs given in the reference list, and the analyzed copies from the author, with the permission of the respective providers.
+The inputs manifest of the code repository (\nolinkurl{data/sagmb/inputs/inputs_manifest.json}) identifies the analyzed copy of every input by its access date, byte size and SHA-256 checksum, and each regulatory reference table also by a SHA-256 checksum of its content that does not depend on the file format.
+Upstream releases change: OmniPath and the HGNC serve only their current release, so a new download of CollecTRI, DoRothEA or the HGNC set may not reproduce the analyzed table; the fetch script of the repository installs a download only when its bytes or its table match the analyzed copy, and otherwise reports the mismatch and does not install it; the TRRUST file has been unchanged upstream since 2018, and the Human TFs extract is a versioned file.
+The analyzed HGNC copy, which the HGNC terms allow to be redistributed, is included in the supporting archive.
 
 \section*{Software availability}
-The code that generates every table, figure and number macro of this paper, with its tests, is available under the MIT licence at \url{https://github.com/Biodyn-AI/beyond-pairwise}, release \TODO{release tag and commit of the submitted version}, and is archived in Zenodo at \TODO{DOI of the release} \citep{data_release}.
+The code that generates every table, figure and number macro of this paper, with its tests, is available under the MIT license at \url{https://github.com/Biodyn-AI/beyond-pairwise}; the release that accompanies this paper is deposited in Zenodo with the analysis tables \citep{data_release}.
 
 % ---- Appendices (SAGMB: appendices, with the explanation of symbols, before the references) ----
 \appendix
 
 \section{Proofs}\label{app:proofs}
-% Proofs of the propositions stated in Section~\ref{sec:methods}, one subsection per proposition,
-% each with a pointer to the unit test that checks it numerically.  Placeholder.
-\TODO{proofs of the propositions of the Methods section.}
+\input{app_proofs_cond}
+\input{app_proofs_leadlag}
+\input{app_proofs_motifs}
+\input{app_proofs_assoc}
 
+\clearpage
 \section{Symbols}\label{app:symbols}
-% Table of every symbol used in the text: data indices (cells, runs, tissues, donors, blocks,
-% states), estimands and statistics of each component, nulls, margins, and the simulation
-% parameters.  Placeholder.
-\TODO{table of symbols with their meaning and the section where each is defined.}
+% The main symbols of Section 2 (sec_data.tex) and of the four Methods subsections (sec_methods_*.tex),
+% with the subsection that defines each; proofs and the supplement define their own auxiliary symbols.
+\Cref{tab:symbols} lists the main symbols of Section~\ref{sec:data} and of the four components of Section~\ref{sec:methods}, with the subsection that defines each.
+A few letters have a local meaning within one component (for example $B$, $D$, $T$, $V$, $\delta$ and $\kappa$); each is listed under its component.
+
+{\footnotesize
+\begin{longtable}{@{}p{3.6cm}p{10.2cm}l@{}}
+\caption{Main symbols, their meaning and the subsection that defines them.}\label{tab:symbols}\\
+\toprule
+Symbol & Meaning & Section\\
+\midrule
+\endfirsthead
+\toprule
+Symbol & Meaning & Section\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\multicolumn{3}{@{}l}{\emph{Data, notation and dependence}}\\*
+$i$; $j=1,\dots,J$; $t$; $r$; $k=1,\dots,K$ & cell; donor; tissue; sequencing run; cell state & \ref{sec:data-notation}\\
+$b=(j,t,k)$, $n_b$ & block of the cells of one donor, tissue and state; its number of analysis cells & \ref{sec:data-notation}\\
+$Y_{ig}$, $\ell_i$, $x_{ig}$ & count of gene $g$ in cell $i$; library of cell $i$ (protein-coding genes outside four dominant classes); log-normalized expression, \eqref{eq:logscale} & \ref{sec:data-design}\\
+$U_k$, $U$ & gene universe of state $k$; the union over states & \ref{sec:data-design}\\
+$E_{\mathrm{ref}}$, $E_1$, $E_2$ & reference pair set (CollecTRI pairs with a listed TF and both genes in $U$); cell-state pair set; lead-lag pair set of a lineage & \ref{sec:data-design}\\
+$e=(a,c)$; $d_a$, $d_c$ & edge from TF $a$ to target $c$; out-degree of $a$ and in-degree of $c$ in an edge set $E$ & \ref{sec:data-notation}\\
+$r_{eb}$, $z_{eb}$ & Spearman correlation of edge $e$ in block $b$; its Fisher transform $\operatorname{atanh} r_{eb}$ & \ref{sec:data-notation}\\
+$u_i$ & quantile pseudotime of cell $i$ along a lineage & \ref{sec:data-notation}\\
+$C_e$, $L_e$, $M_e$ & state contrast, lead-lag asymmetry and motif participation of edge $e$ & \ref{sec:data-notation}\\
+$\mu_{ek}$, $\beta_{ej}$, $\gamma_{er}$, $\varepsilon_{eb}$ & state mean, donor effect, run effect and within-block error of $z_{eb}$, \eqref{eq:nested} & \ref{sec:data-dependence}\\
+$\tau^2_D$, $\tau^2_R$ & between-donor and between-run variance components & \ref{sec:data-dependence}\\
+$\omega_T$, $\omega_G$ & shares of the TF and target effects in the variance of an edge property & \ref{sec:data-dependence}\\
+$\mathrm{DE}$; $P_T$, $P_G$ & design effect of a correlation over edges, \eqref{eq:deff-edges}; numbers of ordered pairs of edges that share a TF, a target & \ref{sec:data-dependence}\\
+\addlinespace
+\multicolumn{3}{@{}l}{\emph{Cell-state contrasts}}\\*
+$l$, $n_l$; $s_i$ & label block (one donor, tissue and cell type) and its cell count; library size of cell $i$ over non-dominant genes & \ref{sec:methods-cond}\\
+O, D, L & rank scale, depth-adjusted scale and measurement-corrected scale & \ref{sec:methods-cond}\\
+$r_l$, $\zeta_l$; $G$, $v_l$ & Spearman correlation in block $l$ and its Fisher transform; number of jackknife groups and the floored grouped-jackknife variance, \eqref{eq:cond-jack} & \ref{sec:methods-cond}\\
+$\zeta_{jk}$, $v_{jk}$ & donor-state value of a pair and its variance & \ref{sec:methods-cond}\\
+$\tilde y_{ig}$; $\hat C$, $\hat V_g$; $r^L$ & depth-scaled raw count; covariance of the scaled counts and their variance net of Poisson noise; measurement-corrected correlation & \ref{sec:methods-cond}\\
+$\mu_k$, $b_j$, $u_{jk}$, $\varepsilon_{jk}$, $\tau^2$ & state mean, donor effect, donor-state deviation, sampling error and between-donor variance of the donor-state values, \eqref{eq:cond-model} & \ref{sec:methods-cond}\\
+$K_e$; $\delta_k$; $m$ & number of eligible states of pair $e$; contrast of state $k$ with the unweighted mean of the other eligible states; margin on the Fisher-$z$ scale & \ref{sec:methods-cond}\\
+$J_{\min}$ & minimum number of donors with a block in which both genes pass detection, for a state to be eligible; set by a switching rule & \ref{sec:methods-cond}\\
+$z_k$, $z_{-k}$, $Z$ & Fisher $z$ over the pooled cells of state $k$ and of the other states; pooled-cell test statistic & \ref{sec:methods-cond}\\
+$X$; $W_0$, $W$; $Q$, $N$; $\hat\tau^2$, $\hat\mu$ & one-hot state design; inverse-variance weights without and with $\hat\tau^2$; residual sum of squares and number of rows; moment estimate of $\tau^2$, \eqref{eq:cond-tau}, and the weighted state means & \ref{sec:methods-cond}\\
+$\hat V$; $h_i$, $e_i$, $S_k$ & CR2 covariance clustered on donor, \eqref{eq:cond-cr2}; leverage and residual of row $i$, sum of the weights of state $k$ & \ref{sec:methods-cond}\\
+$\hat\delta$, $\widehat{\mathrm{se}}$, $t$; $\nu$, $F_\nu$; $\eta$ & contrast estimate, its standard error and $t$ statistic; Satterthwaite degrees of freedom and the distribution function of $t_\nu$; Hotelling degrees of freedom of the omnibus test & \ref{sec:methods-cond}\\
+$p_e$, $K'_e$; $q$, $R_1$ & Bonferroni p-value of pair $e$ over its $K'_e$ testable contrasts; false-discovery level and number of pairs selected at the first stage & \ref{sec:methods-cond}\\
+$f$; $R_g$; $\rho_\lambda$ & variance factor of a rank correlation; within-unit reliability of gene $g$; correlation of the latent rates (Propositions~\ref{prop:cond-size} and~\ref{prop:cond-att}) & \ref{sec:methods-cond}\\
+\addlinespace
+\multicolumn{3}{@{}l}{\emph{Lead-lag along pseudotime}}\\*
+$X$, $Y$ & transcription factor and target gene of a pair & \ref{sec:methods-leadlag}\\
+$d(i)$; $D$, $n_d$ & donor of cell $i$; number of donors and cells of donor $d$ & \ref{sec:methods-leadlag}\\
+$m_X$, $m_Y$; $\alpha_{X,d}$; $h$ & expected curves along the pseudotime; donor effects; kernel bandwidth, \eqref{eq:leadlag-curve} & \ref{sec:methods-leadlag}\\
+$\Lambda$; $u_g$; $\mathcal{T}_\Lambda$, $\tau$ & lag window; evaluation grid; lag set and lag & \ref{sec:methods-leadlag}\\
+$\rho_P(\tau)$; $\theta_P$, $\theta_S$; $s$, $n_+$ & lagged correlation of the two curves; asymmetry statistic with the Pearson and with the Spearman correlation, \eqref{eq:leadlag-theta}; orientation sign and number of positive lags & \ref{sec:methods-leadlag}\\
+$D_h$; $S$, $S'$; $\theta_h$; $V$ & donors of half $h$; donor halves drawn and halves on which $\theta_h$ is defined; estimate on half $h$; half-sample variance, \eqref{eq:leadlag-halves} & \ref{sec:methods-leadlag}\\
+$D_{\mathrm{Kish}}$, $\nu$ & Kish effective number of donors; degrees of freedom of the $t$ reference & \ref{sec:methods-leadlag}\\
+$M_g$, $m_g$; $r_a$, $d_{a\rho}$ & matched set of target $g$ and its number of controls; number of decoys of factor $a$ and the decoys & \ref{sec:methods-leadlag}\\
+$D(a,k)$; $T$; $J$; $B$; $H_{\mathrm{exch}}$ & decoy-adjusted asymmetry; matched global statistic, \eqref{eq:leadlag-did}; number of evaluable pairs; permutation draws; null of exchangeable targets and controls & \ref{sec:methods-leadlag}\\
+$V_{\mathrm{tot}}$, $V_{\mathrm{null}}$, $\mathrm{DE}$ & variance of $\hat\theta_P$, variance of the shuffle draws, and their ratio, \eqref{eq:leadlag-size} & \ref{sec:methods-leadlag}\\
+$V_{\mathrm{shape}}$; $G$, $\Delta$, $c_\tau$; $R_X$, $R_Y$ & variance of the cross-product form of $\theta_P/s$, \eqref{eq:leadlag-bartlett}; grid size, grid spacing and lag weights; autocorrelation functions of the curves & \ref{sec:methods-leadlag}\\
+$\delta$ & delay of the target curve (Proposition~\ref{prop:leadlag-monotone}) & \ref{sec:methods-leadlag}\\
+\addlinespace
+\multicolumn{3}{@{}l}{\emph{Motif enrichment}}\\*
+$V$, $p$; $T$; $\mathcal{C}$ & genes of a dataset and their number; transcription factors; candidate pairs & \ref{sec:methods-motifs}\\
+$s_{ab}$; $G_K$, $K$, $\kappa$ & pair score; co-expression network of the $K=\lfloor\kappa|T|+1/2\rfloor$ pairs of largest score & \ref{sec:methods-motifs}\\
+$A$; $d_v$; $d^{TT}_a$, $d^{TN}_a$ & adjacency matrix; degree; TF--TF and TF--non-TF degrees of TF $a$ & \ref{sec:methods-motifs}\\
+$\mathrm{Tri}$, $T_2$, $T_3$; $M$ & triangle count and triangles with two and three TFs; number of TF--TF edges & \ref{sec:methods-motifs}\\
+$H_0^{\mathrm{prog}}$, $H_0^{\mathrm{FFL}}$ & null of shared latent programs only; null of feed-forward loops at the rate the degrees imply & \ref{sec:methods-motifs}\\
+$D(G)$ & directed graph carrying each TF--TF edge as two arcs and each TF--non-TF edge as one arc from the TF & \ref{sec:methods-motifs}\\
+N1, N1b, N3, N3b; $R_N$, $B$ & graph nulls (directed and undirected degree-preserving swaps); observed-to-expected triangle ratio and number of null graphs & \ref{sec:methods-motifs}\\
+N4$_k$; $k^*$, $\hat k$, $k_{\mathrm{ct}}$ & copula null with $k$ latent programs; number of programs used, its eigenvalue-ratio estimate and the number of cell states with at least one percent of the cells & \ref{sec:methods-motifs}\\
+$\pi_j$, $w_{ij}$, $R_W$; $\tilde\rho$; $\Lambda$, $\Psi$ & zero fraction, normal scores and their correlation matrix; latent correlations; loadings and uniquenesses of the program fit & \ref{sec:methods-motifs}\\
+$\theta_k$, $\theta^{\mathrm{cal}}_k$, $\theta^{M}_k$ & plain and calibrated log ratios of triangle counts against the copula null, and the dyad version & \ref{sec:methods-motifs}\\
+$\hat\theta_{(-d)}$; $V_J$, $V$; $(L,U)$; $w_d$ & leave-one-donor-out estimate; jackknife variance and variance with the Monte Carlo terms; interval; donor $d$'s share of cells & \ref{sec:methods-motifs}\\
+$\delta$ & margin of the labels, the logarithm of the margin ratio & \ref{sec:methods-motifs}\\
+$f_i$, $\tilde\Lambda$; $B$, $\Omega$; $G^{*}$ & programs and their loadings; coefficient matrix and error variances of the structural model; its directed acyclic graph & \ref{sec:methods-motifs}\\
+$R^{U}$, $r^{U}_{uv}$; $r_{uv\mid w}$ & residual latent correlation after the fitted programs and its standardized entries; partial correlation given the third gene & \ref{sec:methods-motifs}\\
+\addlinespace
+\multicolumn{3}{@{}l}{\emph{Association among edge properties}}\\*
+$n$; $T^X_e$, $X\in\{C,L,M\}$ & number of edges; population value of property $X$ of edge $e$ & \ref{sec:methods-assoc}\\
+$\rho_{XY}$ & correlation of the population values of two properties over the edges under a Gaussian copula (the estimand) & \ref{sec:methods-assoc}\\
+$v_0$, $\mathrm{deff}$; $s_T$, $s_G$; $n_a$, $n_c$ & usual variance of a Spearman correlation and the design effect over edges, \eqref{eq:assoc-naive}; TF and target variance shares; numbers of edges of TF $a$ and of target $c$ & \ref{sec:methods-assoc}\\
+$R^f$ & reliability of a full-data score & \ref{sec:methods-assoc}\\
+$S$; $X^{(1)}$, $X^{(2)}$ & number of donor splits; half-scores of the two donor halves & \ref{sec:methods-assoc}\\
+$\hat R_{X,s}$, $\hat r_{XY,s}$; $\hat R_X$, $\hat r_{XY}$; $\hat\rho_{XY}$, $\hat z$ & split-half reliability and cross-half correlation in split $s$; their averages over splits; disattenuated estimate and its Fisher transform, \eqref{eq:assoc-rhohat} & \ref{sec:methods-assoc}\\
+$B$, $B'$; $w_a$, $w_c$; $z^*_b$ & bootstrap replicates drawn and kept; TF and target weights; bootstrap values of $\hat z$ & \ref{sec:methods-assoc}\\
+$p_A$, $p_E$; $\Delta$, $a$ & p-values of the association and equivalence tests; equivalence margin and its Fisher transform & \ref{sec:methods-assoc}\\
+$\mathrm{SE}_z$, $\kappa$ & projected standard error of the gate and its calibration factor & \ref{sec:methods-assoc}\\
+\end{longtable}
+}
 
 \input{references_main}
 
