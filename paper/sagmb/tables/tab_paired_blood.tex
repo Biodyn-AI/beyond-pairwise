@@ -1,0 +1,18 @@
+% Generated from paired_blood_summary.csv.
+\begin{table}[tbp]
+\centering\small
+\caption{Differential correlation between blood CD8 and CD4 T cells. Observed counts are out of \BloodPanel{} pairs. The last column gives the percentage of pair--assignment combinations rejected at the nominal \BloodAlpha\% level after relabeling entire blocks within donors. Every method could evaluate every combination.}
+\label{tab:paired-blood}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{Observed state labels} & Random labels \\
+\cmidrule(lr){2-3}
+Method & Nominal & BH & Rejected (\%) \\
+\midrule
+DGCA, analytical & 46 & 19 & 16.62 \\
+DGCA statistic, donor swaps & 14 & 0 & 4.69 \\
+Paired donor $t$ & 26 & 0 & 4.41 \\
+Donor meta-regression (CR2) & 19 & 0 & 4.73 \\
+\bottomrule
+\end{tabular}
+\end{table}

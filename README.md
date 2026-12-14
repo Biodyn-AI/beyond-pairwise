@@ -1,44 +1,33 @@
-# Null models and dependence in beyond-pairwise evaluation of single-cell co-expression networks
+# How null models shape biological interpretation of single-cell co-expression networks
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Analysis code and manuscript sources for a statistical paper in preparation for *Statistical Applications in
-Genetics and Molecular Biology* (I. Kendiukhov, University of Tübingen).
+Analysis code and results for the study by Ihor Kendiukhov, University of Tübingen. The primary study uses simulations with known structure and a B-cell to plasma-cell trajectory from Tabula Sapiens. Three exploratory comparisons examine how conclusions change when a different null model, unit of replication or summary of timing is used.
 
-> **Status: manuscript finished (release v1.0-sagmb).** The four simulation studies (cell-state contrasts, lead-lag,
-> motifs, association) and one real-data example (lead-lag along the B cell to plasma cell lineage) are complete,
-> and the manuscript and supplement in `paper/sagmb/` are built from the committed tables. The real-data analyses
-> that the plan prescribes for the cell-state contrasts, the motifs and the association among properties are not
-> run. Zenodo: code and analysis tables [10.5281/zenodo.24658122](https://doi.org/10.5281/zenodo.24658122);
-> supporting archive of stored outputs [10.5281/zenodo.24658127](https://doi.org/10.5281/zenodo.24658127). The
-> earlier version of this repository ("Beyond Pairwise Edges" / "Cell-State Conditionality, Temporal Fidelity, and
-> Circuit Architecture in scGPT-Derived Gene Regulatory Networks") is retired; see [LEGACY.md](LEGACY.md). It
-> remains available at the tag `legacy-genes-genomics-2026` and should not be cited or reused.
+[Reproduce the comparisons](#empirical-comparisons) · [Comparison figure (PDF)](paper/biosystems/graphics/Figure1.pdf) · [Methods search](data/sagmb/literature/README.md) · [Primary study](#reproducing-the-paper)
+
+![The lung network contained 570 triangles. Rewiring predicted 179.3 on average, while stratified expression permutations predicted 992.6.](paper/biosystems/graphics/Graphical_abstract.png)
+
+| Exploratory comparison | What changed | Results |
+| --- | --- | --- |
+| [Alveolar cells](src/sagmb/motifs/app_nulls.py) | The 600-edge lung network had 570 triangles. Rewiring while preserving degrees gave a mean of 179.3. Rebuilding after shuffling expression within donor, cell type, sequencing run and depth groups gave 992.6. | [Counts at three edge budgets](data/sagmb/tables/app_alveolar_motif_nulls.csv) · [Gene panel](data/sagmb/tables/app_alveolar_motif_panel.csv) |
+| [Paired blood T cells](src/sagmb/cond/paired_blood.py) | For 256 gene pairs across seven donors, the pooled analytical test rejected 16.62% of randomly labelled contrasts at a nominal 5%. Calibrating the same statistic with intact donor blocks gave 4.69%. | [Summary](data/sagmb/tables/paired_blood_summary.csv) · [Pairs](data/sagmb/tables/paired_blood_pairs.csv) · [Label swaps](data/sagmb/tables/paired_blood_swaps.csv) |
+| [Lag profiles](src/sagmb/leadlag/lag_profile.py) | Opposing differences across lags can cancel in a signed mean. Only 248 of 6,155 fitted B-cell lineage profiles changed sign across the ten lags. This is a descriptive count. | [Simulation](data/sagmb/tables/lag_profile_simulation.csv) · [Screen](data/sagmb/tables/lag_profile_screen.csv) · [Named pairs](data/sagmb/tables/lag_profile_named.csv) |
+
+These analyses examine co-expression. An undirected triangle does not establish a regulatory circuit, and inferred pseudotime does not measure elapsed time.
+
+**Version history.** The [original release](https://github.com/Biodyn-AI/beyond-pairwise/tree/v1.0-sagmb) is archived under *Null models and dependence in beyond-pairwise evaluation of single-cell co-expression networks* ([primary code and tables](https://doi.org/10.5281/zenodo.24658122), [supporting outputs](https://doi.org/10.5281/zenodo.24658127)). Its [manuscript](paper/sagmb/main.tex) and [supplement](paper/sagmb/supplement.tex) describe the primary study. The three exploratory comparisons above are additions on `main`. Cite the Git commit used when reproducing them. The [legacy project](LEGACY.md) is retired.
 
 ## The question
 
-Evaluations of single-cell co-expression networks increasingly ask questions beyond the single edge:
+The study asks how the choice of a statistical comparison changes what can be inferred from a co-expression network.
 
-1. **C1, cell state.** Does a transcription factor-target association differ between cell states?
-2. **C2, lead-lag.** Does the factor's expression profile precede the target's along pseudotime?
-3. **C3, motifs.** Does a thresholded network contain more feed-forward triangles, or more factor-factor
-   "feedback" dyads, than a null model predicts?
-4. **C4, association.** Are these per-edge properties related to each other?
+1. **Cell state (C1).** Does the association between a transcription factor and a target differ between cell states across donors?
+2. **Lead–lag (C2).** Does the factor's expression profile precede the target's along an inferred trajectory?
+3. **Motifs (C3).** Can shared expression programs or the distribution of gene degrees account for clustering?
+4. **Association (C4).** How do measurement error and shared genes affect comparisons of these properties across edges?
 
-The paper asks what the tests in common use for these questions actually test, and how to make them test what is
-claimed. Three dependence structures are the focus:
-
-- cells nested in donors;
-- smooth pseudotime profiles estimated from the same genes;
-- symmetric and transitive correlation scores.
-
-Each component combines three kinds of evidence:
-
-- an identity or size-distortion formula for the standard test;
-- simulations with known truth;
-- real-data placebo contrasts on Tabula Sapiens, which measure each test's real-data size.
-
-The objects studied are co-expression networks. No regulation or causal direction is inferred.
+The primary analyses combine mathematical results and simulations with known truth. The atlas applications illustrate how conclusions change in observed data, where regulatory truth is unknown. The association among edge properties (C4) is evaluated in simulation only.
 
 ## Layout
 
@@ -113,7 +102,9 @@ src/sagmb/
 configs/sagmb/         freeze.json and configuration snapshots
 data/sagmb/inputs/     inputs_manifest.json (the reference files themselves are fetched, not committed)
 data/sagmb/tables/     every analysis table (CSV), the decision log analysis_decisions.csv, MANIFEST.sha256
-paper/sagmb/           manuscript, supplement, references, submission builders
+paper/sagmb/           primary article, supplement, references and table fragments
+paper/biosystems/graphics/   comparison plots and their generator
+data/sagmb/literature/      PubMed queries and records
 tests/sagmb/           pytest suite; sim_arithmetic/ holds the harness and entry modules of the arithmetic test
 ```
 
@@ -130,7 +121,7 @@ schema 7.0.0, CC BY 4.0. Dataset versions:
 | Dataset | Version | Role |
 |---|---|---|
 | Immune | `e62b0182-368f-4875-8ac1-f49e3d5eda60` | primary |
-| Lung | `40f8b1a3-9f76-4ac4-8761-32078555ed4e` | descriptive |
+| Lung | `40f8b1a3-9f76-4ac4-8761-32078555ed4e` | exploratory alveolar motif comparison |
 | Kidney | `65ca6e36-73b0-4c88-b0f3-7b23b48844ad` | run-split placebo |
 
 Set `SAGMB_EXT` to the directory that holds the files. `python -m sagmb.data.inputs h5ad` records their
@@ -201,6 +192,8 @@ PYTHONPATH=src python -m sagmb.reproduce_all --write-requirements --after-freeze
 LaTeX needs `latexmk`, `pdflatex`, `natbib`, `lineno` and `mathptmx`.
 
 ## Reproducing the paper
+
+This section covers the original four simulation studies and lineage application. Use the [empirical comparison commands](#empirical-comparisons) separately to run the three additional analyses.
 
 Run everything from the repository root with the environment's Python. `src/` must be on the path:
 
@@ -1064,9 +1057,7 @@ need no R).
 
 ## Manuscript and the real-data example
 
-The manuscript (`paper/sagmb/`) reports the four simulation studies and one real-data example, the lead-lag
-analysis along the B cell to plasma cell lineage. The other real-data analyses of the plan are not part of the
-paper; the supplement lists them with the deviations.
+The primary manuscript analyses include the four simulation studies and the B cell to plasma cell example. The additional blood, lag-profile and lung comparisons are documented below.
 
 Real-data example (reads only the internal copies of the screened counts and the pseudotimes of the data stage,
 `outputs/sagmb/pinned/B_plasma/` and `outputs/sagmb/pseudotime/B_plasma/`; about 3.3 process-hours on two
@@ -1091,6 +1082,103 @@ PYTHONPATH=src python -m sagmb.make_paper_assets check    # literal numbers, ref
 Then compile as `paper/sagmb/README.md` describes (supplement and manuscript alternately). Tests:
 `python -m pytest -q tests/sagmb/test_manuscript_skeleton.py tests/sagmb/test_checker.py tests/sagmb/test_app_leadlag_example.py`.
 
+## Empirical comparisons
+
+### Rebuild the figure and tables offline
+
+Run these commands from the repository root in the [study environment](#environment). They verify the recorded checksums, regenerate the seven LaTeX fragments and three graphic files, and run the focused tests. No atlas download or network connection is needed once the packages are installed.
+
+```bash
+export PYTHONPATH=src
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+export VECLIB_MAXIMUM_THREADS=1 NUMEXPR_NUM_THREADS=1 NUMBA_NUM_THREADS=1
+python -m sagmb.reproduce_all --check-manifest
+python -m sagmb.cond.paired_blood --tables-only
+python -m sagmb.leadlag.lag_profile tables
+python -m sagmb.motifs.app_nulls --tables-only
+python paper/biosystems/graphics/make_figures.py
+python -m pytest -q tests/sagmb/test_cond_paired_blood.py tests/sagmb/test_lag_profile.py tests/sagmb/test_app_motif_nulls.py
+```
+
+The [plotting script](paper/biosystems/graphics/make_figures.py) reads three CSV files and writes the comparison figure and graphical abstract under `paper/biosystems/graphics/`. The three analysis modules also produce number macros and table fragments under `paper/sagmb/` and `paper/sagmb/tables/`. To repeat the seeded simulation without the atlas, run `python -m sagmb.leadlag.lag_profile simulation` followed by `python -m sagmb.leadlag.lag_profile tables`.
+
+**Which pairs were evaluated?** The design screen matched approved gene symbols and fell back to the atlas feature name. The lineage analysis used approved symbols only. The design included one additional pair, CREB1–NDUFA4, whose target is now labelled COXFA4 (ENSG00000189043). This accounts for 6,156 design pairs and 6,155 tested pairs. The exploratory lag analysis uses the same 6,155 tested pairs.
+
+## Restore inputs for empirical recomputation
+
+Use a fresh working copy if you want to retain the original CSVs and input manifest. Keep the environment exports above. The full steps below require substantial local storage for atlas files, extracts and archived outputs. Stop on any failed checksum or missing required file.
+
+### 1. Restore the primary outputs
+
+Place the archive, its checksum file and `hgnc_complete_set_full.tsv` from the [supporting deposit](https://doi.org/10.5281/zenodo.24658127) in `outputs/downloads/` below the repository root. The archive expands to `outputs/sagmb/`. It supplies per-block statistics, cell and gene tables, donor half-orderings and the primary pair list. The code reads these through `SAGMB_OUT`. The two other variables below select the atlas root and the parent of the derived `extract/` directory.
+
+```bash
+export SAGMB_OUT="$PWD/outputs/sagmb"
+export SAGMB_EXT="$PWD/outputs/external"
+export SAGMB_OUT_EXT="$PWD/outputs_ext"
+mkdir -p "$SAGMB_EXT/single_cell_mechinterp/data/raw" "$SAGMB_OUT_EXT"
+(cd outputs/downloads && shasum -a 256 -c sagmb_supporting_outputs.tar.gz.sha256)
+tar -xzf outputs/downloads/sagmb_supporting_outputs.tar.gz
+shasum -a 256 -c outputs/SUPPORTING_OUTPUTS.sha256
+```
+
+### 2. Match the reference versions and atlas files
+
+The [input manifest](data/sagmb/inputs/inputs_manifest.json) records the source URLs, licenses, version identifiers and checksums. Place authorized copies of the Lambert human transcription factor list (`humantfs_lambert2018.csv`) and CollecTRI (`collectri_omnipath_2026-10-07.parquet`, academic OmniPath access) alongside the HGNC file in `outputs/downloads/`. The command below uses local files first and tries the recorded providers for missing files. Omit `--download` for local copies only. CollecTRI is needed for the blood panel. The other two references are needed to construct the atlas extracts.
+
+Use the [Tabula Sapiens collection](https://cellxgene.cziscience.com/collections/e5f58829-1a66-40b5-a624-9046778e74f5) distributed by CZ CELLxGENE Discover (schema 7.0.0, CC BY 4.0, [Tabula Sapiens Consortium, 2022](https://doi.org/10.1126/science.abl4896)). Save these dataset versions under `$SAGMB_EXT/single_cell_mechinterp/data/raw/`.
+
+- [Immune](https://datasets.cellxgene.cziscience.com/e62b0182-368f-4875-8ac1-f49e3d5eda60.h5ad) as `tabula_sapiens_immune.h5ad`
+- [Lung](https://datasets.cellxgene.cziscience.com/40f8b1a3-9f76-4ac4-8761-32078555ed4e.h5ad) as `tabula_sapiens_lung.h5ad`
+
+Provider releases can change. The reference installer requires a matching file checksum or matching table content. Exact recomputation depends on access to the recorded versions under the applicable terms. If an upstream file has changed, obtain a version-matched authorized copy or use the supplied results. Check the original atlas hashes before registration updates file metadata. The verification command lists absent inputs from the larger primary study. Only the two atlas files and three references named above are needed here. Each of those five should show `ok`.
+
+```bash
+python -m sagmb.data.inputs fetch --only lambert hgnc collectri --from-dir outputs/downloads --download
+python -m sagmb.data.inputs verify --h5ad --content
+python -m sagmb.data.inputs h5ad --only immune lung --hash
+python -m sagmb.data.extract immune --layer both
+python -m sagmb.data.extract lung --layer decontx
+```
+
+Both immune layers are required to match the archived extract identity when restoring screened B-cell counts. The alveolar analysis uses decontX counts from the lung extract.
+
+### 3. Rebuild the blood panel and the screened lineage counts
+
+The block design is included in `design_blocks.csv`. Build the reference membership file in `$SAGMB_OUT/design_sets/` from the restored marginals, and check its counts.
+
+```bash
+python -m sagmb.data.design_sets build
+python -m sagmb.data.design_sets check
+```
+
+The following command verifies the immune extract against the primary marginals, reconstructs the screened B-cell counts and gene index under `$SAGMB_OUT/pinned/B_plasma/`, and checks the outputs against `sim_design_inputs.csv`. An existing complete pair of files is verified in place. If only one exists, restore both in a clean working copy.
+
+```bash
+python - <<'PYCOUNTS'
+from sagmb.data import pinning
+
+paths = pinning.count_copy_paths("B_plasma")
+if not any(path.exists() for path in paths.values()):
+    issues, identities = pinning.extract_check(("immune",))
+    if issues:
+        raise RuntimeError("; ".join(issues))
+    pinning.copy_counts("B_plasma", identities["immune"])
+for path in paths.values():
+    print(pinning.pinned_path(path))
+PYCOUNTS
+```
+
+### 4. Run the comparisons
+
+```bash
+python -m sagmb.cond.paired_blood
+python -m sagmb.leadlag.lag_profile all
+python -m sagmb.motifs.app_nulls
+```
+
+The lag command uses the half-orderings in `$SAGMB_OUT/pseudotime/B_plasma/` and `$SAGMB_OUT/app/leadlag_example/B_plasma/pairs.parquet`. Use `python -m sagmb.leadlag.lag_profile application` to rerun only its empirical part. An existing version-matched lung extract can be used directly with `python -m sagmb.motifs.app_nulls --extract-dir "$SAGMB_OUT_EXT/extract/lung"`. It requires `cells.parquet`, `genes.parquet` and `counts_decontx.h5`.
+
 ## License
 
-MIT; see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

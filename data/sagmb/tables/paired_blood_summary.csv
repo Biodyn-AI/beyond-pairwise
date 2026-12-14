@@ -1,0 +1,5 @@
+method,swap_testable,swap_rejections,n_testable,nominal_rejections,bh_rejections,n_donors,cd4_cells,cd8_cells,n_panel,n_eligible,full_assignments,evaluated_assignments,swap_rate
+cr2,16384,775,256,19,0,7,2141,2386,256,5748,128,64,0.0473022460938
+dgca,16384,2723,256,46,19,7,2141,2386,256,5748,128,64,0.166198730469
+dgca_block,16384,768,256,14,0,7,2141,2386,256,5748,128,64,0.046875
+paired,16384,722,256,26,0,7,2141,2386,256,5748,128,64,0.0440673828125
