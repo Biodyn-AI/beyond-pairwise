@@ -1509,6 +1509,9 @@ def test_halves_of_the_old_protocol_are_refused_and_restarted(fx, out, monkeypat
         _run(fx, out, n_halves=2)
     # the CLI (reproduce_all's command 'all' included) exits STALE_EXIT with the reason, nothing written
     monkeypatch.setattr(pt, "limit_threads", lambda n: None)
+    # Give the CLI the same synthetic gene split as _run without loading licensed references.
+    unmapped = pd.DataFrame(columns=["symbol", "references", "reason"])
+    monkeypatch.setattr(pt, "forced_genes", lambda genes: (fx["forced"], unmapped))
     args = ["B_plasma", "--extract-dir", str(fx["dir"]), "--out", str(out / "pt"), "--tables-dir", str(out / "t"),
             "--force-busy", "--halves", "2"]
     assert pt.main(args) == pt.STALE_EXIT == 1

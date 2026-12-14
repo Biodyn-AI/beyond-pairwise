@@ -1205,7 +1205,8 @@ def kidney_whole(tmp_path_factory):
     c["10X_run"] = np.where(c["cap_rank"] % 4 == 0, "TSP2_r1", "TSP2_r0")      # unequal runs (1:3)
     c.to_parquet(base / "cells.parquet", index=False)
     out = tmp_path_factory.mktemp("kout")
-    meta = mg.run_dataset("kidney", extract_root=root, out=out)
+    # This module fixture runs before the function-scoped synthetic reference patch.
+    meta = mg.run_dataset("kidney", extract_root=root, out=out, ref_pairs=REF_PAIRS)
     return {"root": root, "out": out, "meta": meta, "base": base}
 
 
